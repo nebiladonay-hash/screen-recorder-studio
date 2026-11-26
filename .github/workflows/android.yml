@@ -21,7 +21,7 @@ jobs:
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - name: Install Gradle 8.11.1
         run: |
-          curl -fsSLo /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.11.1-bin.zip
+          curl -fLsSLo /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.11.1-bin.zip
           unzip -q /tmp/gradle.zip -d /tmp
       - name: Assemble debug APK
         run: /tmp/gradle-8.11.1/bin/gradle --no-daemon :app:assembleDebug
