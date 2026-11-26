@@ -3,11 +3,11 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:fontProviderAuthority="com.google.android.gms.fonts"
     android:fontProviderPackage="com.google.android.gms"
-    android:fontProviderQuery="name=Plus Jakarta Sans&weight=400"
+    android:fontProviderQuery="name=Plus Jakarta Sans&amp;weight=400"
     android:fontProviderCerts="@array/com_google_android_gms_fonts_certs"
     app:fontProviderAuthority="com.google.android.gms.fonts"
     app:fontProviderPackage="com.google.android.gms"
-    app:fontProviderQuery="name=Plus Jakarta Sans&weight=400"
+    app:fontProviderQuery="name=Plus Jakarta Sans&amp;weight=400"
     app:fontProviderCerts="@array/com_google_android_gms_fonts_certs"
     app:fontProviderFetchStrategy="async"
     app:fontProviderFetchTimeout="500" />
