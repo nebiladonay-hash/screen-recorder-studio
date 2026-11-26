@@ -207,7 +207,7 @@ class FloatingControlsController(
     }
 
     companion object {
-        private const val ACCENT = 0xFFE34B43.toInt()
+        private const val ACCENT = 0xFFB52D27.toInt()
         private const val BACKGROUND = 0xF2222222.toInt()
         private const val DARK = 0xFF45484C.toInt()
         private const val WHITE = 0xFFFFFFFF.toInt()
