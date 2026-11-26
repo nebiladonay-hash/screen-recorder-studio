@@ -79,10 +79,12 @@ class VerticalExportManager(
             val use720p = memoryInfo.totalMem <= 3_500L * 1024L * 1024L || thermalLimited
             val outputWidth = if (use720p) 720 else 1080
             val outputHeight = if (use720p) 1280 else 1920
-            val targetAspect = 9f / 16f
-            val sourceAspect = dimensions.first.toFloat() / dimensions.second.toFloat()
-            val foregroundScaleX = if (sourceAspect >= targetAspect) 1f else sourceAspect / targetAspect
-            val foregroundScaleY = if (sourceAspect >= targetAspect) targetAspect / sourceAspect else 1f
+            // Fit the complete source uniformly inside the 9:16 canvas. Never stretch or crop
+            // the tutorial content; the blurred background fills any remaining space.
+            val foregroundScale = minOf(
+                outputWidth.toFloat() / dimensions.first,
+                outputHeight.toFloat() / dimensions.second
+            )
 
             val input = MediaItem.fromUri(sourceUri)
             // The blurred background is visual only. Keep source audio on the foreground
@@ -114,7 +116,7 @@ class VerticalExportManager(
                 override fun getOverlaySettings(inputId: Int, presentationTimeUs: Long): OverlaySettings {
                     return if (inputId == FOREGROUND_SEQUENCE_INDEX) {
                         StaticOverlaySettings.Builder()
-                            .setScale(foregroundScaleX, foregroundScaleY)
+                            .setScale(foregroundScale, foregroundScale)
                             .build()
                     } else {
                         StaticOverlaySettings.Builder().build()
