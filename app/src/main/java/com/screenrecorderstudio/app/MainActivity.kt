@@ -54,6 +54,7 @@ import androidx.core.content.ContextCompat
 import com.screenrecorderstudio.app.capture.ScreenCaptureService
 import com.screenrecorderstudio.app.media.RecordingItem
 import com.screenrecorderstudio.app.media.RecordingRepository
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
