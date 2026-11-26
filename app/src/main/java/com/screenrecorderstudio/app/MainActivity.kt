@@ -274,6 +274,8 @@ class MainActivity : ComponentActivity() {
                         diagnosticsEnabled.value = enabled
                         DiagnosticsReporter.setConsent(this, enabled)
                     },
+                    privacyPolicyUrl = BuildConfig.PRIVACY_POLICY_URL,
+                    termsOfUseUrl = BuildConfig.TERMS_OF_USE_URL,
                     onCancelExport = { cancelVerticalExport() },
                     onExportVertical = { uri, startMs, endMs -> startVerticalExport(uri, startMs, endMs) },
                     onOpenRecording = { uri ->
@@ -371,6 +373,8 @@ private fun RecorderHome(
     diagnosticsAvailable: Boolean,
     diagnosticsEnabled: Boolean,
     onDiagnosticsChanged: (Boolean) -> Unit,
+    privacyPolicyUrl: String,
+    termsOfUseUrl: String,
     hasNotificationPermission: () -> Boolean,
     onStartCapture: (Int, Intent) -> Boolean,
     createProjectionIntent: () -> Intent,
@@ -550,7 +554,9 @@ private fun RecorderHome(
             onBack = { showLegal = false },
             diagnosticsAvailable = diagnosticsAvailable,
             diagnosticsEnabled = diagnosticsEnabled,
-            onDiagnosticsChanged = onDiagnosticsChanged
+            onDiagnosticsChanged = onDiagnosticsChanged,
+            privacyPolicyUrl = privacyPolicyUrl,
+            termsOfUseUrl = termsOfUseUrl
         )
     } else Surface(modifier = Modifier.fillMaxSize(), color = Canvas) {
         Column(
