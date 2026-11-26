@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.screenrecorderstudio.app.capture.ScreenCaptureService
+import com.screenrecorderstudio.app.legal.LegalScreen
 import com.screenrecorderstudio.app.media.RecordingItem
 import com.screenrecorderstudio.app.media.RecordingRepository
 import androidx.lifecycle.lifecycleScope
@@ -171,6 +172,7 @@ private fun RecorderHome(
     onStopCapture: () -> Unit
 ) {
     var showNotificationNotice by remember { mutableStateOf(false) }
+    var showLegal by remember { mutableStateOf(false) }
     val captureLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -222,7 +224,9 @@ private fun RecorderHome(
             }
         )
     }
-    Surface(modifier = Modifier.fillMaxSize(), color = Canvas) {
+    if (showLegal) {
+        LegalScreen(onBack = { showLegal = false })
+    } else Surface(modifier = Modifier.fillMaxSize(), color = Canvas) {
         Column(
             modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -233,7 +237,7 @@ private fun RecorderHome(
                     Text("Capture. Compose. Share.", fontSize = 13.sp, color = Muted)
                 }
                 Spacer(Modifier.weight(1f))
-                Text("Settings", color = Muted, fontSize = 13.sp)
+                TextButton(onClick = { showLegal = true }) { Text("Settings", color = Muted, fontSize = 13.sp) }
             }
             Spacer(Modifier.weight(1f))
             Box(modifier = Modifier.size(184.dp).background(Accent, CircleShape), contentAlignment = Alignment.Center) {
