@@ -21,6 +21,7 @@ import android.view.Surface
 import android.view.WindowManager
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 
 class ScreenCaptureEngine(
     private val context: Context,
@@ -37,6 +38,7 @@ class ScreenCaptureEngine(
     private val pauseLock = Any()
     private val pauseIntervalsUs = mutableListOf<Pair<Long, Long>>()
     private var pauseStartedAtUs: Long? = null
+    private var presentationTimeUsesSystemClock: Boolean? = null
     @Volatile private var muxerStarted = false
     @Volatile private var drainFailure: Throwable? = null
 
@@ -178,6 +180,10 @@ class ScreenCaptureEngine(
 
     private fun adjustPresentationTime(presentationTimeUs: Long): Long {
         synchronized(pauseLock) {
+            if (presentationTimeUsesSystemClock == null) {
+                presentationTimeUsesSystemClock = abs(presentationTimeUs - System.nanoTime() / 1_000L) < 60_000_000L
+            }
+            if (presentationTimeUsesSystemClock != true) return presentationTimeUs
             val removedDurationUs = pauseIntervalsUs
                 .filter { presentationTimeUs >= it.second }
                 .sumOf { it.second - it.first }
