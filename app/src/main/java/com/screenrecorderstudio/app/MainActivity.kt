@@ -99,6 +99,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.screenrecorderstudio.app.capture.ScreenCaptureService
+import com.screenrecorderstudio.app.capture.FloatingControlsController
 import com.screenrecorderstudio.app.diagnostics.DiagnosticsReporter
 import com.screenrecorderstudio.app.legal.LegalScreen
 import com.screenrecorderstudio.app.media.RecordingItem
@@ -120,7 +121,10 @@ private fun formatDuration(durationMs: Long): String {
 
 @UnstableApi
 class MainActivity : ComponentActivity() {
+    private val EXTRA_START_CAPTURE_FROM_OVERLAY = "start_capture_from_overlay"
     private val captureActive = mutableStateOf(false)
+    private val startCaptureRequested = mutableStateOf(false)
+    private var idleFloatingControls: FloatingControlsController? = null
     private val darkTheme = mutableStateOf(true)
     private val capturePaused = mutableStateOf(false)
     private val captureStopping = mutableStateOf(false)
@@ -172,8 +176,13 @@ class MainActivity : ComponentActivity() {
                 captureError.value = it
                 Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show()
             }
-            if (captureActive.value) captureError.value = null
-            if (!captureActive.value) refreshRecordings()
+            if (captureActive.value) {
+                captureError.value = null
+                hideIdleFloatingControls()
+            } else {
+                if (!captureStopping.value && floatingControlsEnabled.value) showIdleFloatingControls()
+                refreshRecordings()
+            }
         }
     }
 
@@ -238,12 +247,56 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        hideIdleFloatingControls()
         super.onDestroy()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_START_CAPTURE_FROM_OVERLAY, false)) {
+            startCaptureRequested.value = true
+        }
+    }
+
+    private fun showIdleFloatingControls() {
+        if (!floatingControlsEnabled.value || captureActive.value || captureStopping.value ||
+            !Settings.canDrawOverlays(this) || idleFloatingControls != null
+        ) return
+
+        val controller = FloatingControlsController(
+            context = this,
+            microphoneAvailable = false,
+            onPause = {},
+            onResume = {},
+            onMicrophoneToggle = {},
+            onMark = {},
+            onStop = {},
+            recording = false,
+            onStartRecording = {
+                val launchIntent = Intent(this, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    putExtra(EXTRA_START_CAPTURE_FROM_OVERLAY, true)
+                }
+                startActivity(launchIntent)
+            },
+            onError = { message, error ->
+                if (error != null) android.util.Log.e("MainActivity", message, error)
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            }
+        )
+        if (controller.show()) idleFloatingControls = controller
+    }
+
+    private fun hideIdleFloatingControls() {
+        idleFloatingControls?.hide()
+        idleFloatingControls = null
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        startCaptureRequested.value = intent?.getBooleanExtra(EXTRA_START_CAPTURE_FROM_OVERLAY, false) == true
         darkTheme.value = getSharedPreferences("recorder_settings", MODE_PRIVATE).getBoolean("dark_theme", true)
         recordingNoticeAccepted.value = getSharedPreferences("privacy", MODE_PRIVATE)
             .getBoolean("recording_notice_accepted", false)
@@ -287,15 +340,17 @@ class MainActivity : ComponentActivity() {
                             .putBoolean("floating_controls_enabled", true).apply()
                         floatingControlsEnabled.value = true
                         if (captureActive.value) {
+                            hideIdleFloatingControls()
                             startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_ENABLE_OVERLAY))
                         } else {
-                            Toast.makeText(this, "Floating controls are ready and will appear when a recording starts.", Toast.LENGTH_SHORT).show()
+                            showIdleFloatingControls()
                         }
                     },
                     onDisableFloatingControls = {
                         getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
                             .putBoolean("floating_controls_enabled", false).apply()
                         floatingControlsEnabled.value = false
+                        hideIdleFloatingControls()
                         if (captureActive.value) {
                             startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_DISABLE_OVERLAY))
                         }
@@ -374,6 +429,8 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     createProjectionIntent = { projectionManager.createScreenCaptureIntent() },
+                    startCaptureRequest = startCaptureRequested.value,
+                    onConsumeStartCaptureRequest = { startCaptureRequested.value = false },
                     onStopCapture = {
                         startService(Intent(this, ScreenCaptureService::class.java).apply {
                             action = ScreenCaptureService.ACTION_STOP
@@ -425,6 +482,8 @@ private fun RecorderHome(
     hasNotificationPermission: () -> Boolean,
     onStartCapture: (Int, Intent) -> Boolean,
     createProjectionIntent: () -> Intent,
+    startCaptureRequest: Boolean,
+    onConsumeStartCaptureRequest: () -> Unit,
     onStopCapture: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -489,6 +548,12 @@ private fun RecorderHome(
             notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             requestCapturePermission()
+        }
+    }
+    LaunchedEffect(startCaptureRequest) {
+        if (startCaptureRequest) {
+            onConsumeStartCaptureRequest()
+            beginCapture()
         }
     }
     if (trimRecording != null) {
