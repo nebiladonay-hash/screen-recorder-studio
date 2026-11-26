@@ -31,7 +31,8 @@ import kotlin.math.abs
 class ScreenCaptureEngine(
     private val context: Context,
     private val projection: MediaProjection,
-    private val captureMicrophone: Boolean = false
+    private val captureMicrophone: Boolean = false,
+    private val qualityMode: String = "auto"
 ) {
     private var codec: MediaCodec? = null
     private var inputSurface: Surface? = null
@@ -375,7 +376,11 @@ class ScreenCaptureEngine(
         val powerManager = context.getSystemService(PowerManager::class.java)
         val thermalLimited = Build.VERSION.SDK_INT >= 29 &&
             powerManager.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
-        val maxShortSide = if (lowMemoryDevice || thermalLimited) 720f else 1080f
+        val maxShortSide = when (qualityMode) {
+            "720" -> 720f
+            "1080" -> if (lowMemoryDevice || thermalLimited) 720f else 1080f
+            else -> if (lowMemoryDevice || thermalLimited) 720f else 1080f
+        }
         val scale = minOf(
             1f,
             maxShortSide / minOf(bounds.width(), bounds.height()),
