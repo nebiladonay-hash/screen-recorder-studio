@@ -11,6 +11,7 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -29,6 +30,7 @@ class ScreenCaptureService : Service() {
     private var pausedAtMs = 0L
     private var totalPausedMs = 0L
     private val markerOffsetsMs = mutableListOf<Long>()
+    private var floatingControls: FloatingControlsController? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -43,6 +45,15 @@ class ScreenCaptureService : Service() {
             ACTION_PAUSE -> if (engine == null) stopSelf(startId) else pauseCapture()
             ACTION_RESUME -> if (engine == null) stopSelf(startId) else resumeCapture()
             ACTION_MARK -> if (engine == null) stopSelf(startId) else addMarker()
+            ACTION_ENABLE_OVERLAY -> {
+                getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(KEY_FLOATING_CONTROLS, true).apply()
+                showFloatingControlsIfAllowed()
+            }
+            ACTION_DISABLE_OVERLAY -> {
+                getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(KEY_FLOATING_CONTROLS, false).apply()
+                floatingControls?.hide()
+                floatingControls = null
+            }
             ACTION_START -> startCapture(intent)
             ACTION_QUERY_STATE -> {
                 sendCaptureState(engine != null, paused)
@@ -87,6 +98,7 @@ class ScreenCaptureService : Service() {
             pausedAtMs = 0L
             totalPausedMs = 0L
             markerOffsetsMs.clear()
+            showFloatingControlsIfAllowed()
             sendCaptureState(true, false)
         } catch (error: Exception) {
             Log.e(TAG, "Unable to start screen capture", error)
@@ -103,6 +115,8 @@ class ScreenCaptureService : Service() {
             totalPausedMs += (SystemClock.elapsedRealtime() - pausedAtMs).coerceAtLeast(0L)
             paused = false
         }
+        floatingControls?.hide()
+        floatingControls = null
         val activeEngine = engine
         val activeProjection = projection
         engine = null
@@ -136,6 +150,7 @@ class ScreenCaptureService : Service() {
             activeEngine.pause()
             paused = true
             pausedAtMs = SystemClock.elapsedRealtime()
+            floatingControls?.setPaused(true)
             sendCaptureState(true, true)
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
         } catch (error: Exception) {
@@ -153,6 +168,7 @@ class ScreenCaptureService : Service() {
             totalPausedMs += (SystemClock.elapsedRealtime() - pausedAtMs).coerceAtLeast(0L)
             pausedAtMs = 0L
             paused = false
+            floatingControls?.setPaused(false)
             sendCaptureState(true, false)
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
         } catch (error: Exception) {
@@ -166,6 +182,22 @@ class ScreenCaptureService : Service() {
         if (engine != null && !shuttingDown) {
             val now = if (paused) pausedAtMs else SystemClock.elapsedRealtime()
             markerOffsetsMs += (now - recordingStartedAtMs - totalPausedMs).coerceAtLeast(0L)
+        }
+    }
+
+    private fun showFloatingControlsIfAllowed() {
+        if (engine == null || !getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+                .getBoolean(KEY_FLOATING_CONTROLS, false) || !Settings.canDrawOverlays(this)) return
+        if (floatingControls != null) return
+        floatingControls = FloatingControlsController(
+            this,
+            onPause = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_PAUSE)) },
+            onResume = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_RESUME)) },
+            onMark = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_MARK)) },
+            onStop = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP)) }
+        ).also {
+            it.setPaused(paused)
+            it.show()
         }
     }
 
@@ -234,6 +266,8 @@ class ScreenCaptureService : Service() {
     }
 
     override fun onDestroy() {
+        floatingControls?.hide()
+        floatingControls = null
         if (engine != null || projection != null) stopCapture()
         super.onDestroy()
     }
@@ -245,6 +279,8 @@ class ScreenCaptureService : Service() {
         const val ACTION_PAUSE = "com.screenrecorderstudio.app.capture.PAUSE"
         const val ACTION_RESUME = "com.screenrecorderstudio.app.capture.RESUME"
         const val ACTION_MARK = "com.screenrecorderstudio.app.capture.MARK"
+        const val ACTION_ENABLE_OVERLAY = "com.screenrecorderstudio.app.capture.ENABLE_OVERLAY"
+        const val ACTION_DISABLE_OVERLAY = "com.screenrecorderstudio.app.capture.DISABLE_OVERLAY"
         const val ACTION_STATE_CHANGED = "com.screenrecorderstudio.app.capture.STATE_CHANGED"
         const val EXTRA_ACTIVE = "capture_active"
         const val EXTRA_PAUSED = "capture_paused"
@@ -252,6 +288,8 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
         private const val CHANNEL_ID = "screen_recording"
+        private const val PREFERENCES = "recorder_settings"
+        private const val KEY_FLOATING_CONTROLS = "floating_controls_enabled"
         private const val NOTIFICATION_ID = 4101
         private const val TAG = "ScreenCaptureService"
     }
