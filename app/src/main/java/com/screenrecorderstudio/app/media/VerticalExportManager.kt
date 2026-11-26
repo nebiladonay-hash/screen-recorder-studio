@@ -126,11 +126,11 @@ class VerticalExportManager(
 
                 override fun getOverlaySettings(inputId: Int, presentationTimeUs: Long): OverlaySettings {
                     return if (inputId == FOREGROUND_SEQUENCE_INDEX) {
+                        val scale = foregroundScale * MarkerZoom.factor(
+                            presentationTimeUs / 1_000L, markerTimesMs
+                        )
                         StaticOverlaySettings.Builder()
-                            .setScale(
-                                foregroundScale * MarkerZoom.factor(presentationTimeUs / 1_000L, markerTimesMs),
-                                foregroundScale * MarkerZoom.factor(presentationTimeUs / 1_000L, markerTimesMs)
-                            )
+                            .setScale(scale, scale)
                             .build()
                     } else {
                         StaticOverlaySettings.Builder().build()
