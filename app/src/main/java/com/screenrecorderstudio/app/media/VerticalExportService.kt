@@ -56,6 +56,8 @@ class VerticalExportService : Service() {
             buildNotification(0),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
         )
+        val startMs = intent?.getLongExtra(EXTRA_TRIM_START_MS, 0L) ?: 0L
+        val endMs = intent?.getLongExtra(EXTRA_TRIM_END_MS, 0L) ?: 0L
         val manager = VerticalExportManager(
             this,
             onProgress = { progress ->
@@ -83,7 +85,7 @@ class VerticalExportService : Service() {
             }
         )
         exportManager = manager
-        if (!manager.export(sourceUri) && exportManager === manager) {
+        if (!manager.export(sourceUri, startMs, endMs) && exportManager === manager) {
             exportManager = null
             finished = true
             publishState(false, lastProgress)
@@ -193,6 +195,8 @@ class VerticalExportService : Service() {
         const val ACTION_QUERY = "com.screenrecorderstudio.app.export.QUERY"
         const val ACTION_STATE = "com.screenrecorderstudio.app.export.STATE"
         const val EXTRA_SOURCE_URI = "source_uri"
+        const val EXTRA_TRIM_START_MS = "trim_start_ms"
+        const val EXTRA_TRIM_END_MS = "trim_end_ms"
         const val EXTRA_OUTPUT_URI = "output_uri"
         const val EXTRA_PROGRESS = "progress"
         const val EXTRA_ACTIVE = "active"
