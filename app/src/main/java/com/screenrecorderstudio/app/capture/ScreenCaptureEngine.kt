@@ -51,10 +51,13 @@ class ScreenCaptureEngine(
     private var presentationTimeUsesSystemClock: Boolean? = null
     @Volatile private var muxerStarted = false
     @Volatile private var drainFailure: Throwable? = null
+    @Volatile private var abortDrain = false
 
     fun outputUri(): Uri? = outputUri
 
     fun start() {
+        abortDrain = false
+        drainFailure = null
         val requestedSize = captureSize()
         val encoder = hardwareAvcEncoder(requestedSize.first, requestedSize.second)
         val size = encoder.width to encoder.height
@@ -150,8 +153,9 @@ class ScreenCaptureEngine(
         }
         try {
             codec?.signalEndOfInputStream()
-        } catch (_: IllegalStateException) {
-            drainFailure = IllegalStateException("Encoder could not receive end-of-stream")
+        } catch (error: IllegalStateException) {
+            drainFailure = IllegalStateException("Encoder could not receive end-of-stream", error)
+            abortDrain = true
         }
         // Shutdown runs on the service's dedicated worker thread. Wait for the encoder
         // to drain completely rather than racing MediaMuxer release against a live thread.
@@ -179,7 +183,7 @@ class ScreenCaptureEngine(
         try {
             val activeCodec = codec ?: error("Encoder is unavailable")
             var outputEnded = false
-            while (!outputEnded) {
+            while (!outputEnded && !abortDrain) {
                 val index = activeCodec.dequeueOutputBuffer(info, 10_000)
                 when {
                     index == MediaCodec.INFO_TRY_AGAIN_LATER -> Unit
