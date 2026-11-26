@@ -12,6 +12,7 @@ Implemented in source:
 - Foreground media-projection service with persistent notification and Stop action.
 - Hardware H.264 encoding through MediaCodec and MP4 muxing through MediaMuxer.
 - Capture quality selector: Auto, 720p, or 1080p; Auto and forced 1080p safely fall back to 720p on low-memory or thermally constrained devices.
+- Capture startup blocks when available storage falls below 512 MB.
 - Adaptive capture resolution based on device memory, thermal status, and hardware encoder alignment.
 - Scoped MediaStore save under `Movies/Screen Recorder Studio`.
 - Notification marker, pause/resume, and Stop actions.
@@ -28,7 +29,7 @@ Implemented in source:
 - First-run recording responsibility notice and in-app development-build privacy/terms summary.
 - Recording state synchronization between the service and activity.
 - GitHub Actions workflow that assembles a debug APK, runs Android lint, and uploads it as a workflow artifact.
-- JVM tests for pause timeline, capture quality policy, trim range validation, marker zoom, and vertical composition fit.
+- JVM tests for pause timeline, capture quality policy, storage gate, trim range validation, marker zoom, and vertical composition fit.
 
 Implemented in source (not yet build/device verified):
 - Optional microphone capture using Android MediaRecorder, mixed into the final MP4 container with the screen video.
