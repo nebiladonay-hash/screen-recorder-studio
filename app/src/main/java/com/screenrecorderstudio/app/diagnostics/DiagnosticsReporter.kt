@@ -45,7 +45,6 @@ object DiagnosticsReporter {
             options.beforeSend = SentryOptions.BeforeSendCallback { event, _ ->
                 event.user = null
                 event.request = null
-                event.extra?.clear()
                 event.breadcrumbs?.clear()
                 event
             }
