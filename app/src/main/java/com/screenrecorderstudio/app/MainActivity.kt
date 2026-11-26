@@ -86,6 +86,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material3.FilterChip
@@ -375,7 +376,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun RecorderHome(
     darkTheme: Boolean,
-    onThemeChanged: () -> Unit,
+    onThemeChanged: (Boolean) -> Unit,
     recording: Boolean,
     recordingPaused: Boolean,
     recordingStopping: Boolean,
@@ -634,7 +635,7 @@ private fun RecorderHome(
                             Text("Screen Recorder", style = MaterialTheme.typography.headlineSmall, color = colors.onSurface)
                             Text("Capture what matters", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
-                        IconButton(onClick = onThemeChanged) {
+                        IconButton(onClick = { onThemeChanged(!darkTheme) }) {
                             Icon(
                                 if (darkTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode,
                                 contentDescription = if (darkTheme) "Switch to light theme" else "Switch to dark theme"
