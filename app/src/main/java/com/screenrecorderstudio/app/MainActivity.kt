@@ -663,7 +663,7 @@ private fun RecorderHome(
                                         enabled = !exportInProgress
                                     ) { Text(if (item.isVertical) "Trim" else "Trim & vertical") }
                                     TextButton(onClick = { onShareRecording(item.uri) }) { Text("Share") }
-                                    TextButton(onClick = { pendingDelete = item.uri }) { Text("Delete") }
+                                    TextButton(onClick = { pendingDelete = item.uri }, enabled = !exportInProgress) { Text("Delete") }
                                 }
                             }
                         }
