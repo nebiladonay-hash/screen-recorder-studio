@@ -135,6 +135,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun cancelVerticalExport() {
+        verticalExportManager?.cancel()
+        verticalExportManager = null
+        exportInProgress.value = false
+        exportProgress.value = 0
+    }
+
     private fun refreshRecordings() {
         lifecycleScope.launch {
             recordings.value = withContext(Dispatchers.IO) {
@@ -176,6 +183,7 @@ class MainActivity : ComponentActivity() {
                     exportProgress = exportProgress.value,
                     exportError = exportError.value,
                     onDismissExportError = { exportError.value = null },
+                    onCancelExport = { cancelVerticalExport() },
                     onExportVertical = { startVerticalExport(it) },
                     onOpenRecording = { uri ->
                         startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
@@ -237,6 +245,7 @@ private fun RecorderHome(
     exportProgress: Int,
     exportError: String?,
     onDismissExportError: () -> Unit,
+    onCancelExport: () -> Unit,
     onExportVertical: (Uri) -> Unit,
     onOpenRecording: (Uri) -> Unit,
     onShareRecording: (Uri) -> Unit,
@@ -382,7 +391,10 @@ private fun RecorderHome(
             }
             Spacer(Modifier.height(28.dp))
             if (exportInProgress) {
-                Text("Preparing vertical video · $exportProgress%", color = Accent, fontSize = 13.sp)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Preparing vertical video · $exportProgress%", color = Accent, fontSize = 13.sp)
+                    TextButton(onClick = onCancelExport) { Text("Cancel") }
+                }
                 Spacer(Modifier.height(8.dp))
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
