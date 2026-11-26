@@ -78,6 +78,7 @@ private fun formatDuration(durationMs: Long): String {
 class MainActivity : ComponentActivity() {
     private val captureActive = mutableStateOf(false)
     private val capturePaused = mutableStateOf(false)
+    private val captureStopping = mutableStateOf(false)
     private val floatingControlsEnabled = mutableStateOf(false)
     private val recordings = mutableStateOf<List<RecordingItem>>(emptyList())
     private val recordingNoticeAccepted = mutableStateOf(false)
@@ -89,6 +90,7 @@ class MainActivity : ComponentActivity() {
         override fun onReceive(context: Context?, intent: Intent?) {
             captureActive.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false) ?: false
             capturePaused.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_PAUSED, false) ?: false
+            captureStopping.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_STOPPING, false) ?: false
             intent?.getStringExtra(ScreenCaptureService.EXTRA_ERROR)?.let {
                 Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show()
             }
@@ -187,6 +189,7 @@ class MainActivity : ComponentActivity() {
                 RecorderHome(
                     recording = captureActive.value,
                     recordingPaused = capturePaused.value,
+                    recordingStopping = captureStopping.value,
                     floatingControlsEnabled = floatingControlsEnabled.value,
                     onEnableFloatingControls = {
                         getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
@@ -230,7 +233,10 @@ class MainActivity : ComponentActivity() {
                     },
                     onRecordingChanged = {
                         captureActive.value = it
-                        if (!it) capturePaused.value = false
+                        if (!it) {
+                            capturePaused.value = false
+                            captureStopping.value = false
+                        }
                     },
                     onPauseCapture = {
                         startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_PAUSE))
@@ -266,6 +272,7 @@ class MainActivity : ComponentActivity() {
 private fun RecorderHome(
     recording: Boolean,
     recordingPaused: Boolean,
+    recordingStopping: Boolean,
     floatingControlsEnabled: Boolean,
     onEnableFloatingControls: () -> Unit,
     onDisableFloatingControls: () -> Unit,
@@ -397,18 +404,21 @@ private fun RecorderHome(
             Spacer(Modifier.height(8.dp))
             Text("Your recordings are processed on this device.", fontSize = 14.sp, color = Muted)
             Spacer(Modifier.height(24.dp))
-            if (recording) {
+            if (recording && recordingStopping) {
+                Text("Finishing recording…", color = Accent, fontWeight = FontWeight.SemiBold)
+            } else if (recording) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
+                        enabled = !recordingStopping,
                         onClick = if (recordingPaused) onResumeCapture else onPauseCapture,
                         modifier = Modifier.weight(1f).height(52.dp)
                     ) {
                         Text(if (recordingPaused) "Resume" else "Pause")
                     }
                     Button(
+                        enabled = !recordingStopping,
                         onClick = {
                             onStopCapture()
-                            onRecordingChanged(false)
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Accent),
                         modifier = Modifier.weight(1f).height(52.dp)
