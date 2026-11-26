@@ -588,7 +588,7 @@ private fun RecorderHome(
                     )
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = { showLegal = true }) {
-                        Text("Privacy & terms", color = Muted, fontWeight = FontWeight.Medium)
+                        Text("Privacy & terms", color = colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -637,7 +637,7 @@ private fun RecorderHome(
                         },
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Ink
+                        color = colors.onSurface
                     )
                     if (recording) {
                         Spacer(Modifier.height(6.dp))
@@ -652,12 +652,12 @@ private fun RecorderHome(
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Settings", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("Settings", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
                     Row(
                         modifier = Modifier.fillMaxWidth().height(56.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Microphone", modifier = Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Medium)
+                        Text("Microphone", modifier = Modifier.weight(1f), color = colors.onSurface, fontWeight = FontWeight.Medium)
                         Switch(
                             checked = microphoneEnabled,
                             onCheckedChange = onMicrophoneEnabledChanged,
@@ -666,10 +666,10 @@ private fun RecorderHome(
                         )
                     }
                     Row(
-                        modifier = Modifier.fillMaxWidth().height(60.dp),
+                        modifier = Modifier.fillMaxWidth().height(56.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Resolution", modifier = Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Medium)
+                        Text("Resolution", modifier = Modifier.weight(1f), color = colors.onSurface, fontWeight = FontWeight.Medium)
                         Box {
                             TextButton(onClick = { showQualityMenu = true }, enabled = !recording) {
                                 Text(
@@ -678,7 +678,7 @@ private fun RecorderHome(
                                         "1080" -> "1080p"
                                         else -> "Auto"
                                     },
-                                    color = AccentText,
+                                    color = colors.primary,
                                     fontWeight = FontWeight.Medium
                                 )
                             }
@@ -699,10 +699,10 @@ private fun RecorderHome(
                         }
                     }
                     Row(
-                        modifier = Modifier.fillMaxWidth().height(60.dp),
+                        modifier = Modifier.fillMaxWidth().height(56.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Floating controls", modifier = Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Medium)
+                        Text("Floating controls", modifier = Modifier.weight(1f), color = colors.onSurface, fontWeight = FontWeight.Medium)
                         Switch(
                             checked = floatingControlsEnabled,
                             onCheckedChange = { enabled ->
@@ -733,7 +733,7 @@ private fun RecorderHome(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Exporting vertical video · $exportProgress%", color = AccentText, fontWeight = FontWeight.Medium)
+                        Text("Exporting vertical video · $exportProgress%", color = colors.primary, fontWeight = FontWeight.Medium)
                         TextButton(onClick = onCancelExport) { Text("Cancel") }
                     }
                 }
@@ -743,9 +743,9 @@ private fun RecorderHome(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Recent recordings", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("Recent recordings", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
                     Spacer(Modifier.weight(1f))
-                    Text(recordings.size.toString(), color = Muted, fontWeight = FontWeight.Medium)
+                    Text(recordings.size.toString(), color = colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
                 }
             }
             if (recordings.isEmpty()) {
@@ -756,7 +756,7 @@ private fun RecorderHome(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Icon(Icons.Filled.VideoLibrary, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(32.dp))
-                        Text("No recordings yet", color = Muted, fontWeight = FontWeight.Medium)
+                        Text("No recordings yet", color = colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
                     }
                 }
             } else {
@@ -777,16 +777,16 @@ private fun RecorderHome(
                                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(item.displayName, color = Ink, fontWeight = FontWeight.Medium, maxLines = 1)
+                                Text(item.displayName, color = colors.onSurface, fontWeight = FontWeight.Medium, maxLines = 1)
                                 Text(
                                     "${formatDuration(item.durationMs)} · ${Formatter.formatFileSize(context, item.sizeBytes)}",
-                                    color = Muted,
+                                    color = colors.onSurfaceVariant,
                                     fontSize = 12.sp
                                 )
                             }
                             Box {
                                 IconButton(onClick = { menuExpanded = true }) {
-                                    Icon(Icons.Filled.MoreVert, contentDescription = "Recording options", tint = Muted)
+                                    Icon(Icons.Filled.MoreVert, contentDescription = "Recording options", tint = colors.onSurfaceVariant)
                                 }
                                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                     DropdownMenuItem(
@@ -840,10 +840,10 @@ private fun RecordingThumbnail(uri: Uri) {
         )
     } else {
         Box(
-            modifier = Modifier.size(width = 88.dp, height = 60.dp).background(colors.surfaceVariant, RoundedCornerShape(10.dp)),
+            modifier = Modifier.size(width = 88.dp, height = 56.dp).background(colors.surfaceVariant, RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Filled.VideoLibrary, contentDescription = null, tint = Muted)
+            Icon(Icons.Filled.VideoLibrary, contentDescription = null, tint = colors.onSurfaceVariant)
         }
     }
 }
