@@ -30,6 +30,7 @@ import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import java.io.File
 import org.json.JSONObject
+import java.util.concurrent.Executors
 
 @OptIn(UnstableApi::class)
 class VerticalExportManager(
@@ -42,7 +43,10 @@ class VerticalExportManager(
     private val mainHandler = Handler(Looper.getMainLooper())
     private var transformer: Transformer? = null
     @Volatile private var cancelled = false
-    private var outputFile: File? = null
+    @Volatile private var outputFile: File? = null
+    private val publishExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "VerticalExport-Publish").apply { isDaemon = true }
+    }
     private val progressHolder = ProgressHolder()
 
     init {
@@ -127,17 +131,38 @@ class VerticalExportManager(
                         return
                     }
                     transformer = null
-                    try {
-                        val savedUri = publishOutput(temp)
-                        copyMarkerMetadata(sourceUri, savedUri)
-                        temp.delete()
-                        outputFile = null
-                        onProgress(100)
-                        onCompleted(savedUri)
-                    } catch (error: Exception) {
-                        temp.delete()
-                        outputFile = null
-                        onError(error.message ?: "Unable to save the vertical video")
+                    publishExecutor.execute {
+                        try {
+                            if (cancelled) {
+                                temp.delete()
+                                outputFile = null
+                                return@execute
+                            }
+                            val savedUri = publishOutput(temp)
+                            if (cancelled) {
+                                appContext.contentResolver.delete(savedUri, null, null)
+                                temp.delete()
+                                outputFile = null
+                                return@execute
+                            }
+                            copyMarkerMetadata(sourceUri, savedUri)
+                            temp.delete()
+                            outputFile = null
+                            mainHandler.post {
+                                if (!cancelled) {
+                                    onProgress(100)
+                                    onCompleted(savedUri)
+                                }
+                            }
+                        } catch (error: Exception) {
+                            temp.delete()
+                            outputFile = null
+                            mainHandler.post {
+                                if (!cancelled) onError(error.message ?: "Unable to save the vertical video")
+                            }
+                        } finally {
+                            publishExecutor.shutdown()
+                        }
                     }
                 }
 
@@ -155,6 +180,7 @@ class VerticalExportManager(
                     transformer = null
                     temp.delete()
                     outputFile = null
+                    publishExecutor.shutdown()
                     onError(exportException.message ?: "Vertical export failed")
                 }
             }
@@ -171,6 +197,7 @@ class VerticalExportManager(
             transformer = null
             outputFile?.delete()
             outputFile = null
+            publishExecutor.shutdown()
             onError(error.message ?: "Unable to start vertical export")
             false
         }
@@ -181,6 +208,7 @@ class VerticalExportManager(
         mainHandler.removeCallbacks(progressRunnable)
         runCatching { transformer?.cancel() }
         transformer = null
+        publishExecutor.shutdownNow()
         outputFile?.delete()
         outputFile = null
     }
