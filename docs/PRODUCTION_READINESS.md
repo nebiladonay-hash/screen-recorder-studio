@@ -16,7 +16,7 @@ Three variants are configured:
 | staging | com.screenrecorderstudio.app.staging | QA / pre-release | Android debug key; isolated package |
 | release | com.screenrecorderstudio.app | Play production | Upload keystore required |
 
-Release signing is environment-only. Set these environment variables in CI secrets or the local Gradle environment: `ANDROID_RELEASE_STORE_FILE`, `ANDROID_RELEASE_STORE_PASSWORD`, `ANDROID_RELEASE_KEY_ALIAS`, `ANDROID_RELEASE_KEY_PASSWORD`. The keystore file must exist at the supplied path. Do not commit the keystore, passwords, signing properties, or Play service-account keys. Back up the upload key offline in two secure locations. Use Play App Signing; the local upload key is not the app-signing key.
+Release signing is environment-only. Locally set `ANDROID_RELEASE_STORE_FILE`, `ANDROID_RELEASE_STORE_PASSWORD`, `ANDROID_RELEASE_KEY_ALIAS` and `ANDROID_RELEASE_KEY_PASSWORD`. In GitHub Actions, store the base64-encoded upload key as secret `ANDROID_RELEASE_KEYSTORE_BASE64` and the three passwords/alias as secrets; the workflow decodes the file into the runner's temporary directory. The keystore file must exist at the supplied path. Do not commit the keystore, passwords, signing properties, or Play service-account keys. Back up the upload key offline in two secure locations. Use Play App Signing; the local upload key is not the app-signing key.
 
 Build examples:
 
@@ -35,7 +35,7 @@ R8 keeps manifest-created foreground services and metadata needed by reflection.
 
 ### Crash and ANR diagnostics
 
-Sentry Android SDK 8.64.0 is included, but auto-init is disabled. Diagnostics are available only when the corresponding build variant has a non-empty DSN and the user separately enables **Share anonymous diagnostics** in Privacy & terms. The switch is off by default. Disabling consent closes the SDK. Configuration disables default PII, screenshots, view hierarchies, interaction tracing, request payloads, URL query parameters, user identity, file paths, extras and breadcrumbs. The implementation must still be reviewed against the SDK's effective transmitted event schema before production; the Data Safety form must disclose crash/diagnostic data for variants where this feature is enabled.
+Sentry Android SDK 8.64.0 is included, but auto-init is disabled. Diagnostics are available only when the corresponding build variant has a non-empty DSN and the user separately enables **Share crash and ANR reports** in Privacy & terms. The switch is off by default. Disabling consent closes the SDK. Configuration disables default PII, screenshots, view hierarchies, interaction tracing, request payloads, URL query parameters, user identity, file paths, extras and breadcrumbs. The implementation must still be reviewed against the SDK's effective transmitted event schema before production; the Data Safety form must disclose crash/diagnostic data for variants where this feature is enabled.
 
 No diagnostic upload occurs when the DSN is blank. A Sentry DSN is an endpoint identifier, not an authentication secret. A production DSN must be stored in protected CI configuration and is distinct from user consent.
 
@@ -100,7 +100,7 @@ The three primary surfaces are: (1) recorder home / recording controls, (2) rece
 
 Required TalkBack names and roles include: Start recording; Stop recording; Pause recording; Resume recording; microphone audio toggle; capture resolution selector and current value; floating controls enable/disable; Settings / Privacy & terms; open recording; trim and vertical export; trim start and trim end sliders including current time; export progress; cancel export; share; delete; confirm delete; dismiss; overlay Marker / Pause / Resume / Stop. Use visible text as the accessible name where present; icon-only controls need explicit `contentDescription` / Compose semantics. State changes must be announced, particularly recording, pause, low-storage stop and export completion.
 
-Minimum target: **48 × 48 dp** for every touch target, including overlay controls. Verify with Android Accessibility Scanner and Compose UI tests. Normal text contrast target **4.5:1**; large text and essential non-text controls **3:1** (WCAG AA). The current brand red (#E34B43) must not be used as small text on white unless measured contrast passes; use an accessible darker text/accent token for small labels. Text must remain readable at **200% font scale**; the overlay may reflow into a vertical layout but must keep the primary Stop control available. Automated checks and TalkBack runs are **OPEN**.
+Minimum target: **48 × 48 dp** for every touch target, including overlay controls. Verify with Android Accessibility Scanner and Compose UI tests. Normal text contrast target **4.5:1**; large text and essential non-text controls **3:1** (WCAG AA). Decorative brand red (#E34B43) is not used for small text on white (3.92:1). The app uses #B52D27 for text/accent controls (6.23:1 against white) and #6B6E72 for muted text (4.74:1 against the #F6F6F4 app canvas). Re-run a contrast audit after theme or palette changes. Text must remain readable at **200% font scale**; the overlay may reflow into a vertical layout but must keep the primary Stop control available. Automated checks and TalkBack runs are **OPEN**.
 
 ### Language plan
 
