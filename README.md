@@ -14,6 +14,7 @@ Implemented in source:
 - Adaptive capture resolution based on device memory, thermal status, and hardware encoder alignment.
 - Scoped MediaStore save under `Movies/Screen Recorder Studio`.
 - Notification marker, pause/resume, and Stop actions.
+- Optional draggable floating controller with pause/resume, marker, and Stop actions; enabled only after explicit Android overlay permission.
 - Pause/resume controls in the recording screen with video timestamp-gap correction; this behavior still requires real-device validation.
 - Locally stored active-time marker timestamps, including marker counts in the library.
 - Media3 9:16 composition pipeline with a blurred/darkened cropped background and a fitted foreground layer.
@@ -26,7 +27,7 @@ Implemented in source:
 
 Not implemented yet:
 - Microphone and internal playback capture/mixing.
-- Floating draggable recording controls and overlay permission flow.
+
 - Trim, marker-driven zoom, and a full editor/preview workflow.
 - A dedicated foreground export service for long-running background exports.
 - AdMob, UMP consent, and production app-ads.txt.
