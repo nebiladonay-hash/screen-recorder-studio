@@ -40,8 +40,10 @@ class ScreenCaptureEngine(
     fun outputUri(): Uri? = outputUri
 
     fun start() {
-        val size = captureSize()
-        val encoderName = hardwareAvcEncoder(size.first, size.second)
+        val requestedSize = captureSize()
+        val encoder = hardwareAvcEncoder(requestedSize.first, requestedSize.second)
+        val size = encoder.width to encoder.height
+        val encoderName = encoder.codecName
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, "ScreenRecording_${System.currentTimeMillis()}.mp4")
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
@@ -173,18 +175,34 @@ class ScreenCaptureEngine(
         return width.coerceAtLeast(2) to height.coerceAtLeast(2)
     }
 
-    private fun hardwareAvcEncoder(width: Int, height: Int): String {
+    private data class EncoderConfig(val codecName: String, val width: Int, val height: Int)
+
+    private fun hardwareAvcEncoder(width: Int, height: Int): EncoderConfig {
         val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
-        return codecs.firstOrNull { info ->
-            info.isEncoder &&
-                info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, true) } &&
-                (Build.VERSION.SDK_INT < 29 || info.isHardwareAccelerated) &&
-                runCatching {
-                    val caps = info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
-                    caps.colorFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface) &&
-                        caps.videoCapabilities.areSizeAndRateSupported(width, height, 30.0)
+        val scales = floatArrayOf(1f, 0.85f, 0.75f, 0.66f, 0.5f)
+        for (info in codecs) {
+            if (!info.isEncoder ||
+                !info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, true) } ||
+                (Build.VERSION.SDK_INT >= 29 && !info.isHardwareAccelerated)
+            ) continue
+            val videoCapabilities = runCatching {
+                info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities
+            }.getOrNull() ?: continue
+            for (scale in scales) {
+                val candidateWidth = ((width * scale).toInt() / videoCapabilities.widthAlignment) *
+                    videoCapabilities.widthAlignment
+                val candidateHeight = ((height * scale).toInt() / videoCapabilities.heightAlignment) *
+                    videoCapabilities.heightAlignment
+                if (candidateWidth < 2 || candidateHeight < 2) continue
+                val supported = runCatching {
+                    info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
+                        .colorFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface) &&
+                        videoCapabilities.areSizeAndRateSupported(candidateWidth, candidateHeight, 30.0)
                 }.getOrDefault(false)
-        }?.name ?: error("This device has no compatible hardware H.264 surface encoder for ${width}x${height} at 30 fps")
+                if (supported) return EncoderConfig(info.name, candidateWidth, candidateHeight)
+            }
+        }
+        error("This device has no compatible hardware H.264 surface encoder at 30 fps")
     }
 
     private fun bitrate(width: Int, height: Int): Int =
