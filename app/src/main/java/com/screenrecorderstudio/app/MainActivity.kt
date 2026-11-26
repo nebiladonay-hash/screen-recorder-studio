@@ -418,6 +418,7 @@ private fun RecorderHome(
     var showQualityMenu by remember { mutableStateOf(false) }
     var showLegal by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showAllRecordings by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Uri?>(null) }
     var trimRecording by remember { mutableStateOf<RecordingItem?>(null) }
     var trimStartMs by remember { mutableStateOf(0f) }
@@ -633,7 +634,7 @@ private fun RecorderHome(
                     ) {
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("Screen Recorder", style = MaterialTheme.typography.headlineSmall, color = colors.onSurface)
-                            Text("Capture what matters", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            
                         }
                         IconButton(onClick = { onThemeChanged(!darkTheme) }) {
                             Icon(
@@ -669,11 +670,13 @@ private fun RecorderHome(
                                         style = MaterialTheme.typography.titleLarge,
                                         color = colors.onSurface
                                     )
-                                    Text(
-                                        if (recording) formatDuration(recordingElapsedMs) else "Capture your screen in one tap",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.onSurfaceVariant
-                                    )
+                                    if (recording) {
+                                        Text(
+                                            formatDuration(recordingElapsedMs),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = colors.onSurfaceVariant
+                                        )
+                                    }
                                 }
                                 if (recording) {
                                     Box(Modifier.size(10.dp).background(Accent, CircleShape))
@@ -761,7 +764,11 @@ private fun RecorderHome(
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Recent recordings", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { }) { Text("See all") }
+                        if (recordings.size > 3) {
+                            TextButton(onClick = { showAllRecordings = !showAllRecordings }) {
+                                Text(if (showAllRecordings) "Show less" else "See all")
+                            }
+                        }
                     }
                 }
                 if (recordings.isEmpty()) {
@@ -777,7 +784,10 @@ private fun RecorderHome(
                         }
                     }
                 } else {
-                    items(recordings, key = { it.uri.toString() }) { item ->
+                    items(
+                        if (showAllRecordings) recordings else recordings.take(3),
+                        key = { it.uri.toString() }
+                    ) { item ->
                         var menuExpanded by remember(item.uri) { mutableStateOf(false) }
                         Surface(
                             modifier = Modifier.fillMaxWidth().clickable { onOpenRecording(item.uri) },
