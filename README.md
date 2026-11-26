@@ -1,10 +1,31 @@
 # Screen Recorder Studio
 
-Native Android screen recorder for mobile tutorial creators. The MVP captures on-device screen video and prepares a vertical 9:16 composition for export.
+Native Android screen recorder for mobile tutorial creators. The product goal is to turn a screen capture into a publishable vertical 9:16 video without requiring a separate editor.
 
-## Project status
+## Current implementation status
 
-The `implementation` branch contains the initial Android scaffold and the first MediaProjection/H.264 capture implementation. This is an active development branch, not a release build. The current capture path is video-only; audio capture, vertical composition/export, the local library, legal onboarding, and monetization are not complete.
+The `implementation` branch is an active development branch. It is not a release build and has not yet passed a verified CI build or real-device acceptance test.
+
+Implemented in source:
+- Kotlin + Jetpack Compose application scaffold.
+- Android MediaProjection consent flow for each recording session.
+- Foreground media-projection service with persistent notification and Stop action.
+- Hardware H.264 encoding through MediaCodec and MP4 muxing through MediaMuxer.
+- Scoped MediaStore save under `Movies/Screen Recorder Studio`.
+- Recording state synchronization between the service and activity.
+- Local recording library with open-in-player action.
+- First-run recording responsibility notice.
+- In-app development-build privacy summary and terms screen.
+- GitHub Actions build workflow.
+
+Not implemented yet:
+- Microphone and internal playback capture/mixing.
+- Pause/resume and floating recording controls.
+- Automatic 9:16 blurred-background composition.
+- Trim, marker-driven zoom, editor, and Media3 export.
+- Delete/share workflows and storage cleanup.
+- AdMob, UMP consent, and production app-ads.txt.
+- Full hosted privacy policy, contact details, and jurisdiction-specific legal review.
 
 ## Technical baseline
 
@@ -14,25 +35,30 @@ The `implementation` branch contains the initial Android scaffold and the first 
 - Java 17
 - Gradle 8.11.1
 - Android MediaProjection + hardware MediaCodec H.264 + MediaMuxer
-- MediaStore output under Movies/Screen Recorder Studio
+- MediaStore scoped output
 
 ## Build
 
-The GitHub Actions workflow installs Gradle 8.11.1 directly and runs:
+GitHub Actions installs Gradle 8.11.1 and runs:
 
 ```bash
 gradle :app:assembleDebug
 ```
 
-A Gradle wrapper has not yet been committed. Local builds should use Gradle 8.11.1 with JDK 17 and Android SDK platform 35.
+The repository currently does not contain the Gradle wrapper JAR/scripts. Use Gradle 8.11.1 with JDK 17 and Android SDK platform 35 for a local build until the wrapper is added.
 
-## Privacy
+## Privacy and capture boundaries
 
-Screen capture starts only after the Android system MediaProjection consent flow. Recording remains local; this project does not currently include accounts, cloud upload, analytics, or advertising SDKs.
+Capture begins only after Android's MediaProjection system consent. The service displays an ongoing recording notification. Secure surfaces and protected content are not bypassed. This build does not include accounts, cloud upload, analytics, or advertising SDKs.
 
-## Important limitations
+The first-run notice is an acknowledgement of user responsibility, not consent on behalf of other people. Obtain all consent required by applicable law before recording.
 
-- The current capture implementation requires a compatible hardware H.264 surface encoder.
-- Capture is video-only in this phase.
-- No pause/resume, overlay controls, audio capture, editor, or vertical export is available yet.
-- A successful CI build and real-device test are required before treating capture as stable.
+## Release gate
+
+Do not distribute as production until the project has:
+- Successful clean CI and reproducible local builds.
+- Real-device capture tests across the supported Android/device matrix.
+- Audio capture, vertical composition, export, and library management.
+- Verified projection termination and cleanup behavior.
+- Completed privacy, Data Safety, foreground-service, and advertising policy reviews.
+- A hosted privacy policy and developer contact.
