@@ -19,7 +19,7 @@ Implemented in source:
 - Pause/resume controls in the recording screen with video timestamp-gap correction; this behavior still requires real-device validation.
 - Locally stored active-time marker timestamps, including marker counts in the library.
 - Media3 9:16 composition pipeline with a blurred/darkened cropped background and an aspect-preserving foreground layer that avoids stretching or cropping source content.
-- Trim start/end selection before vertical export, with source-duration validation and background export notification.
+- Trim start/end selection before vertical export, with source-duration validation, muted in-dialog preview, and background export notification.
 - Marker-triggered eased center zoom during vertical export; marker times are adjusted to the selected trim range.
 - Dedicated vertical export service with progress/cancel broadcasts; Android 15+ uses the mediaProcessing foreground-service type and a persistent progress notification.
 - 1080x1920 export on stronger devices and 720x1280 export on low-memory or thermally constrained devices.
@@ -36,7 +36,7 @@ Implemented in source (not yet build/device verified):
 Not implemented yet:
 - Internal playback audio capture and mixing.
 
-- A full editor/preview workflow with timeline preview and scrubbing.
+- A full editor timeline with frame-accurate scrubbing and richer clip controls.
 - Durable resumption of an export after the OS kills the process; interrupted exports must be restarted.
 - AdMob, UMP consent, and production app-ads.txt.
 - Full hosted privacy policy, developer contact details, and jurisdiction-specific legal review.
