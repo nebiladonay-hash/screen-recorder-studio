@@ -57,7 +57,7 @@ class ScreenCaptureService : Service() {
             }
             ACTION_START -> startCapture(intent)
             ACTION_QUERY_STATE -> {
-                sendCaptureState(engine != null, paused)
+                sendCaptureState(engine != null, paused, shuttingDown)
                 if (engine == null) stopSelf(startId)
             }
         }
@@ -112,6 +112,7 @@ class ScreenCaptureService : Service() {
     private fun stopCapture(fromProjectionCallback: Boolean = false) {
         if (shuttingDown) return
         shuttingDown = true
+        sendCaptureState(engine != null, paused, true)
         if (paused) {
             totalPausedMs += (monotonicMs() - pausedAtMs).coerceAtLeast(0L)
             paused = false
@@ -218,11 +219,12 @@ class ScreenCaptureService : Service() {
         sendBroadcast(Intent(ACTION_STATE_CHANGED).setPackage(packageName).putExtra(EXTRA_ERROR, message))
     }
 
-    private fun sendCaptureState(active: Boolean, isPaused: Boolean) {
+    private fun sendCaptureState(active: Boolean, isPaused: Boolean, isStopping: Boolean = false) {
         sendBroadcast(
             Intent(ACTION_STATE_CHANGED).setPackage(packageName)
                 .putExtra(EXTRA_ACTIVE, active)
                 .putExtra(EXTRA_PAUSED, isPaused)
+                .putExtra(EXTRA_STOPPING, isStopping)
         )
     }
 
@@ -285,6 +287,7 @@ class ScreenCaptureService : Service() {
         const val ACTION_STATE_CHANGED = "com.screenrecorderstudio.app.capture.STATE_CHANGED"
         const val EXTRA_ACTIVE = "capture_active"
         const val EXTRA_PAUSED = "capture_paused"
+        const val EXTRA_STOPPING = "capture_stopping"
         const val EXTRA_ERROR = "capture_error"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
