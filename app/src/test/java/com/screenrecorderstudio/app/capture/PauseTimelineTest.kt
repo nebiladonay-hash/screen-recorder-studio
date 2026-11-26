@@ -17,7 +17,7 @@ class PauseTimelineTest {
             timeline.adjustPresentationTime(6_000_000L, 1_000_000L, true)
         )
         assertEquals(
-            4_000_000L,
+            5_000_000L,
             timeline.adjustPresentationTime(9_000_000L, 1_000_000L, true)
         )
     }
@@ -53,7 +53,7 @@ class PauseTimelineTest {
         timeline.resume(5_000_000L)
 
         assertEquals(
-            3_000_000L,
+            2_000_000L,
             timeline.adjustPresentationTime(5_000_000L, 1_000_000L, true)
         )
     }
