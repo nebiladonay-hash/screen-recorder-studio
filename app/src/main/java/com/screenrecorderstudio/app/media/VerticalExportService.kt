@@ -10,11 +10,13 @@ import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import androidx.media3.common.util.UnstableApi
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.screenrecorderstudio.app.MainActivity
 import com.screenrecorderstudio.app.R
 
+@UnstableApi
 class VerticalExportService : Service() {
     private var exportManager: VerticalExportManager? = null
     private var finished = false
