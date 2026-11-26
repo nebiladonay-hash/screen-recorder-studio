@@ -56,7 +56,7 @@ class RecordingRepository(private val context: Context) {
             MediaStore.Video.Media.DURATION,
             MediaStore.Video.Media.DATE_ADDED
         )
-        val selection = "${MediaStore.Video.Media.RELATIVE_PATH} = ? AND ${MediaStore.Video.Media.DISPLAY_NAME} LIKE ?"
+        val selection = "${MediaStore.Video.Media.RELATIVE_PATH} = ? AND ${MediaStore.Video.Media.DISPLAY_NAME} LIKE ? AND ${MediaStore.Video.Media.IS_PENDING} = 0"
         val selectionArgs = arrayOf(
             Environment.DIRECTORY_MOVIES + "/Screen Recorder Studio/",
             "ScreenRecording_%"
