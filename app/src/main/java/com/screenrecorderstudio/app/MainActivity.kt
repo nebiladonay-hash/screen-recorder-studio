@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
     private val captureActive = mutableStateOf(false)
     private val capturePaused = mutableStateOf(false)
     private val captureStopping = mutableStateOf(false)
+    private val recordingElapsedMs = mutableStateOf(0L)
     private val floatingControlsEnabled = mutableStateOf(false)
     private val microphoneEnabled = mutableStateOf(false)
     private val recordings = mutableStateOf<List<RecordingItem>>(emptyList())
@@ -119,6 +120,7 @@ class MainActivity : ComponentActivity() {
             captureActive.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false) ?: false
             capturePaused.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_PAUSED, false) ?: false
             captureStopping.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_STOPPING, false) ?: false
+            recordingElapsedMs.value = intent?.getLongExtra(ScreenCaptureService.EXTRA_ELAPSED_MS, 0L) ?: 0L
             intent?.getStringExtra(ScreenCaptureService.EXTRA_ERROR)?.let {
                 Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show()
             }
@@ -204,6 +206,7 @@ class MainActivity : ComponentActivity() {
                     recording = captureActive.value,
                     recordingPaused = capturePaused.value,
                     recordingStopping = captureStopping.value,
+                    recordingElapsedMs = recordingElapsedMs.value,
                     floatingControlsEnabled = floatingControlsEnabled.value,
                     microphoneEnabled = microphoneEnabled.value,
                     onMicrophoneEnabledChanged = { enabled ->
@@ -294,6 +297,7 @@ private fun RecorderHome(
     recording: Boolean,
     recordingPaused: Boolean,
     recordingStopping: Boolean,
+    recordingElapsedMs: Long,
     floatingControlsEnabled: Boolean,
     microphoneEnabled: Boolean,
     onMicrophoneEnabledChanged: (Boolean) -> Unit,
@@ -442,6 +446,10 @@ private fun RecorderHome(
             }
             Spacer(Modifier.height(22.dp))
             Text(if (recording) "Recording in progress" else "Ready when you are", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+            if (recording) {
+                Spacer(Modifier.height(6.dp))
+                Text(formatDuration(recordingElapsedMs), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Accent)
+            }
             Spacer(Modifier.height(8.dp))
             Text("Your recordings are processed on this device.", fontSize = 14.sp, color = Muted)
             Spacer(Modifier.height(24.dp))
