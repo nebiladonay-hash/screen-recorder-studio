@@ -33,6 +33,7 @@ class ScreenCaptureService : Service() {
         when (intent?.action) {
             ACTION_STOP -> stopCapture()
             ACTION_START -> startCapture(intent)
+            ACTION_QUERY_STATE -> sendCaptureState(engine != null)
         }
         return START_NOT_STICKY
     }
@@ -141,6 +142,7 @@ class ScreenCaptureService : Service() {
 
     companion object {
         const val ACTION_START = "com.screenrecorderstudio.app.capture.START"
+        const val ACTION_QUERY_STATE = "com.screenrecorderstudio.app.capture.QUERY_STATE"
         const val ACTION_STOP = "com.screenrecorderstudio.app.capture.STOP"
         const val ACTION_STATE_CHANGED = "com.screenrecorderstudio.app.capture.STATE_CHANGED"
         const val EXTRA_ACTIVE = "capture_active"
