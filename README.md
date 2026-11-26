@@ -12,7 +12,7 @@ Implemented in source:
 - Foreground media-projection service with persistent notification and Stop action.
 - Hardware H.264 encoding through MediaCodec and MP4 muxing through MediaMuxer.
 - Capture quality selector: Auto, 720p, or 1080p; Auto and forced 1080p safely fall back to 720p on low-memory or thermally constrained devices.
-- Capture startup blocks when available storage falls below 512 MB.
+- Capture startup blocks when available storage falls below 1 GB.
 - Adaptive capture resolution based on device memory, thermal status, and hardware encoder alignment.
 - Scoped MediaStore save under `Movies/Screen Recorder Studio`.
 - Notification marker, pause/resume, and Stop actions.
