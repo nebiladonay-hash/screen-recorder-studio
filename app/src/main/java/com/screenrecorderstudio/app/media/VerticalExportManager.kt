@@ -168,7 +168,7 @@ class VerticalExportManager(
                                 outputFile = null
                                 return@execute
                             }
-                            copyMarkerMetadata(sourceUri, savedUri)
+                            copyMarkerMetadata(sourceUri, savedUri, trimRange.startMs, trimRange.endMs)
                             temp.delete()
                             outputFile = null
                             mainHandler.post {
@@ -274,13 +274,28 @@ class VerticalExportManager(
         (0 until markers.length()).mapNotNull { markers.optLong(it, -1L).takeIf { value -> value >= 0L } }
     }.getOrDefault(emptyList())
 
-    private fun copyMarkerMetadata(sourceUri: Uri, destinationUri: Uri) {
+    private fun copyMarkerMetadata(
+        sourceUri: Uri,
+        destinationUri: Uri,
+        trimStartMs: Long,
+        trimEndMs: Long
+    ) {
         runCatching {
             val source = File(appContext.filesDir, "markers/recording_${sourceUri.lastPathSegment}.json")
             if (!source.isFile) return
             val markerDirectory = File(appContext.filesDir, "markers").apply { mkdirs() }
             val destination = File(markerDirectory, "recording_${destinationUri.lastPathSegment}.json")
-            val metadata = JSONObject(source.readText()).put("video_uri", destinationUri.toString())
+            val metadata = JSONObject(source.readText())
+            val originalMarkers = metadata.optJSONArray("markers_ms") ?: JSONArray()
+            val adjustedMarkers = JSONArray()
+            for (index in 0 until originalMarkers.length()) {
+                val markerMs = originalMarkers.optLong(index, -1L)
+                if (markerMs >= trimStartMs && markerMs < trimEndMs) {
+                    adjustedMarkers.put(markerMs - trimStartMs)
+                }
+            }
+            metadata.put("video_uri", destinationUri.toString())
+                .put("markers_ms", adjustedMarkers)
             destination.writeText(metadata.toString())
         }
     }
