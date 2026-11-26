@@ -59,10 +59,6 @@ class MainActivity : ComponentActivity() {
                 onSurface = Ink
             )) {
                 RecorderHome(
-                    onRequestCapture = { launcherIntent ->
-                        @Suppress("UNUSED_VARIABLE")
-                        val ignored = launcherIntent
-                    },
                     onStartCapture = { resultCode, data ->
                         val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
                             action = ScreenCaptureService.ACTION_START
@@ -85,7 +81,6 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun RecorderHome(
-    onRequestCapture: (Intent) -> Unit,
     onStartCapture: (Int, Intent) -> Unit,
     projectionIntent: Intent,
     onStopCapture: () -> Unit
