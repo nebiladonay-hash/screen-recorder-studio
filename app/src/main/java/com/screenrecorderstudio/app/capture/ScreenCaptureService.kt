@@ -67,6 +67,7 @@ class ScreenCaptureService : Service() {
                 }
             }, android.os.Handler(mainLooper))
             engine = ScreenCaptureEngine(this, activeProjection).also { it.start() }
+            sendCaptureState(true)
         } catch (error: Exception) {
             Log.e(TAG, "Unable to start screen capture", error)
             stopCapture()
@@ -81,6 +82,7 @@ class ScreenCaptureService : Service() {
         val activeProjection = projection
         engine = null
         projection = null
+        sendCaptureState(false)
         Thread({
             try {
                 activeEngine?.stop()
@@ -97,6 +99,10 @@ class ScreenCaptureService : Service() {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }, "ScreenRecorder-Shutdown").start()
+    }
+
+    private fun sendCaptureState(active: Boolean) {
+        sendBroadcast(Intent(ACTION_STATE_CHANGED).setPackage(packageName).putExtra(EXTRA_ACTIVE, active))
     }
 
     private fun createNotificationChannel() {
@@ -136,6 +142,8 @@ class ScreenCaptureService : Service() {
     companion object {
         const val ACTION_START = "com.screenrecorderstudio.app.capture.START"
         const val ACTION_STOP = "com.screenrecorderstudio.app.capture.STOP"
+        const val ACTION_STATE_CHANGED = "com.screenrecorderstudio.app.capture.STATE_CHANGED"
+        const val EXTRA_ACTIVE = "capture_active"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
         private const val CHANNEL_ID = "screen_recording"
