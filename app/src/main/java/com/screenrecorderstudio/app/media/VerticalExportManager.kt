@@ -10,6 +10,8 @@ import android.os.Handler
 import android.os.PowerManager
 import android.os.Looper
 import android.provider.MediaStore
+import android.provider.OpenableColumns
+import android.os.StatFs
 import android.util.Size
 import androidx.media3.transformer.Effects
 import androidx.media3.common.MimeTypes
@@ -71,6 +73,11 @@ class VerticalExportManager(
         if (transformer != null) return false
         cancelled = false
         return try {
+            val sourceBytes = readSourceSizeBytes(sourceUri)
+            val availableBytes = StatFs(appContext.cacheDir.absolutePath).availableBytes
+            check(ExportStoragePolicy.hasSpace(availableBytes, sourceBytes)) {
+                "Not enough free storage for vertical export. Free additional space and try again."
+            }
             val dimensions = readVideoDimensions(sourceUri)
             val sourceDurationMs = readVideoDurationMs(sourceUri)
             val trimRange = VideoTrimRange.resolve(startMs, endMs, sourceDurationMs)
@@ -238,6 +245,16 @@ class VerticalExportManager(
         publishedUri = null
         outputFile?.delete()
         outputFile = null
+    }
+
+    private fun readSourceSizeBytes(uri: Uri): Long {
+        appContext.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) return cursor.getLong(sizeIndex).coerceAtLeast(0L)
+            }
+        }
+        return 100L * 1024L * 1024L
     }
 
     private fun readVideoDurationMs(uri: Uri): Long {
