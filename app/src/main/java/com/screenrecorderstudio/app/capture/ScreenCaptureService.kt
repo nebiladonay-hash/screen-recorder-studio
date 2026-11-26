@@ -20,6 +20,7 @@ import com.screenrecorderstudio.app.R
 class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
     private var engine: ScreenCaptureEngine? = null
+    @Volatile private var shuttingDown = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -37,7 +38,7 @@ class ScreenCaptureService : Service() {
     }
 
     private fun startCapture(intent: Intent) {
-        if (engine != null) return
+        if (engine != null || shuttingDown) return
         val notification = buildNotification()
         ServiceCompat.startForeground(
             this,
@@ -72,24 +73,30 @@ class ScreenCaptureService : Service() {
         }
     }
 
+    @Synchronized
     private fun stopCapture(fromProjectionCallback: Boolean = false) {
+        if (shuttingDown) return
+        shuttingDown = true
         val activeEngine = engine
+        val activeProjection = projection
         engine = null
-        try {
-            activeEngine?.stop()
-        } catch (error: Exception) {
-            Log.e(TAG, "Capture shutdown failed", error)
-        }
-        if (!fromProjectionCallback) {
-            try {
-                projection?.stop()
-            } catch (error: Exception) {
-                Log.w(TAG, "Projection stop failed", error)
-            }
-        }
         projection = null
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        Thread({
+            try {
+                activeEngine?.stop()
+            } catch (error: Exception) {
+                Log.e(TAG, "Capture shutdown failed", error)
+            }
+            if (!fromProjectionCallback) {
+                try {
+                    activeProjection?.stop()
+                } catch (error: Exception) {
+                    Log.w(TAG, "Projection stop failed", error)
+                }
+            }
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }, "ScreenRecorder-Shutdown").start()
     }
 
     private fun createNotificationChannel() {
