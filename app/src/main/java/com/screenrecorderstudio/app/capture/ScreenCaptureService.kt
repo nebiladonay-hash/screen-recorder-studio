@@ -47,12 +47,13 @@ class ScreenCaptureService : Service() {
             ACTION_MARK -> if (engine == null) stopSelf(startId) else addMarker()
             ACTION_ENABLE_OVERLAY -> {
                 getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(KEY_FLOATING_CONTROLS, true).apply()
-                showFloatingControlsIfAllowed()
+                if (engine == null) stopSelf(startId) else showFloatingControlsIfAllowed()
             }
             ACTION_DISABLE_OVERLAY -> {
                 getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(KEY_FLOATING_CONTROLS, false).apply()
                 floatingControls?.hide()
                 floatingControls = null
+                if (engine == null) stopSelf(startId)
             }
             ACTION_START -> startCapture(intent)
             ACTION_QUERY_STATE -> {
@@ -112,7 +113,7 @@ class ScreenCaptureService : Service() {
         if (shuttingDown) return
         shuttingDown = true
         if (paused) {
-            totalPausedMs += (SystemClock.elapsedRealtime() - pausedAtMs).coerceAtLeast(0L)
+            totalPausedMs += (monotonicMs() - pausedAtMs).coerceAtLeast(0L)
             paused = false
         }
         floatingControls?.hide()
