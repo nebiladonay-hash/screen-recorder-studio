@@ -20,6 +20,7 @@ Implemented in source:
 - Locally stored active-time marker timestamps, including marker counts in the library.
 - Media3 9:16 composition pipeline with a blurred/darkened cropped background and an aspect-preserving foreground layer that avoids stretching or cropping source content.
 - Trim start/end selection before vertical export, with source-duration validation and background export notification.
+- Marker-triggered eased center zoom during vertical export; marker times are adjusted to the selected trim range.
 - Dedicated vertical export service with progress/cancel broadcasts; Android 15+ uses the mediaProcessing foreground-service type and a persistent progress notification.
 - 1080x1920 export on stronger devices and 720x1280 export on low-memory or thermally constrained devices.
 - Local library with open, share, delete confirmation, duration, and marker-count actions.
@@ -27,7 +28,7 @@ Implemented in source:
 - First-run recording responsibility notice and in-app development-build privacy/terms summary.
 - Recording state synchronization between the service and activity.
 - GitHub Actions workflow that assembles a debug APK, runs Android lint, and uploads it as a workflow artifact.
-- JVM tests for pause timeline, capture quality policy, and vertical composition fit.
+- JVM tests for pause timeline, capture quality policy, trim range validation, marker zoom, and vertical composition fit.
 
 Implemented in source (not yet build/device verified):
 - Optional microphone capture using Android MediaRecorder, mixed into the final MP4 container with the screen video.
@@ -35,7 +36,7 @@ Implemented in source (not yet build/device verified):
 Not implemented yet:
 - Internal playback audio capture and mixing.
 
-- Marker-driven zoom and a full editor/preview workflow.
+- A full editor/preview workflow with timeline preview and scrubbing.
 - Durable resumption of an export after the OS kills the process; interrupted exports must be restarted.
 - AdMob, UMP consent, and production app-ads.txt.
 - Full hosted privacy policy, developer contact details, and jurisdiction-specific legal review.
