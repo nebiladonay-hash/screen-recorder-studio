@@ -12,6 +12,8 @@ import android.provider.Settings
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
+import android.widget.VideoView
+import android.widget.MediaController
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -47,6 +49,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Slider
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.screenrecorderstudio.app.capture.ScreenCaptureService
 import com.screenrecorderstudio.app.legal.LegalScreen
@@ -417,6 +422,24 @@ private fun RecorderHome(
             title = { Text("Trim video") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val previewView = remember(selected.uri) { VideoView(context) }
+                    DisposableEffect(selected.uri) {
+                        previewView.setVideoURI(selected.uri)
+                        previewView.setMediaController(MediaController(context).apply { setAnchorView(previewView) })
+                        previewView.setOnPreparedListener { player ->
+                            player.setVolume(0f, 0f)
+                            previewView.seekTo(trimStartMs.toInt())
+                            previewView.start()
+                        }
+                        onDispose { previewView.stopPlayback() }
+                    }
+                    LaunchedEffect(trimStartMs) {
+                        if (previewView.isPlaying) previewView.seekTo(trimStartMs.toInt())
+                    }
+                    AndroidView(
+                        factory = { previewView },
+                        modifier = Modifier.fillMaxWidth().height(180.dp)
+                    )
                     Text("Start · ${formatDuration(trimStartMs.toLong())}", fontWeight = FontWeight.SemiBold)
                     Slider(
                         value = trimStartMs.coerceIn(0f, maxStart),
