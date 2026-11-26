@@ -72,6 +72,7 @@ import com.screenrecorderstudio.app.legal.LegalScreen
 import com.screenrecorderstudio.app.media.RecordingItem
 import com.screenrecorderstudio.app.media.RecordingRepository
 import com.screenrecorderstudio.app.media.VerticalExportService
+import androidx.media3.common.util.UnstableApi
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -88,6 +89,7 @@ private fun formatDuration(durationMs: Long): String {
     return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
 }
 
+@UnstableApi
 class MainActivity : ComponentActivity() {
     private val captureActive = mutableStateOf(false)
     private val capturePaused = mutableStateOf(false)
