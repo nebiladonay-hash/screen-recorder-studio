@@ -46,8 +46,7 @@ class ScreenCaptureEngine(
     private var drainThread: Thread? = null
     private val stopping = AtomicBoolean(false)
     private val pauseLock = Any()
-    private val pauseIntervalsUs = mutableListOf<Pair<Long, Long>>()
-    private var pauseStartedAtUs: Long? = null
+    private val pauseTimeline = PauseTimeline()
     private var presentationTimeUsesSystemClock: Boolean? = null
     @Volatile private var muxerStarted = false
     @Volatile private var drainFailure: Throwable? = null
@@ -109,20 +108,19 @@ class ScreenCaptureEngine(
                 microphonePaused = true
             }
             virtualDisplay?.setSurface(null)
-            pauseStartedAtUs = System.nanoTime() / 1_000L
+            pauseTimeline.pause(System.nanoTime() / 1_000L)
         }
     }
 
     fun resume() {
         synchronized(pauseLock) {
-            val pauseStart = pauseStartedAtUs ?: return
+            if (stopping.get()) return
             val pauseEnd = System.nanoTime() / 1_000L
             if (captureMicrophone && microphonePaused) {
                 mediaRecorder?.resume()
                 microphonePaused = false
             }
-            pauseIntervalsUs += pauseStart to pauseEnd
-            pauseStartedAtUs = null
+            pauseTimeline.resume(pauseEnd)
             virtualDisplay?.setSurface(inputSurface)
         }
     }
@@ -145,10 +143,7 @@ class ScreenCaptureEngine(
             }
         }
         synchronized(pauseLock) {
-            pauseStartedAtUs?.let { pauseStart ->
-                pauseIntervalsUs += pauseStart to (System.nanoTime() / 1_000L)
-                pauseStartedAtUs = null
-            }
+            pauseTimeline.finish(System.nanoTime() / 1_000L)
             virtualDisplay?.release()
             virtualDisplay = null
         }
@@ -239,12 +234,11 @@ class ScreenCaptureEngine(
             val firstTime = firstVideoPresentationTimeUs ?: presentationTimeUs.also {
                 firstVideoPresentationTimeUs = it
             }
-            val normalized = presentationTimeUs - firstTime
-            if (presentationTimeUsesSystemClock != true) return normalized.coerceAtLeast(0L)
-            val removedDurationUs = pauseIntervalsUs
-                .filter { presentationTimeUs >= it.second }
-                .sumOf { it.second - it.first }
-            return (normalized - removedDurationUs).coerceAtLeast(0L)
+            return pauseTimeline.adjustPresentationTime(
+                presentationTimeUs,
+                firstTime,
+                presentationTimeUsesSystemClock == true
+            )
         }
     }
 
