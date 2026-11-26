@@ -50,14 +50,12 @@ class VerticalExportService : Service() {
         finished = false
         lastProgress = 0
         publishState(true, 0)
-        if (Build.VERSION.SDK_INT >= 35) {
-            ServiceCompat.startForeground(
-                this,
-                NOTIFICATION_ID,
-                buildNotification(0),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
-            )
-        }
+        ServiceCompat.startForeground(
+            this,
+            NOTIFICATION_ID,
+            buildNotification(0),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
+        )
         val manager = VerticalExportManager(
             this,
             onProgress = { progress ->
@@ -104,9 +102,7 @@ class VerticalExportService : Service() {
     }
 
     private fun stopExportService(startId: Int? = null) {
-        if (Build.VERSION.SDK_INT >= 35) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        }
+        stopForeground(STOP_FOREGROUND_REMOVE)
         if (startId == null) stopSelf() else stopSelf(startId)
     }
 
@@ -133,7 +129,6 @@ class VerticalExportService : Service() {
     }
 
     private fun updateNotification(progress: Int) {
-        if (Build.VERSION.SDK_INT < 35) return
         getSystemService(NotificationManager::class.java)
             .notify(NOTIFICATION_ID, buildNotification(progress))
     }
