@@ -319,7 +319,7 @@ private fun RecorderHome(
                         ) {
                             Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
                                 Text(item.displayName, color = Ink, fontWeight = FontWeight.Medium, maxLines = 1)
-                                Text(formatDuration(item.durationMs), color = Muted, fontSize = 12.sp)
+                                Text("${formatDuration(item.durationMs)} · ${item.markerCount} markers", color = Muted, fontSize = 12.sp)
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                     TextButton(onClick = { onOpenRecording(item.uri) }) { Text("Open") }
                                     TextButton(onClick = { onShareRecording(item.uri) }) { Text("Share") }
