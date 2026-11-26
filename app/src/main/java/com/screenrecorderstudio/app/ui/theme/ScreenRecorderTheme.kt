@@ -44,7 +44,7 @@ fun ScreenRecorderTheme(
         )
     } else {
         lightColorScheme(
-            primary = Color(0xFFB52D27),
+            primary = Color(0xFFE53935),
             onPrimary = Color.White,
             primaryContainer = Color(0xFFFFDAD6),
             onPrimaryContainer = Color(0xFF410002),
