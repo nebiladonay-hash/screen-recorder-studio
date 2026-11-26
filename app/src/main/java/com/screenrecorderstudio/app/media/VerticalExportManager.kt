@@ -1,11 +1,13 @@
 package com.screenrecorderstudio.app.media
 
+import android.app.ActivityManager
 import android.content.ContentValues
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Environment
 import android.os.Handler
+import android.os.PowerManager
 import android.os.Looper
 import android.provider.MediaStore
 import android.util.Size
@@ -54,6 +56,13 @@ class VerticalExportManager(
         if (transformer != null) return false
         return try {
             val dimensions = readVideoDimensions(sourceUri)
+            val memoryInfo = ActivityManager.MemoryInfo()
+            appContext.getSystemService(ActivityManager::class.java).getMemoryInfo(memoryInfo)
+            val thermalLimited = appContext.getSystemService(PowerManager::class.java).currentThermalStatus >=
+                PowerManager.THERMAL_STATUS_SEVERE
+            val use720p = memoryInfo.totalMem <= 3_500L * 1024L * 1024L || thermalLimited
+            val outputWidth = if (use720p) 720 else 1080
+            val outputHeight = if (use720p) 1280 else 1920
             val targetAspect = 9f / 16f
             val sourceAspect = dimensions.first.toFloat() / dimensions.second.toFloat()
             val foregroundScaleX = if (sourceAspect >= targetAspect) 1f else sourceAspect / targetAspect
@@ -66,11 +75,11 @@ class VerticalExportManager(
                         emptyList(),
                         listOf(
                             Presentation.createForWidthAndHeight(
-                                OUTPUT_WIDTH,
-                                OUTPUT_HEIGHT,
+                                outputWidth,
+                                outputHeight,
                                 Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
                             ),
-                            GaussianBlur(BACKGROUND_BLUR_SIGMA),
+                            GaussianBlur(if (outputWidth == 720) 20f else BACKGROUND_BLUR_SIGMA),
                             Brightness(BACKGROUND_BRIGHTNESS)
                         )
                     )
@@ -81,7 +90,7 @@ class VerticalExportManager(
             val foregroundSequence = EditedMediaItemSequence.withAudioAndVideoFrom(listOf(foregroundItem))
             val compositorSettings = object : VideoCompositorSettings {
                 override fun getOutputSize(inputSizes: List<Size>): Size =
-                    Size(OUTPUT_WIDTH, OUTPUT_HEIGHT)
+                    Size(outputWidth, outputHeight)
 
                 override fun getOverlaySettings(inputId: Int, presentationTimeUs: Long): OverlaySettings {
                     return if (inputId == FOREGROUND_SEQUENCE_INDEX) {
@@ -196,8 +205,6 @@ class VerticalExportManager(
     }
 
     companion object {
-        private const val OUTPUT_WIDTH = 1080
-        private const val OUTPUT_HEIGHT = 1920
         private const val BACKGROUND_BLUR_SIGMA = 30f
         private const val BACKGROUND_BRIGHTNESS = -0.18f
         private const val FOREGROUND_SEQUENCE_INDEX = 1
