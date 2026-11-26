@@ -48,8 +48,17 @@ class RecordingRepository(private val context: Context) {
         }
     }
 
+    private fun cleanupStaleTemporaryFiles() {
+        val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+        val prefixes = listOf("screen_recording_audio_", "screen_recording_muxed_", "vertical_export_")
+        context.cacheDir.listFiles()
+            ?.filter { file -> prefixes.any(file.name::startsWith) && file.lastModified() < cutoff }
+            ?.forEach { it.delete() }
+    }
+
     fun loadRecordings(): List<RecordingItem> {
         cleanupStalePendingRecordings()
+        cleanupStaleTemporaryFiles()
         val projection = arrayOf(
             MediaStore.Video.Media._ID,
             MediaStore.Video.Media.DISPLAY_NAME,
