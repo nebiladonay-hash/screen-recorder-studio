@@ -593,7 +593,7 @@ private fun RecorderHome(
                     Text("Microphone audio", fontWeight = FontWeight.SemiBold, color = Ink)
                     Text("Include your voice in the recording", fontSize = 12.sp, color = Muted)
                 }
-                Switch(checked = microphoneEnabled, onCheckedChange = onMicrophoneEnabledChanged)
+                Switch(checked = microphoneEnabled, onCheckedChange = onMicrophoneEnabledChanged, enabled = !recording)
             }
             Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -602,7 +602,7 @@ private fun RecorderHome(
                     Text("Auto adapts to device capability", fontSize = 12.sp, color = Muted)
                 }
                 Box {
-                    TextButton(onClick = { showQualityMenu = true }) {
+                    TextButton(onClick = { showQualityMenu = true }, enabled = !recording) {
                         Text(
                             when (captureQualityMode) {
                                 "720" -> "720p"
