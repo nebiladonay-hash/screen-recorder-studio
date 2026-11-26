@@ -2,11 +2,9 @@ package com.screenrecorderstudio.app
 
 import android.Manifest
 import android.app.Activity
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.IntentFilter
-import android.content.pm.PackageManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -26,11 +24,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +44,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.core.content.registerReceiver
 import com.screenrecorderstudio.app.capture.ScreenCaptureService
 
 private val Accent = Color(0xFFE34B43)
@@ -55,13 +55,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        val stateReceiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) {
-                setContent { }
-            }
-        }
         setContent {
-            MaterialTheme(colorScheme = androidx.compose.material3.lightColorScheme(
+            MaterialTheme(colorScheme = lightColorScheme(
                 primary = Accent,
                 onPrimary = Color.White,
                 background = Canvas,
@@ -69,8 +64,11 @@ class MainActivity : ComponentActivity() {
                 onSurface = Ink
             )) {
                 RecorderHome(
-                    hasNotificationPermission = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
-                    requestNotificationPermission = { requestPermission -> requestPermission() },
+                    hasNotificationPermission = {
+                        ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+                            PackageManager.PERMISSION_GRANTED
+                    },
+                    requestNotificationPermission = { },
                     onStartCapture = { resultCode, data ->
                         val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
                             action = ScreenCaptureService.ACTION_START
@@ -93,13 +91,14 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun RecorderHome(
-    hasNotificationPermission: Boolean,
-    onNotificationPermissionResult: () -> Unit,
+    hasNotificationPermission: () -> Boolean,
+    requestNotificationPermission: () -> Unit,
     onStartCapture: (Int, Intent) -> Unit,
     createProjectionIntent: () -> Intent,
     onStopCapture: () -> Unit
 ) {
     var recording by remember { mutableStateOf(false) }
+    var showNotificationNotice by remember { mutableStateOf(false) }
     val captureLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -107,6 +106,37 @@ private fun RecorderHome(
             onStartCapture(result.resultCode, result.data!!)
             recording = true
         }
+    }
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        captureLauncher.launch(createProjectionIntent())
+    }
+    fun beginCapture() {
+        if (hasNotificationPermission()) {
+            captureLauncher.launch(createProjectionIntent())
+        } else {
+            showNotificationNotice = true
+        }
+    }
+    if (showNotificationNotice) {
+        AlertDialog(
+            onDismissRequest = { showNotificationNotice = false },
+            title = { Text("Keep recording visible") },
+            text = { Text("Allow notifications so Android can show the persistent recording indicator and Stop control. Android may still show recording status in system controls if notifications are denied.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showNotificationNotice = false
+                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }) { Text("Continue") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showNotificationNotice = false
+                    captureLauncher.launch(createProjectionIntent())
+                }) { Text("Not now") }
+            }
+        )
     }
     Surface(modifier = Modifier.fillMaxSize(), color = Canvas) {
         Column(
@@ -136,11 +166,7 @@ private fun RecorderHome(
                         onStopCapture()
                         recording = false
                     } else {
-                        if (hasNotificationPermission) {
-                            captureLauncher.launch(createProjectionIntent())
-                        } else {
-                            captureLauncher.launch(createProjectionIntent())
-                        }
+                        beginCapture()
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Accent),
