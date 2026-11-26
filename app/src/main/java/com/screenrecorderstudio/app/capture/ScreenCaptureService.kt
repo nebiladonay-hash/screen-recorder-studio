@@ -113,6 +113,7 @@ class ScreenCaptureService : Service() {
                 saveMarkers(activeEngine?.outputUri())
             } catch (error: Exception) {
                 Log.e(TAG, "Capture shutdown failed", error)
+                sendCaptureError(error.message ?: "The recording could not be finalized")
             }
             if (!fromProjectionCallback) {
                 try {
