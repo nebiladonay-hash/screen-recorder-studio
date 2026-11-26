@@ -114,7 +114,8 @@ class ScreenCaptureEngine(
                     }
                     index >= 0 -> {
                         val buffer = activeCodec.getOutputBuffer(index)
-                        if (buffer != null && info.size > 0 && muxerStarted) {
+                        if (buffer != null && info.size > 0 && muxerStarted &&
+                            (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
                             buffer.position(info.offset)
                             buffer.limit(info.offset + info.size)
                             muxer!!.writeSampleData(outputTrack, buffer, info)
