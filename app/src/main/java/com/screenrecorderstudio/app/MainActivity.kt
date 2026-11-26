@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -80,6 +81,7 @@ class MainActivity : ComponentActivity() {
     private val capturePaused = mutableStateOf(false)
     private val captureStopping = mutableStateOf(false)
     private val floatingControlsEnabled = mutableStateOf(false)
+    private val microphoneEnabled = mutableStateOf(false)
     private val recordings = mutableStateOf<List<RecordingItem>>(emptyList())
     private val recordingNoticeAccepted = mutableStateOf(false)
     private val exportInProgress = mutableStateOf(false)
@@ -192,6 +194,8 @@ class MainActivity : ComponentActivity() {
             .getBoolean("recording_notice_accepted", false)
         floatingControlsEnabled.value = getSharedPreferences("recorder_settings", MODE_PRIVATE)
             .getBoolean("floating_controls_enabled", false)
+        microphoneEnabled.value = getSharedPreferences("recorder_settings", MODE_PRIVATE)
+            .getBoolean("microphone_enabled", false)
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(
                 primary = Accent,
@@ -205,6 +209,12 @@ class MainActivity : ComponentActivity() {
                     recordingPaused = capturePaused.value,
                     recordingStopping = captureStopping.value,
                     floatingControlsEnabled = floatingControlsEnabled.value,
+                    microphoneEnabled = microphoneEnabled.value,
+                    onMicrophoneEnabledChanged = { enabled ->
+                        getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
+                            .putBoolean("microphone_enabled", enabled).apply()
+                        microphoneEnabled.value = enabled
+                    },
                     onEnableFloatingControls = {
                         getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
                             .putBoolean("floating_controls_enabled", true).apply()
@@ -267,6 +277,7 @@ class MainActivity : ComponentActivity() {
                             action = ScreenCaptureService.ACTION_START
                             putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
                             putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
+                            putExtra(ScreenCaptureService.EXTRA_MICROPHONE_ENABLED, microphoneEnabled.value)
                         }
                         ContextCompat.startForegroundService(this, serviceIntent)
                     },
@@ -288,6 +299,8 @@ private fun RecorderHome(
     recordingPaused: Boolean,
     recordingStopping: Boolean,
     floatingControlsEnabled: Boolean,
+    microphoneEnabled: Boolean,
+    onMicrophoneEnabledChanged: (Boolean) -> Unit,
     onEnableFloatingControls: () -> Unit,
     onDisableFloatingControls: () -> Unit,
     recordingNoticeAccepted: Boolean,
@@ -327,14 +340,32 @@ private fun RecorderHome(
             onRecordingChanged(true)
         }
     }
+    fun requestCapturePermission() {
+        if (microphoneEnabled && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            captureLauncher.launch(createProjectionIntent())
+        }
+    }
+    val microphonePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            captureLauncher.launch(createProjectionIntent())
+        } else {
+            onMicrophoneEnabledChanged(false)
+            Toast.makeText(context, "Microphone permission was denied. Continuing without microphone audio.", Toast.LENGTH_LONG).show()
+            captureLauncher.launch(createProjectionIntent())
+        }
+    }
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) {
-        captureLauncher.launch(createProjectionIntent())
+        requestCapturePermission()
     }
     fun beginCapture() {
         if (hasNotificationPermission()) {
-            captureLauncher.launch(createProjectionIntent())
+            requestCapturePermission()
         } else {
             showNotificationNotice = true
         }
@@ -389,7 +420,7 @@ private fun RecorderHome(
             dismissButton = {
                 TextButton(onClick = {
                     showNotificationNotice = false
-                    captureLauncher.launch(createProjectionIntent())
+                    requestCapturePermission()
                 }) { Text("Continue without notifications") }
             }
         )
@@ -451,6 +482,14 @@ private fun RecorderHome(
                 }
             }
             Spacer(Modifier.height(14.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Microphone audio", fontWeight = FontWeight.SemiBold, color = Ink)
+                    Text("Include your voice in the recording", fontSize = 12.sp, color = Muted)
+                }
+                Switch(checked = microphoneEnabled, onCheckedChange = onMicrophoneEnabledChanged)
+            }
+            Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Floating controls", fontWeight = FontWeight.SemiBold, color = Ink)
