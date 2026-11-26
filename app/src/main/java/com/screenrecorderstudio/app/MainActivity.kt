@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Card
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Button
@@ -83,6 +85,7 @@ class MainActivity : ComponentActivity() {
     private val recordingElapsedMs = mutableStateOf(0L)
     private val floatingControlsEnabled = mutableStateOf(false)
     private val microphoneEnabled = mutableStateOf(false)
+    private val captureQualityMode = mutableStateOf("auto")
     private val recordings = mutableStateOf<List<RecordingItem>>(emptyList())
     private val recordingNoticeAccepted = mutableStateOf(false)
     private val exportInProgress = mutableStateOf(false)
@@ -194,6 +197,8 @@ class MainActivity : ComponentActivity() {
             .getBoolean("floating_controls_enabled", false)
         microphoneEnabled.value = getSharedPreferences("recorder_settings", MODE_PRIVATE)
             .getBoolean("microphone_enabled", false)
+        captureQualityMode.value = getSharedPreferences("recorder_settings", MODE_PRIVATE)
+            .getString("capture_quality_mode", "auto") ?: "auto"
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(
                 primary = Accent,
@@ -209,6 +214,12 @@ class MainActivity : ComponentActivity() {
                     recordingElapsedMs = recordingElapsedMs.value,
                     floatingControlsEnabled = floatingControlsEnabled.value,
                     microphoneEnabled = microphoneEnabled.value,
+                    captureQualityMode = captureQualityMode.value,
+                    onCaptureQualityChanged = { mode ->
+                        getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
+                            .putString("capture_quality_mode", mode).apply()
+                        captureQualityMode.value = mode
+                    },
                     onMicrophoneEnabledChanged = { enabled ->
                         getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
                             .putBoolean("microphone_enabled", enabled).apply()
@@ -278,6 +289,7 @@ class MainActivity : ComponentActivity() {
                                 putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
                                 putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
                                 putExtra(ScreenCaptureService.EXTRA_MICROPHONE_ENABLED, microphoneEnabled.value)
+                                putExtra(ScreenCaptureService.EXTRA_QUALITY_MODE, captureQualityMode.value)
                             }
                             ContextCompat.startForegroundService(this, serviceIntent)
                             true
@@ -310,6 +322,8 @@ private fun RecorderHome(
     recordingElapsedMs: Long,
     floatingControlsEnabled: Boolean,
     microphoneEnabled: Boolean,
+    captureQualityMode: String,
+    onCaptureQualityChanged: (String) -> Unit,
     onMicrophoneEnabledChanged: (Boolean) -> Unit,
     onEnableFloatingControls: () -> Unit,
     onDisableFloatingControls: () -> Unit,
@@ -334,6 +348,7 @@ private fun RecorderHome(
     onStopCapture: () -> Unit
 ) {
     var showNotificationNotice by remember { mutableStateOf(false) }
+    var showQualityMenu by remember { mutableStateOf(false) }
     var showLegal by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Uri?>(null) }
     val context = LocalContext.current
@@ -502,6 +517,39 @@ private fun RecorderHome(
                     Text("Include your voice in the recording", fontSize = 12.sp, color = Muted)
                 }
                 Switch(checked = microphoneEnabled, onCheckedChange = onMicrophoneEnabledChanged)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Capture resolution", fontWeight = FontWeight.SemiBold, color = Ink)
+                    Text("Auto adapts to device capability", fontSize = 12.sp, color = Muted)
+                }
+                Box {
+                    TextButton(onClick = { showQualityMenu = true }) {
+                        Text(
+                            when (captureQualityMode) {
+                                "720" -> "720p"
+                                "1080" -> "1080p"
+                                else -> "Auto"
+                            },
+                            color = Accent
+                        )
+                    }
+                    DropdownMenu(expanded = showQualityMenu, onDismissRequest = { showQualityMenu = false }) {
+                        DropdownMenuItem(text = { Text("Auto") }, onClick = {
+                            onCaptureQualityChanged("auto")
+                            showQualityMenu = false
+                        })
+                        DropdownMenuItem(text = { Text("720p") }, onClick = {
+                            onCaptureQualityChanged("720")
+                            showQualityMenu = false
+                        })
+                        DropdownMenuItem(text = { Text("1080p") }, onClick = {
+                            onCaptureQualityChanged("1080")
+                            showQualityMenu = false
+                        })
+                    }
+                }
             }
             Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
