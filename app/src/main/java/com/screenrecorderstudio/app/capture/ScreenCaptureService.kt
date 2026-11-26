@@ -1,5 +1,6 @@
 package com.screenrecorderstudio.app.capture
 
+import androidx.media3.common.util.UnstableApi
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -23,6 +24,7 @@ import androidx.core.app.ServiceCompat
 import com.screenrecorderstudio.app.MainActivity
 import com.screenrecorderstudio.app.R
 
+@UnstableApi
 class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
     private var engine: ScreenCaptureEngine? = null
