@@ -14,7 +14,30 @@ data class RecordingItem(
 )
 
 class RecordingRepository(private val context: Context) {
+    private fun cleanupStalePendingRecordings() {
+        val cutoff = System.currentTimeMillis() / 1000 - 24 * 60 * 60
+        val selection = "${MediaStore.Video.Media.RELATIVE_PATH} = ? AND ${MediaStore.Video.Media.IS_PENDING} = 1 AND ${MediaStore.Video.Media.DATE_ADDED} < ?"
+        val args = arrayOf(
+            Environment.DIRECTORY_MOVIES + "/Screen Recorder Studio/",
+            cutoff.toString()
+        )
+        context.contentResolver.query(
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            arrayOf(MediaStore.Video.Media._ID),
+            selection,
+            args,
+            null
+        )?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+            while (cursor.moveToNext()) {
+                val uri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cursor.getLong(idColumn))
+                context.contentResolver.delete(uri, null, null)
+            }
+        }
+    }
+
     fun loadRecordings(): List<RecordingItem> {
+        cleanupStalePendingRecordings()
         val projection = arrayOf(
             MediaStore.Video.Media._ID,
             MediaStore.Video.Media.DISPLAY_NAME,
