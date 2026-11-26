@@ -272,13 +272,23 @@ class MainActivity : ComponentActivity() {
                             PackageManager.PERMISSION_GRANTED
                     },
                     onStartCapture = { resultCode, data ->
-                        val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
-                            action = ScreenCaptureService.ACTION_START
-                            putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
-                            putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
-                            putExtra(ScreenCaptureService.EXTRA_MICROPHONE_ENABLED, microphoneEnabled.value)
+                        try {
+                            val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
+                                action = ScreenCaptureService.ACTION_START
+                                putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
+                                putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
+                                putExtra(ScreenCaptureService.EXTRA_MICROPHONE_ENABLED, microphoneEnabled.value)
+                            }
+                            ContextCompat.startForegroundService(this, serviceIntent)
+                            true
+                        } catch (error: Exception) {
+                            Toast.makeText(
+                                this,
+                                error.message ?: "Screen recording could not start",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            false
                         }
-                        ContextCompat.startForegroundService(this, serviceIntent)
                     },
                     createProjectionIntent = { projectionManager.createScreenCaptureIntent() },
                     onStopCapture = {
@@ -319,7 +329,7 @@ private fun RecorderHome(
     onPauseCapture: () -> Unit,
     onResumeCapture: () -> Unit,
     hasNotificationPermission: () -> Boolean,
-    onStartCapture: (Int, Intent) -> Unit,
+    onStartCapture: (Int, Intent) -> Boolean,
     createProjectionIntent: () -> Intent,
     onStopCapture: () -> Unit
 ) {
@@ -336,8 +346,8 @@ private fun RecorderHome(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            onStartCapture(result.resultCode, result.data!!)
-            onRecordingChanged(true)
+            val started = onStartCapture(result.resultCode, result.data!!)
+            onRecordingChanged(started)
         }
     }
     val microphonePermissionLauncher = rememberLauncherForActivityResult(
