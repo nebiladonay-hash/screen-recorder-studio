@@ -78,6 +78,19 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Circle
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.Image
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -106,6 +119,7 @@ private fun formatDuration(durationMs: Long): String {
 @UnstableApi
 class MainActivity : ComponentActivity() {
     private val captureActive = mutableStateOf(false)
+    private val darkTheme = mutableStateOf(true)
     private val capturePaused = mutableStateOf(false)
     private val captureStopping = mutableStateOf(false)
     private val recordingElapsedMs = mutableStateOf(0L)
@@ -225,6 +239,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        darkTheme.value = getSharedPreferences("recorder_settings", MODE_PRIVATE).getBoolean("dark_theme", true)
         recordingNoticeAccepted.value = getSharedPreferences("privacy", MODE_PRIVATE)
             .getBoolean("recording_notice_accepted", false)
         diagnosticsEnabled.value = DiagnosticsReporter.isEnabled(this)
@@ -236,8 +251,13 @@ class MainActivity : ComponentActivity() {
         captureQualityMode.value = getSharedPreferences("recorder_settings", MODE_PRIVATE)
             .getString("capture_quality_mode", "auto") ?: "auto"
         setContent {
-            ScreenRecorderTheme {
+            ScreenRecorderTheme(darkTheme = darkTheme.value) {
                 RecorderHome(
+                    darkTheme = darkTheme.value,
+                    onThemeChanged = { enabled ->
+                        getSharedPreferences("recorder_settings", MODE_PRIVATE).edit().putBoolean("dark_theme", enabled).apply()
+                        darkTheme.value = enabled
+                    },
                     recording = captureActive.value,
                     recordingPaused = capturePaused.value,
                     recordingStopping = captureStopping.value,
@@ -354,6 +374,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun RecorderHome(
+    darkTheme: Boolean,
+    onThemeChanged: () -> Unit,
     recording: Boolean,
     recordingPaused: Boolean,
     recordingStopping: Boolean,
@@ -394,6 +416,7 @@ private fun RecorderHome(
     var showNotificationNotice by remember { mutableStateOf(false) }
     var showQualityMenu by remember { mutableStateOf(false) }
     var showLegal by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Uri?>(null) }
     var trimRecording by remember { mutableStateOf<RecordingItem?>(null) }
     var trimStartMs by remember { mutableStateOf(0f) }
@@ -569,254 +592,337 @@ private fun RecorderHome(
             privacyPolicyUrl = privacyPolicyUrl,
             termsOfUseUrl = termsOfUseUrl
         )
-    } else Surface(modifier = Modifier.fillMaxSize(), color = colors.background) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
-        ) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "Screen Recorder Studio",
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.onSurface
-                    )
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { showLegal = true }) {
-                        Text("Privacy & terms", color = colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
-                    }
-                }
-            }
-            item {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Spacer(Modifier.height(12.dp))
-                    Surface(
-                        onClick = {
-                            if (recording) onStopCapture() else beginCapture()
-                        },
-                        enabled = !recordingStopping && recordingNoticeAccepted,
-                        modifier = Modifier.size(132.dp).semantics {
-                            contentDescription = if (recording) "Stop screen recording" else "Start screen recording"
-                        },
-                        shape = CircleShape,
-                        color = Accent,
-                        shadowElevation = 8.dp,
-                        tonalElevation = 2.dp
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Box(
-                                modifier = Modifier.size(76.dp).background(Color.White, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(if (recording) 28.dp else 30.dp)
-                                        .background(
-                                            Accent,
-                                            if (recording) RoundedCornerShape(5.dp) else CircleShape
-                                        )
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(20.dp))
-                    Text(
-                        when {
-                            recordingStopping -> "Saving recording"
-                            recordingPaused -> "Paused"
-                            recording -> "Recording"
-                            else -> "Ready to record"
-                        },
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.onSurface
-                    )
-                    if (recording) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            formatDuration(recordingElapsedMs),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.primary
+    } else if (showSettings) {
+        RecorderSettingsScreen(
+            microphoneEnabled = microphoneEnabled,
+            onMicrophoneEnabledChanged = onMicrophoneEnabledChanged,
+            captureQualityMode = captureQualityMode,
+            onCaptureQualityChanged = onCaptureQualityChanged,
+            floatingControlsEnabled = floatingControlsEnabled,
+            onFloatingControlsChanged = { enabled ->
+                if (enabled) {
+                    if (Settings.canDrawOverlays(context)) {
+                        onEnableFloatingControls()
+                    } else {
+                        val overlayIntent = Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:${context.packageName}")
                         )
+                        overlayPermissionLauncher.launch(overlayIntent)
                     }
+                } else {
+                    onDisableFloatingControls()
                 }
-            }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Settings", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(56.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Microphone", modifier = Modifier.weight(1f), color = colors.onSurface, fontWeight = FontWeight.Medium)
-                        Switch(
-                            checked = microphoneEnabled,
-                            onCheckedChange = onMicrophoneEnabledChanged,
-                            enabled = !recording,
-                            modifier = Modifier.semantics { contentDescription = "Microphone audio" }
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(56.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Resolution", modifier = Modifier.weight(1f), color = colors.onSurface, fontWeight = FontWeight.Medium)
-                        Box {
-                            TextButton(onClick = { showQualityMenu = true }, enabled = !recording) {
-                                Text(
-                                    when (captureQualityMode) {
-                                        "720" -> "720p"
-                                        "1080" -> "1080p"
-                                        else -> "Auto"
-                                    },
-                                    color = colors.primary,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                            DropdownMenu(expanded = showQualityMenu, onDismissRequest = { showQualityMenu = false }) {
-                                DropdownMenuItem(text = { Text("Auto") }, onClick = {
-                                    onCaptureQualityChanged("auto")
-                                    showQualityMenu = false
-                                })
-                                DropdownMenuItem(text = { Text("720p") }, onClick = {
-                                    onCaptureQualityChanged("720")
-                                    showQualityMenu = false
-                                })
-                                DropdownMenuItem(text = { Text("1080p") }, onClick = {
-                                    onCaptureQualityChanged("1080")
-                                    showQualityMenu = false
-                                })
-                            }
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(56.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Floating controls", modifier = Modifier.weight(1f), color = colors.onSurface, fontWeight = FontWeight.Medium)
-                        Switch(
-                            checked = floatingControlsEnabled,
-                            onCheckedChange = { enabled ->
-                                if (enabled) {
-                                    if (Settings.canDrawOverlays(context)) {
-                                        onEnableFloatingControls()
-                                    } else {
-                                        val overlayIntent = Intent(
-                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                            Uri.parse("package:${context.packageName}")
-                                        )
-                                        overlayPermissionLauncher.launch(overlayIntent)
-                                    }
-                                } else {
-                                    onDisableFloatingControls()
-                                }
-                            },
-                            enabled = !recording,
-                            modifier = Modifier.semantics { contentDescription = "Floating recording controls" }
-                        )
-                    }
-                }
-            }
-            if (exportInProgress) {
+            },
+            onOpenPrivacy = { showLegal = true },
+            onBack = { showSettings = false },
+            recording = recording
+        )
+    } else {
+        Surface(modifier = Modifier.fillMaxSize(), color = colors.background) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Exporting vertical video · $exportProgress%", color = colors.primary, fontWeight = FontWeight.Medium)
-                        TextButton(onClick = onCancelExport) { Text("Cancel") }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Screen Recorder", style = MaterialTheme.typography.headlineSmall, color = colors.onSurface)
+                            Text("Capture what matters", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        }
+                        IconButton(onClick = onThemeChanged) {
+                            Icon(
+                                if (darkTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                                contentDescription = if (darkTheme) "Switch to light theme" else "Switch to dark theme"
+                            )
+                        }
+                        IconButton(onClick = { showSettings = true }) {
+                            Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                        }
                     }
                 }
-            }
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Recent recordings", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
-                    Spacer(Modifier.weight(1f))
-                    Text(recordings.size.toString(), color = colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
-                }
-            }
-            if (recordings.isEmpty()) {
                 item {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(Icons.Filled.VideoLibrary, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(32.dp))
-                        Text("No recordings yet", color = colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
-                    }
-                }
-            } else {
-                items(recordings, key = { it.uri.toString() }) { item ->
-                    var menuExpanded by remember(item.uri) { mutableStateOf(false) }
                     Card(
-                        modifier = Modifier.fillMaxWidth().clickable { onOpenRecording(item.uri) },
-                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
                         colors = CardDefaults.cardColors(containerColor = colors.surface),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            RecordingThumbnail(item.uri)
-                            Column(
-                                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        when {
+                                            recordingStopping -> "Saving recording"
+                                            recordingPaused -> "Recording paused"
+                                            recording -> "Recording in progress"
+                                            else -> "Ready when you are"
+                                        },
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = colors.onSurface
+                                    )
+                                    Text(
+                                        if (recording) formatDuration(recordingElapsedMs) else "Capture your screen in one tap",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.onSurfaceVariant
+                                    )
+                                }
+                                if (recording) {
+                                    Box(Modifier.size(10.dp).background(Accent, CircleShape))
+                                }
+                            }
+                            Button(
+                                onClick = { if (recording) onStopCapture() else beginCapture() },
+                                enabled = !recordingStopping && (recording || recordingNoticeAccepted),
+                                modifier = Modifier.fillMaxWidth().height(56.dp),
+                                shape = RoundedCornerShape(18.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White)
                             ) {
-                                Text(item.displayName, color = colors.onSurface, fontWeight = FontWeight.Medium, maxLines = 1)
+                                Icon(
+                                    if (recording) Icons.Filled.Stop else Icons.Filled.Circle,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(10.dp))
                                 Text(
-                                    "${formatDuration(item.durationMs)} · ${Formatter.formatFileSize(context, item.sizeBytes)}",
-                                    color = colors.onSurfaceVariant,
-                                    fontSize = 12.sp
+                                    when {
+                                        recordingStopping -> "Saving…"
+                                        recording -> "Stop recording"
+                                        else -> "Record screen"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium
                                 )
                             }
-                            Box {
-                                IconButton(onClick = { menuExpanded = true }) {
-                                    Icon(Icons.Filled.MoreVert, contentDescription = "Recording options", tint = colors.onSurfaceVariant)
-                                }
-                                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                                    DropdownMenuItem(
-                                        text = { Text("Trim & export vertical") },
-                                        leadingIcon = { Icon(Icons.Filled.ContentCut, contentDescription = null) },
-                                        onClick = {
-                                            menuExpanded = false
-                                            trimRecording = item
-                                            trimStartMs = 0f
-                                            trimEndMs = item.durationMs.coerceAtLeast(1_000L).toFloat()
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                FilterChip(
+                                    selected = microphoneEnabled,
+                                    onClick = { if (!recording) onMicrophoneEnabledChanged(!microphoneEnabled) },
+                                    enabled = !recording,
+                                    label = { Text(if (microphoneEnabled) "Mic on" else "Mic off") },
+                                    leadingIcon = {
+                                        Icon(
+                                            if (microphoneEnabled) Icons.Filled.Mic else Icons.Filled.MicOff,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                )
+                                Box {
+                                    FilterChip(
+                                        selected = showQualityMenu,
+                                        onClick = { showQualityMenu = true },
+                                        enabled = !recording,
+                                        label = {
+                                            Text(
+                                                when (captureQualityMode) {
+                                                    "720" -> "720p"
+                                                    "1080" -> "1080p"
+                                                    else -> "Auto"
+                                                }
+                                            )
                                         },
-                                        enabled = !exportInProgress
+                                        leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) }
                                     )
-                                    DropdownMenuItem(
-                                        text = { Text("Share") },
-                                        leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
-                                        onClick = { menuExpanded = false; onShareRecording(item.uri) }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Delete") },
-                                        leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
-                                        onClick = { menuExpanded = false; pendingDelete = item.uri },
-                                        enabled = !exportInProgress
-                                    )
+                                    DropdownMenu(expanded = showQualityMenu, onDismissRequest = { showQualityMenu = false }) {
+                                        DropdownMenuItem(text = { Text("Auto") }, onClick = { onCaptureQualityChanged("auto"); showQualityMenu = false })
+                                        DropdownMenuItem(text = { Text("720p") }, onClick = { onCaptureQualityChanged("720"); showQualityMenu = false })
+                                        DropdownMenuItem(text = { Text("1080p") }, onClick = { onCaptureQualityChanged("1080"); showQualityMenu = false })
+                                    }
                                 }
                             }
                         }
                     }
                 }
+                if (exportInProgress) {
+                    item {
+                        Card(colors = CardDefaults.cardColors(containerColor = colors.surface)) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Preparing vertical video", modifier = Modifier.weight(1f), color = colors.onSurface)
+                                    Text("$exportProgress%", color = colors.primary, fontWeight = FontWeight.SemiBold)
+                                    TextButton(onClick = onCancelExport) { Text("Cancel") }
+                                }
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    progress = { exportProgress / 100f },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                }
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Recent recordings", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { }) { Text("See all") }
+                    }
+                }
+                if (recordings.isEmpty()) {
+                    item {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(Icons.Filled.VideoLibrary, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(36.dp))
+                            Text("No recordings yet", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                            Text("Your recordings will appear here.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        }
+                    }
+                } else {
+                    items(recordings, key = { it.uri.toString() }) { item ->
+                        var menuExpanded by remember(item.uri) { mutableStateOf(false) }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().clickable { onOpenRecording(item.uri) },
+                            color = colors.surface,
+                            shape = RoundedCornerShape(18.dp)
+                        ) {
+                            ListItem(
+                                headlineContent = {
+                                    Text(item.displayName, maxLines = 1, style = MaterialTheme.typography.titleSmall)
+                                },
+                                supportingContent = {
+                                    Text(
+                                        "${formatDuration(item.durationMs)} · ${Formatter.formatFileSize(context, item.sizeBytes)}",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                },
+                                leadingContent = { RecordingThumbnail(item.uri) },
+                                trailingContent = {
+                                    Box {
+                                        IconButton(onClick = { menuExpanded = true }) {
+                                            Icon(Icons.Filled.MoreVert, contentDescription = "Recording options")
+                                        }
+                                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                            DropdownMenuItem(
+                                                text = { Text("Trim & export vertical") },
+                                                leadingIcon = { Icon(Icons.Filled.ContentCut, contentDescription = null) },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    trimRecording = item
+                                                    trimStartMs = 0f
+                                                    trimEndMs = item.durationMs.coerceAtLeast(1_000L).toFloat()
+                                                },
+                                                enabled = !exportInProgress
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Share") },
+                                                leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
+                                                onClick = { menuExpanded = false; onShareRecording(item.uri) }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Delete") },
+                                                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                                                onClick = { menuExpanded = false; pendingDelete = item.uri },
+                                                enabled = !exportInProgress
+                                            )
+                                        }
+                                    }
+                                },
+                                colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = colors.surface)
+                            )
+                        }
+                    }
+                }
+                item {
+                    TextButton(onClick = { showLegal = true }) {
+                        Text("Privacy & terms", color = colors.onSurfaceVariant)
+                    }
+                }
             }
+        }
+    }
+}
+ 
+@Composable
+private fun RecorderSettingsScreen(
+    microphoneEnabled: Boolean,
+    onMicrophoneEnabledChanged: (Boolean) -> Unit,
+    captureQualityMode: String,
+    onCaptureQualityChanged: (String) -> Unit,
+    floatingControlsEnabled: Boolean,
+    onFloatingControlsChanged: (Boolean) -> Unit,
+    onOpenPrivacy: () -> Unit,
+    onBack: () -> Unit,
+    recording: Boolean
+) {
+    val colors = MaterialTheme.colorScheme
+    var videoExpanded by remember { mutableStateOf(true) }
+    var audioExpanded by remember { mutableStateOf(true) }
+    var controlsExpanded by remember { mutableStateOf(true) }
+    var qualityMenu by remember { mutableStateOf(false) }
+    Surface(Modifier.fillMaxSize(), color = colors.background) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") }
+                Text("Settings", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SettingsGroup("Video quality", videoExpanded, { videoExpanded = !videoExpanded }) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Resolution", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Box {
+                            TextButton(onClick = { qualityMenu = true }, enabled = !recording) {
+                                Text(when (captureQualityMode) { "720" -> "720p"; "1080" -> "1080p"; else -> "Auto" })
+                            }
+                            DropdownMenu(expanded = qualityMenu, onDismissRequest = { qualityMenu = false }) {
+                                DropdownMenuItem(text = { Text("Auto") }, onClick = { onCaptureQualityChanged("auto"); qualityMenu = false })
+                                DropdownMenuItem(text = { Text("720p") }, onClick = { onCaptureQualityChanged("720"); qualityMenu = false })
+                                DropdownMenuItem(text = { Text("1080p") }, onClick = { onCaptureQualityChanged("1080"); qualityMenu = false })
+                            }
+                        }
+                    }
+                }
+                SettingsGroup("Audio sources", audioExpanded, { audioExpanded = !audioExpanded }) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Microphone", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Switch(checked = microphoneEnabled, onCheckedChange = onMicrophoneEnabledChanged, enabled = !recording)
+                    }
+                }
+                SettingsGroup("Floating controls", controlsExpanded, { controlsExpanded = !controlsExpanded }) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Show floating controls", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Switch(checked = floatingControlsEnabled, onCheckedChange = onFloatingControlsChanged, enabled = !recording)
+                    }
+                }
+                HorizontalDivider(color = colors.outlineVariant)
+                TextButton(onClick = onOpenPrivacy) { Text("Privacy & terms") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroup(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = colors.surface)
+    ) {
+        Column {
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = if (expanded) "Collapse $title" else "Expand $title")
+            }
+            if (expanded) content()
         }
     }
 }
