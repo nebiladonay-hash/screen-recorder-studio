@@ -1,5 +1,9 @@
 package com.screenrecorderstudio.app.legal
 
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 private data class LegalSection(val heading: String, val body: String)
@@ -45,8 +50,18 @@ fun LegalScreen(
     onBack: () -> Unit,
     diagnosticsAvailable: Boolean,
     diagnosticsEnabled: Boolean,
-    onDiagnosticsChanged: (Boolean) -> Unit
+    onDiagnosticsChanged: (Boolean) -> Unit,
+    privacyPolicyUrl: String,
+    termsOfUseUrl: String
 ) {
+    val context = LocalContext.current
+    fun openHostedLink(url: String) {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }.onFailure {
+            Toast.makeText(context, "No browser is available to open this link.", Toast.LENGTH_LONG).show()
+        }
+    }
     Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Privacy & terms", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -57,6 +72,17 @@ fun LegalScreen(
             item {
                 Text("Privacy policy", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text("Current development-build behavior", style = MaterialTheme.typography.bodySmall)
+                TextButton(
+                    onClick = { openHostedLink(privacyPolicyUrl) },
+                    enabled = privacyPolicyUrl.startsWith("https://")
+                ) { Text("Open hosted privacy policy") }
+                TextButton(
+                    onClick = { openHostedLink(termsOfUseUrl) },
+                    enabled = termsOfUseUrl.startsWith("https://")
+                ) { Text("Open hosted terms of use") }
+                if (!privacyPolicyUrl.startsWith("https://") || !termsOfUseUrl.startsWith("https://")) {
+                    Text("Hosted privacy policy and terms links are not configured in this build.", style = MaterialTheme.typography.bodySmall)
+                }
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -70,7 +96,7 @@ fun LegalScreen(
                         style = MaterialTheme.typography.bodySmall
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Share anonymous diagnostics", style = MaterialTheme.typography.bodyMedium)
+                        Text("Share crash and ANR reports", style = MaterialTheme.typography.bodyMedium)
                         Switch(
                             checked = diagnosticsEnabled,
                             onCheckedChange = onDiagnosticsChanged,
