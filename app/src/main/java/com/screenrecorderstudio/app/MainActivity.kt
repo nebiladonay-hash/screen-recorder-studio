@@ -274,6 +274,7 @@ class MainActivity : ComponentActivity() {
             onStop = {},
             recording = false,
             onStartRecording = {
+                hideIdleFloatingControls()
                 val launchIntent = Intent(this, MainActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     putExtra(EXTRA_START_CAPTURE_FROM_OVERLAY, true)
@@ -398,6 +399,9 @@ class MainActivity : ComponentActivity() {
                             captureStopping.value = false
                         }
                     },
+                    onCapturePermissionCancelled = {
+                        if (floatingControlsEnabled.value && !captureActive.value) showIdleFloatingControls()
+                    },
                     onPauseCapture = {
                         startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_PAUSE))
                     },
@@ -472,6 +476,7 @@ private fun RecorderHome(
     onShareRecording: (Uri) -> Unit,
     onDeleteRecording: (Uri) -> Unit,
     onRecordingChanged: (Boolean) -> Unit,
+    onCapturePermissionCancelled: () -> Unit,
     onPauseCapture: () -> Unit,
     onResumeCapture: () -> Unit,
     diagnosticsAvailable: Boolean,
@@ -506,9 +511,10 @@ private fun RecorderHome(
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
             onRecordingChanged(false)
-            onStartCapture(result.resultCode, result.data!!)
+            if (!onStartCapture(result.resultCode, result.data!!)) onCapturePermissionCancelled()
         } else {
             onRecordingChanged(false)
+            onCapturePermissionCancelled()
             Toast.makeText(context, "Screen-capture permission was cancelled. Tap Record Screen to try again.", Toast.LENGTH_LONG).show()
         }
     }
