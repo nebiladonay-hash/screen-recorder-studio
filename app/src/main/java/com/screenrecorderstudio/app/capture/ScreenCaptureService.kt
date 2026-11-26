@@ -86,7 +86,6 @@ class ScreenCaptureService : Service() {
         val activeProjection = projection
         engine = null
         projection = null
-        sendCaptureState(false)
         Thread({
             try {
                 activeEngine?.stop()
@@ -100,6 +99,7 @@ class ScreenCaptureService : Service() {
                     Log.w(TAG, "Projection stop failed", error)
                 }
             }
+            sendCaptureState(false)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }, "ScreenRecorder-Shutdown").start()
