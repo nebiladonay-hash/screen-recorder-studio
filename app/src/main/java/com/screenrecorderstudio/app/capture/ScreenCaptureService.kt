@@ -34,6 +34,7 @@ class ScreenCaptureService : Service() {
     private var pausedAtMs = 0L
     private var microphoneMuted = false
     private var microphoneAvailable = false
+    private var captureInitializing = false
     private var totalPausedMs = 0L
     private val markerOffsetsMs = mutableListOf<Long>()
     private var floatingControls: FloatingControlsController? = null
@@ -70,7 +71,12 @@ class ScreenCaptureService : Service() {
             ACTION_TOGGLE_MICROPHONE -> if (engine == null) stopSelf(startId) else toggleMicrophone()
             ACTION_ENABLE_OVERLAY -> {
                 getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(KEY_FLOATING_CONTROLS, true).apply()
-                if (engine == null) stopSelf(startId) else showFloatingControlsIfAllowed()
+                if (engine == null) {
+                    sendCaptureError("Floating controls are enabled and will appear after screen recording starts.")
+                    stopSelf(startId)
+                } else {
+                    showFloatingControlsIfAllowed()
+                }
             }
             ACTION_DISABLE_OVERLAY -> {
                 getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(KEY_FLOATING_CONTROLS, false).apply()
@@ -89,6 +95,20 @@ class ScreenCaptureService : Service() {
 
     private fun startCapture(intent: Intent) {
         if (engine != null || shuttingDown) return
+        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+        val resultData = if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(EXTRA_RESULT_DATA)
+        }
+        if (resultCode != android.app.Activity.RESULT_OK || resultData == null) {
+            sendCaptureError("Android screen-capture permission was not returned. Tap Record Screen and approve the system prompt.")
+            sendCaptureState(false, false)
+            stopSelf()
+            return
+        }
+
         val captureMicrophone = intent.getBooleanExtra(EXTRA_MICROPHONE_ENABLED, false)
         microphoneAvailable = captureMicrophone
         if (captureMicrophone && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -97,6 +117,7 @@ class ScreenCaptureService : Service() {
             stopSelf()
             return
         }
+        captureInitializing = true
         val notification = buildNotification()
         val microphoneForegroundType = if (captureMicrophone && Build.VERSION.SDK_INT >= 30) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
@@ -118,17 +139,6 @@ class ScreenCaptureService : Service() {
             stopSelf()
             return
         }
-        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
-        val resultData = if (Build.VERSION.SDK_INT >= 33) {
-            intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableExtra(EXTRA_RESULT_DATA)
-        }
-        if (resultCode == 0 || resultData == null) {
-            stopCapture()
-            return
-        }
         try {
             val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(resultCode, resultData)
@@ -146,13 +156,16 @@ class ScreenCaptureService : Service() {
             pausedAtMs = 0L
             totalPausedMs = 0L
             markerOffsetsMs.clear()
+            captureInitializing = false
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
             showFloatingControlsIfAllowed()
             sendCaptureState(true, false)
             mainHandler.removeCallbacks(elapsedTicker)
             mainHandler.postDelayed(elapsedTicker, 1_000L)
         } catch (error: Exception) {
+            captureInitializing = false
             Log.e(TAG, "Unable to start screen capture", error)
-            sendCaptureError(error.message ?: "Screen recording could not start")
+            sendCaptureError("Screen recording could not start: ${error.message ?: error.javaClass.simpleName}")
             stopCapture()
         }
     }
@@ -189,6 +202,7 @@ class ScreenCaptureService : Service() {
                 }
             }
             sendCaptureState(false, false)
+            captureInitializing = false
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }, "ScreenRecorder-Shutdown").start()
@@ -239,22 +253,28 @@ class ScreenCaptureService : Service() {
 
     private fun showFloatingControlsIfAllowed() {
         if (engine == null || !getSharedPreferences(PREFERENCES, MODE_PRIVATE)
-                .getBoolean(KEY_FLOATING_CONTROLS, false) || !Settings.canDrawOverlays(this)) return
-        if (floatingControls != null) return
-        floatingControls = FloatingControlsController(
+                .getBoolean(KEY_FLOATING_CONTROLS, false)) return
+        if (!Settings.canDrawOverlays(this)) {
+            sendCaptureError("Floating controls are enabled, but Android's Display over other apps permission is off.")
+            return
+        }
+        floatingControls?.hide()
+        val controller = FloatingControlsController(
             this,
-            microphoneAvailable = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
-                .getBoolean(KEY_MICROPHONE_ENABLED, false),
+            microphoneAvailable = microphoneAvailable,
             onPause = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_PAUSE)) },
             onResume = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_RESUME)) },
             onMicrophoneToggle = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_TOGGLE_MICROPHONE)) },
             onMark = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_MARK)) },
-            onStop = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP)) }
-        ).also {
-            it.setPaused(paused)
-            it.setMicrophoneMuted(microphoneMuted)
-            it.show()
-        }
+            onStop = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP)) },
+            onError = { message, error ->
+                if (error != null) Log.e(TAG, message, error)
+                sendCaptureError(message)
+            }
+        )
+        controller.setPaused(paused)
+        controller.setMicrophoneMuted(microphoneMuted)
+        floatingControls = if (controller.show()) controller else null
     }
 
     @Synchronized
@@ -334,8 +354,19 @@ class ScreenCaptureService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_record_notification)
-            .setContentTitle(if (paused) "Screen Recorder Studio recording is paused" else "Screen Recorder Studio is recording your screen")
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setOnlyAlertOnce(true)
+            .setContentTitle(
+                when {
+                    captureInitializing -> "Starting Screen Recorder Studio"
+                    paused -> "Screen Recorder Studio recording is paused"
+                    else -> "Screen Recorder Studio is recording your screen"
+                }
+            )
             .setContentText(
+                when {
+                    captureInitializing -> "Preparing screen capture"
+                    else -> when {
                 when {
                     !microphoneAvailable && paused -> "Recording paused"
                     !microphoneAvailable -> "Screen recording is active"
@@ -343,6 +374,7 @@ class ScreenCaptureService : Service() {
                     paused -> "Paused · Microphone on"
                     microphoneMuted -> "Recording · Microphone muted"
                     else -> "Recording · Microphone on"
+                }
                 }
             )
             .setContentIntent(openApp)
