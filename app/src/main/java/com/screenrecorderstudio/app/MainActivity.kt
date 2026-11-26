@@ -59,7 +59,7 @@ import com.screenrecorderstudio.app.capture.ScreenCaptureService
 import com.screenrecorderstudio.app.legal.LegalScreen
 import com.screenrecorderstudio.app.media.RecordingItem
 import com.screenrecorderstudio.app.media.RecordingRepository
-import com.screenrecorderstudio.app.media.VerticalExportManager
+import com.screenrecorderstudio.app.media.VerticalExportService
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -85,7 +85,33 @@ class MainActivity : ComponentActivity() {
     private val exportInProgress = mutableStateOf(false)
     private val exportProgress = mutableStateOf(0)
     private val exportError = mutableStateOf<String?>(null)
-    private var verticalExportManager: VerticalExportManager? = null
+    private val exportStateReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                VerticalExportService.ACTION_STATE -> {
+                    exportInProgress.value = intent.getBooleanExtra(VerticalExportService.EXTRA_ACTIVE, false)
+                    exportProgress.value = intent.getIntExtra(VerticalExportService.EXTRA_PROGRESS, 0)
+                }
+                VerticalExportService.ACTION_PROGRESS -> {
+                    exportProgress.value = intent.getIntExtra(VerticalExportService.EXTRA_PROGRESS, exportProgress.value)
+                }
+                VerticalExportService.ACTION_COMPLETED -> {
+                    exportInProgress.value = false
+                    exportProgress.value = 100
+                    refreshRecordings()
+                }
+                VerticalExportService.ACTION_FAILED -> {
+                    exportInProgress.value = false
+                    exportError.value = intent.getStringExtra(VerticalExportService.EXTRA_ERROR) ?: "Vertical export failed"
+                }
+                VerticalExportService.ACTION_CANCELLED -> {
+                    exportInProgress.value = false
+                    exportProgress.value = 0
+                }
+            }
+        }
+    }
+
     private val captureStateReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             captureActive.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false) ?: false
@@ -106,6 +132,15 @@ class MainActivity : ComponentActivity() {
             IntentFilter(ScreenCaptureService.ACTION_STATE_CHANGED),
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
+        val exportFilter = IntentFilter().apply {
+            addAction(VerticalExportService.ACTION_STATE)
+            addAction(VerticalExportService.ACTION_PROGRESS)
+            addAction(VerticalExportService.ACTION_COMPLETED)
+            addAction(VerticalExportService.ACTION_FAILED)
+            addAction(VerticalExportService.ACTION_CANCELLED)
+        }
+        ContextCompat.registerReceiver(this, exportStateReceiver, exportFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        startService(Intent(this, VerticalExportService::class.java).setAction(VerticalExportService.ACTION_QUERY))
         startService(Intent(this, ScreenCaptureService::class.java).apply {
             action = ScreenCaptureService.ACTION_QUERY_STATE
         })
@@ -114,6 +149,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         runCatching { unregisterReceiver(captureStateReceiver) }
+        runCatching { unregisterReceiver(exportStateReceiver) }
         super.onStop()
     }
 
@@ -122,38 +158,19 @@ class MainActivity : ComponentActivity() {
         exportInProgress.value = true
         exportProgress.value = 0
         exportError.value = null
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val manager = VerticalExportManager(
-            this,
-            onProgress = { exportProgress.value = it },
-            onCompleted = {
-                verticalExportManager = null
-                exportInProgress.value = false
-                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                refreshRecordings()
-            },
-            onError = { message ->
-                verticalExportManager = null
-                exportInProgress.value = false
-                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                exportError.value = message
-            }
-        )
-        verticalExportManager = manager
-        if (!manager.export(uri) && exportInProgress.value) {
-            exportInProgress.value = false
-            verticalExportManager = null
-            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            exportError.value = "Unable to start vertical export."
+        val intent = Intent(this, VerticalExportService::class.java).apply {
+            action = VerticalExportService.ACTION_EXPORT
+            putExtra(VerticalExportService.EXTRA_SOURCE_URI, uri.toString())
+        }
+        if (Build.VERSION.SDK_INT >= 35) {
+            ContextCompat.startForegroundService(this, intent)
+        } else {
+            startService(intent)
         }
     }
 
     private fun cancelVerticalExport() {
-        verticalExportManager?.cancel()
-        verticalExportManager = null
-        exportInProgress.value = false
-        exportProgress.value = 0
-        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        startService(Intent(this, VerticalExportService::class.java).setAction(VerticalExportService.ACTION_CANCEL))
     }
 
     private fun refreshRecordings() {
@@ -165,9 +182,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        verticalExportManager?.cancel()
-        verticalExportManager = null
-        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onDestroy()
     }
 
