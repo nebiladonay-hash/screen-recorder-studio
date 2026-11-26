@@ -424,13 +424,13 @@ private fun RecorderHome(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val previewView = remember(selected.uri) { VideoView(context) }
                     DisposableEffect(selected.uri) {
-                        previewView.setVideoURI(selected.uri)
-                        previewView.setMediaController(MediaController(context).apply { setAnchorView(previewView) })
                         previewView.setOnPreparedListener { player ->
                             player.setVolume(0f, 0f)
                             previewView.seekTo(trimStartMs.toInt())
                             previewView.start()
                         }
+                        previewView.setMediaController(MediaController(context).apply { setAnchorView(previewView) })
+                        previewView.setVideoURI(selected.uri)
                         onDispose { previewView.stopPlayback() }
                     }
                     LaunchedEffect(trimStartMs) {
