@@ -332,7 +332,7 @@ private fun RecorderHome(
                 TextButton(onClick = {
                     showNotificationNotice = false
                     captureLauncher.launch(createProjectionIntent())
-                }) { Text("Not now") }
+                }) { Text("Continue without notifications") }
             }
         )
     }
