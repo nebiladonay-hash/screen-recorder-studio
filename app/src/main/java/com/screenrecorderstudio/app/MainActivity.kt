@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.net.Uri
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
+import android.provider.Settings
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -49,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,6 +78,7 @@ private fun formatDuration(durationMs: Long): String {
 class MainActivity : ComponentActivity() {
     private val captureActive = mutableStateOf(false)
     private val capturePaused = mutableStateOf(false)
+    private val floatingControlsEnabled = mutableStateOf(false)
     private val recordings = mutableStateOf<List<RecordingItem>>(emptyList())
     private val recordingNoticeAccepted = mutableStateOf(false)
     private val exportInProgress = mutableStateOf(false)
@@ -171,6 +174,8 @@ class MainActivity : ComponentActivity() {
         val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         recordingNoticeAccepted.value = getSharedPreferences("privacy", MODE_PRIVATE)
             .getBoolean("recording_notice_accepted", false)
+        floatingControlsEnabled.value = getSharedPreferences("recorder_settings", MODE_PRIVATE)
+            .getBoolean("floating_controls_enabled", false)
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(
                 primary = Accent,
@@ -182,6 +187,19 @@ class MainActivity : ComponentActivity() {
                 RecorderHome(
                     recording = captureActive.value,
                     recordingPaused = capturePaused.value,
+                    floatingControlsEnabled = floatingControlsEnabled.value,
+                    onEnableFloatingControls = {
+                        getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
+                            .putBoolean("floating_controls_enabled", true).apply()
+                        floatingControlsEnabled.value = true
+                        startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_ENABLE_OVERLAY))
+                    },
+                    onDisableFloatingControls = {
+                        getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
+                            .putBoolean("floating_controls_enabled", false).apply()
+                        floatingControlsEnabled.value = false
+                        startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_DISABLE_OVERLAY))
+                    },
                     recordingNoticeAccepted = recordingNoticeAccepted.value,
                     onAcceptRecordingNotice = {
                         getSharedPreferences("privacy", MODE_PRIVATE).edit()
@@ -248,6 +266,9 @@ class MainActivity : ComponentActivity() {
 private fun RecorderHome(
     recording: Boolean,
     recordingPaused: Boolean,
+    floatingControlsEnabled: Boolean,
+    onEnableFloatingControls: () -> Unit,
+    onDisableFloatingControls: () -> Unit,
     recordingNoticeAccepted: Boolean,
     onAcceptRecordingNotice: () -> Unit,
     recordings: List<RecordingItem>,
@@ -271,6 +292,12 @@ private fun RecorderHome(
     var showNotificationNotice by remember { mutableStateOf(false) }
     var showLegal by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Uri?>(null) }
+    val context = LocalContext.current
+    val overlayPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (Settings.canDrawOverlays(context)) onEnableFloatingControls()
+    }
     val captureLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -399,7 +426,26 @@ private fun RecorderHome(
                     Text("Start recording")
                 }
             }
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(14.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Floating controls", fontWeight = FontWeight.SemiBold, color = Ink)
+                    Text("Optional controls over other apps while recording", fontSize = 12.sp, color = Muted)
+                }
+                OutlinedButton(onClick = {
+                    if (floatingControlsEnabled) {
+                        onDisableFloatingControls()
+                    } else if (Settings.canDrawOverlays(context)) {
+                        onEnableFloatingControls()
+                    } else {
+                        val overlayIntent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                        overlayPermissionLauncher.launch(overlayIntent)
+                    }
+                }) {
+                    Text(if (floatingControlsEnabled) "Disable" else "Enable")
+                }
+            }
+            Spacer(Modifier.height(14.dp))
             if (exportInProgress) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Preparing vertical video · $exportProgress%", color = Accent, fontSize = 13.sp)
