@@ -142,7 +142,7 @@ class MainActivity : ComponentActivity() {
                         startActivity(Intent.createChooser(shareIntent, "Share recording"))
                     },
                     onDeleteRecording = { uri ->
-                        contentResolver.delete(uri, null, null)
+                        RecordingRepository(this).deleteRecording(uri)
                         refreshRecordings()
                     },
                     onRecordingChanged = { captureActive.value = it },
