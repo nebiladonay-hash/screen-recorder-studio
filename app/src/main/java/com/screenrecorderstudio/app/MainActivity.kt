@@ -72,6 +72,7 @@ private fun formatDuration(durationMs: Long): String {
 class MainActivity : ComponentActivity() {
     private val captureActive = mutableStateOf(false)
     private val recordings = mutableStateOf<List<RecordingItem>>(emptyList())
+    private val recordingNoticeAccepted = mutableStateOf(false)
     private val captureStateReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             captureActive.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false) ?: false
@@ -109,6 +110,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        recordingNoticeAccepted.value = getSharedPreferences("privacy", MODE_PRIVATE)
+            .getBoolean("recording_notice_accepted", false)
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(
                 primary = Accent,
@@ -119,6 +122,12 @@ class MainActivity : ComponentActivity() {
             )) {
                 RecorderHome(
                     recording = captureActive.value,
+                    recordingNoticeAccepted = recordingNoticeAccepted.value,
+                    onAcceptRecordingNotice = {
+                        getSharedPreferences("privacy", MODE_PRIVATE).edit()
+                            .putBoolean("recording_notice_accepted", true).apply()
+                        recordingNoticeAccepted.value = true
+                    },
                     recordings = recordings.value,
                     onOpenRecording = { uri ->
                         startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
@@ -151,6 +160,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun RecorderHome(
     recording: Boolean,
+    recordingNoticeAccepted: Boolean,
+    onAcceptRecordingNotice: () -> Unit,
     recordings: List<RecordingItem>,
     onOpenRecording: (Uri) -> Unit,
     onRecordingChanged: (Boolean) -> Unit,
@@ -179,6 +190,18 @@ private fun RecorderHome(
         } else {
             showNotificationNotice = true
         }
+    }
+    if (!recordingNoticeAccepted) {
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text("Before you record") },
+            text = {
+                Text("Screen recording may capture private information, conversations, and copyrighted material.\n\nOnly record people when you have the consent required by applicable law. Some jurisdictions require every participant's consent before recording conversations.\n\nYou are responsible for having permission to record, use, and distribute the content you capture. Protected content may not be recordable.\n\nRecord transparently. Respect other people's privacy and intellectual property.")
+            },
+            confirmButton = {
+                TextButton(onClick = onAcceptRecordingNotice) { Text("I understand") }
+            }
+        )
     }
     if (showNotificationNotice) {
         AlertDialog(
@@ -222,6 +245,7 @@ private fun RecorderHome(
             Text("Your recordings are processed on this device.", fontSize = 14.sp, color = Muted)
             Spacer(Modifier.height(24.dp))
             Button(
+                enabled = recordingNoticeAccepted,
                 onClick = {
                     if (recording) {
                         onStopCapture()
