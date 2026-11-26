@@ -73,11 +73,10 @@ class VerticalExportManager(
         return try {
             val dimensions = readVideoDimensions(sourceUri)
             val sourceDurationMs = readVideoDurationMs(sourceUri)
-            val effectiveEndMs = if (endMs <= 0L) sourceDurationMs else endMs.coerceAtMost(sourceDurationMs)
-            require(startMs >= 0L && effectiveEndMs > startMs) { "Trim range must be at least one frame long" }
+            val trimRange = VideoTrimRange.resolve(startMs, endMs, sourceDurationMs)
             val clipping = MediaItem.ClippingConfiguration.Builder()
-                .setStartPositionMs(startMs)
-                .setEndPositionMs(effectiveEndMs)
+                .setStartPositionMs(trimRange.startMs)
+                .setEndPositionMs(trimRange.endMs)
                 .build()
             val memoryInfo = ActivityManager.MemoryInfo()
             appContext.getSystemService(ActivityManager::class.java).getMemoryInfo(memoryInfo)
