@@ -1,0 +1,348 @@
+package com.screenrecorderstudio.app.capture
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.Manifest
+import android.content.pm.PackageManager
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.IBinder
+import android.provider.Settings
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import com.screenrecorderstudio.app.MainActivity
+import com.screenrecorderstudio.app.R
+
+class ScreenCaptureService : Service() {
+    private var projection: MediaProjection? = null
+    private var engine: ScreenCaptureEngine? = null
+    @Volatile private var shuttingDown = false
+    private var recordingStartedAtMs = 0L
+    private var paused = false
+    private var pausedAtMs = 0L
+    private var totalPausedMs = 0L
+    private val markerOffsetsMs = mutableListOf<Long>()
+    private var floatingControls: FloatingControlsController? = null
+    private lateinit var mainHandler: android.os.Handler
+    private val elapsedTicker = object : Runnable {
+        override fun run() {
+            if (engine != null && !shuttingDown) {
+                sendCaptureState(true, paused)
+                mainHandler.postDelayed(this, 1_000L)
+            }
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        mainHandler = android.os.Handler(mainLooper)
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> stopCapture()
+            ACTION_PAUSE -> if (engine == null) stopSelf(startId) else pauseCapture()
+            ACTION_RESUME -> if (engine == null) stopSelf(startId) else resumeCapture()
+            ACTION_MARK -> if (engine == null) stopSelf(startId) else addMarker()
+            ACTION_ENABLE_OVERLAY -> {
+                getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(KEY_FLOATING_CONTROLS, true).apply()
+                if (engine == null) stopSelf(startId) else showFloatingControlsIfAllowed()
+            }
+            ACTION_DISABLE_OVERLAY -> {
+                getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(KEY_FLOATING_CONTROLS, false).apply()
+                floatingControls?.hide()
+                floatingControls = null
+                if (engine == null) stopSelf(startId)
+            }
+            ACTION_START -> startCapture(intent)
+            ACTION_QUERY_STATE -> {
+                sendCaptureState(engine != null, paused, shuttingDown)
+                if (engine == null) stopSelf(startId)
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startCapture(intent: Intent) {
+        if (engine != null || shuttingDown) return
+        val captureMicrophone = intent.getBooleanExtra(EXTRA_MICROPHONE_ENABLED, false)
+        if (captureMicrophone && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            sendCaptureError("Microphone permission is required for microphone audio recording.")
+            sendCaptureState(false, false)
+            stopSelf()
+            return
+        }
+        val notification = buildNotification()
+        val microphoneForegroundType = if (captureMicrophone && Build.VERSION.SDK_INT >= 30) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        } else {
+            0
+        }
+        val foregroundType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or microphoneForegroundType
+        try {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                notification,
+                foregroundType
+            )
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to enter foreground capture state", error)
+            sendCaptureError(error.message ?: "Screen recording could not start")
+            sendCaptureState(false, false)
+            stopSelf()
+            return
+        }
+        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+        val resultData = if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(EXTRA_RESULT_DATA)
+        }
+        if (resultCode == 0 || resultData == null) {
+            stopCapture()
+            return
+        }
+        try {
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            projection = manager.getMediaProjection(resultCode, resultData)
+            val activeProjection = projection ?: error("MediaProjection was not created")
+            activeProjection.registerCallback(object : MediaProjection.Callback() {
+                override fun onStop() {
+                    stopCapture(fromProjectionCallback = true)
+                }
+            }, android.os.Handler(mainLooper))
+            val qualityMode = intent.getStringExtra(EXTRA_QUALITY_MODE) ?: "auto"
+            engine = ScreenCaptureEngine(this, activeProjection, captureMicrophone, qualityMode).also { it.start() }
+            recordingStartedAtMs = monotonicMs()
+            paused = false
+            pausedAtMs = 0L
+            totalPausedMs = 0L
+            markerOffsetsMs.clear()
+            showFloatingControlsIfAllowed()
+            sendCaptureState(true, false)
+            mainHandler.removeCallbacks(elapsedTicker)
+            mainHandler.postDelayed(elapsedTicker, 1_000L)
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to start screen capture", error)
+            sendCaptureError(error.message ?: "Screen recording could not start")
+            stopCapture()
+        }
+    }
+
+    @Synchronized
+    private fun stopCapture(fromProjectionCallback: Boolean = false) {
+        if (shuttingDown) return
+        shuttingDown = true
+        mainHandler.removeCallbacks(elapsedTicker)
+        sendCaptureState(engine != null, paused, true)
+        if (paused) {
+            totalPausedMs += (monotonicMs() - pausedAtMs).coerceAtLeast(0L)
+            paused = false
+        }
+        floatingControls?.hide()
+        floatingControls = null
+        val activeEngine = engine
+        val activeProjection = projection
+        engine = null
+        projection = null
+        Thread({
+            try {
+                activeEngine?.stop()
+                saveMarkers(activeEngine?.outputUri())
+            } catch (error: Exception) {
+                Log.e(TAG, "Capture shutdown failed", error)
+                sendCaptureError(error.message ?: "The recording could not be finalized")
+            }
+            if (!fromProjectionCallback) {
+                try {
+                    activeProjection?.stop()
+                } catch (error: Exception) {
+                    Log.w(TAG, "Projection stop failed", error)
+                }
+            }
+            sendCaptureState(false, false)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }, "ScreenRecorder-Shutdown").start()
+    }
+
+    @Synchronized
+    private fun pauseCapture() {
+        val activeEngine = engine ?: return
+        if (paused || shuttingDown) return
+        try {
+            activeEngine.pause()
+            paused = true
+            pausedAtMs = monotonicMs()
+            floatingControls?.setPaused(true)
+            sendCaptureState(true, true)
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to pause capture", error)
+            stopCapture()
+        }
+    }
+
+    @Synchronized
+    private fun resumeCapture() {
+        val activeEngine = engine ?: return
+        if (!paused || shuttingDown) return
+        try {
+            activeEngine.resume()
+            totalPausedMs += (monotonicMs() - pausedAtMs).coerceAtLeast(0L)
+            pausedAtMs = 0L
+            paused = false
+            floatingControls?.setPaused(false)
+            sendCaptureState(true, false)
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to resume capture", error)
+            stopCapture()
+        }
+    }
+
+    @Synchronized
+    private fun addMarker() {
+        if (engine != null && !shuttingDown) {
+            val now = if (paused) pausedAtMs else monotonicMs()
+            markerOffsetsMs += (now - recordingStartedAtMs - totalPausedMs).coerceAtLeast(0L)
+        }
+    }
+
+    private fun showFloatingControlsIfAllowed() {
+        if (engine == null || !getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+                .getBoolean(KEY_FLOATING_CONTROLS, false) || !Settings.canDrawOverlays(this)) return
+        if (floatingControls != null) return
+        floatingControls = FloatingControlsController(
+            this,
+            onPause = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_PAUSE)) },
+            onResume = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_RESUME)) },
+            onMark = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_MARK)) },
+            onStop = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP)) }
+        ).also {
+            it.setPaused(paused)
+            it.show()
+        }
+    }
+
+    private fun monotonicMs(): Long = System.nanoTime() / 1_000_000L
+
+    private fun activeElapsedMs(): Long {
+        if (recordingStartedAtMs == 0L) return 0L
+        val now = monotonicMs()
+        val pausedDuration = totalPausedMs + if (paused) (now - pausedAtMs).coerceAtLeast(0L) else 0L
+        return (now - recordingStartedAtMs - pausedDuration).coerceAtLeast(0L)
+    }
+
+    private fun saveMarkers(videoUri: android.net.Uri?) {
+        if (videoUri == null || markerOffsetsMs.isEmpty()) return
+        val directory = File(filesDir, "markers").apply { mkdirs() }
+        val markerFile = File(directory, "recording_${videoUri.lastPathSegment}.json")
+        val payload = JSONObject()
+            .put("video_uri", videoUri.toString())
+            .put("markers_ms", JSONArray(markerOffsetsMs))
+        markerFile.writeText(payload.toString())
+    }
+
+    private fun sendCaptureError(message: String) {
+        sendBroadcast(Intent(ACTION_STATE_CHANGED).setPackage(packageName).putExtra(EXTRA_ERROR, message))
+    }
+
+    private fun sendCaptureState(active: Boolean, isPaused: Boolean, isStopping: Boolean = false) {
+        sendBroadcast(
+            Intent(ACTION_STATE_CHANGED).setPackage(packageName)
+                .putExtra(EXTRA_ACTIVE, active)
+                .putExtra(EXTRA_PAUSED, isPaused)
+                .putExtra(EXTRA_STOPPING, isStopping)
+                .putExtra(EXTRA_ELAPSED_MS, activeElapsedMs())
+        )
+    }
+
+    private fun createNotificationChannel() {
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "Screen recording",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply { description = "Persistent status while the screen is being recorded" }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
+    private fun buildNotification(): Notification {
+        val openApp = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val mark = PendingIntent.getService(
+            this, 2, Intent(this, ScreenCaptureService::class.java).setAction(ACTION_MARK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val togglePause = PendingIntent.getService(
+            this, 3,
+            Intent(this, ScreenCaptureService::class.java).setAction(if (paused) ACTION_RESUME else ACTION_PAUSE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_record_notification)
+            .setContentTitle(if (paused) "Screen Recorder Studio recording is paused" else "Screen Recorder Studio is recording your screen")
+            .setContentText(if (paused) "Recording is paused. Tap Resume to continue." else "Your screen is being recorded. Tap to return to recording controls.")
+            .setContentIntent(openApp)
+            .setOngoing(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .addAction(android.R.drawable.ic_menu_myplaces, "Mark", mark)
+            .addAction(if (paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause, if (paused) "Resume" else "Pause", togglePause)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stop)
+            .build()
+    }
+
+    override fun onDestroy() {
+        floatingControls?.hide()
+        floatingControls = null
+        if (engine != null || projection != null) stopCapture()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_START = "com.screenrecorderstudio.app.capture.START"
+        const val ACTION_QUERY_STATE = "com.screenrecorderstudio.app.capture.QUERY_STATE"
+        const val ACTION_STOP = "com.screenrecorderstudio.app.capture.STOP"
+        const val ACTION_PAUSE = "com.screenrecorderstudio.app.capture.PAUSE"
+        const val ACTION_RESUME = "com.screenrecorderstudio.app.capture.RESUME"
+        const val ACTION_MARK = "com.screenrecorderstudio.app.capture.MARK"
+        const val ACTION_ENABLE_OVERLAY = "com.screenrecorderstudio.app.capture.ENABLE_OVERLAY"
+        const val ACTION_DISABLE_OVERLAY = "com.screenrecorderstudio.app.capture.DISABLE_OVERLAY"
+        const val ACTION_STATE_CHANGED = "com.screenrecorderstudio.app.capture.STATE_CHANGED"
+        const val EXTRA_ACTIVE = "capture_active"
+        const val EXTRA_PAUSED = "capture_paused"
+        const val EXTRA_STOPPING = "capture_stopping"
+        const val EXTRA_ELAPSED_MS = "capture_elapsed_ms"
+        const val EXTRA_ERROR = "capture_error"
+        const val EXTRA_RESULT_CODE = "projection_result_code"
+        const val EXTRA_RESULT_DATA = "projection_result_data"
+        const val EXTRA_MICROPHONE_ENABLED = "microphone_enabled"
+        const val EXTRA_QUALITY_MODE = "capture_quality_mode"
+        private const val CHANNEL_ID = "screen_recording"
+        private const val PREFERENCES = "recorder_settings"
+        private const val KEY_FLOATING_CONTROLS = "floating_controls_enabled"
+        private const val NOTIFICATION_ID = 4101
+        private const val TAG = "ScreenCaptureService"
+    }
+}
