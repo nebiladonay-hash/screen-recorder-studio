@@ -157,12 +157,9 @@ class ScreenCaptureEngine(
         } catch (_: IllegalStateException) {
             drainFailure = IllegalStateException("Encoder could not receive end-of-stream")
         }
-        drainThread?.join(15_000)
-        if (drainThread?.isAlive == true) {
-            drainThread?.interrupt()
-            deletePendingOutput()
-            throw IllegalStateException("Encoder did not finish within 15 seconds")
-        }
+        // Shutdown runs on the service's dedicated worker thread. Wait for the encoder
+        // to drain completely rather than racing MediaMuxer release against a live thread.
+        drainThread?.join()
         drainFailure?.let {
             deletePendingOutput()
             throw IllegalStateException("Video encoding failed", it)
