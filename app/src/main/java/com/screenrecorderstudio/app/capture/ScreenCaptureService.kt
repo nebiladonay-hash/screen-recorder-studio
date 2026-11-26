@@ -33,7 +33,7 @@ class ScreenCaptureService : Service() {
     private var totalPausedMs = 0L
     private val markerOffsetsMs = mutableListOf<Long>()
     private var floatingControls: FloatingControlsController? = null
-    private val mainHandler = android.os.Handler(mainLooper)
+    private lateinit var mainHandler: android.os.Handler
     private val elapsedTicker = object : Runnable {
         override fun run() {
             if (engine != null && !shuttingDown) {
@@ -47,6 +47,7 @@ class ScreenCaptureService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        mainHandler = android.os.Handler(mainLooper)
         createNotificationChannel()
     }
 
