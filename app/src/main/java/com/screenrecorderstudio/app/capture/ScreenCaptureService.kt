@@ -33,6 +33,15 @@ class ScreenCaptureService : Service() {
     private var totalPausedMs = 0L
     private val markerOffsetsMs = mutableListOf<Long>()
     private var floatingControls: FloatingControlsController? = null
+    private val mainHandler = android.os.Handler(mainLooper)
+    private val elapsedTicker = object : Runnable {
+        override fun run() {
+            if (engine != null && !shuttingDown) {
+                sendCaptureState(true, paused)
+                mainHandler.postDelayed(this, 1_000L)
+            }
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -115,6 +124,8 @@ class ScreenCaptureService : Service() {
             markerOffsetsMs.clear()
             showFloatingControlsIfAllowed()
             sendCaptureState(true, false)
+            mainHandler.removeCallbacks(elapsedTicker)
+            mainHandler.postDelayed(elapsedTicker, 1_000L)
         } catch (error: Exception) {
             Log.e(TAG, "Unable to start screen capture", error)
             sendCaptureError(error.message ?: "Screen recording could not start")
@@ -126,6 +137,7 @@ class ScreenCaptureService : Service() {
     private fun stopCapture(fromProjectionCallback: Boolean = false) {
         if (shuttingDown) return
         shuttingDown = true
+        mainHandler.removeCallbacks(elapsedTicker)
         sendCaptureState(engine != null, paused, true)
         if (paused) {
             totalPausedMs += (monotonicMs() - pausedAtMs).coerceAtLeast(0L)
@@ -219,6 +231,13 @@ class ScreenCaptureService : Service() {
 
     private fun monotonicMs(): Long = System.nanoTime() / 1_000_000L
 
+    private fun activeElapsedMs(): Long {
+        if (recordingStartedAtMs == 0L) return 0L
+        val now = monotonicMs()
+        val pausedDuration = totalPausedMs + if (paused) (now - pausedAtMs).coerceAtLeast(0L) else 0L
+        return (now - recordingStartedAtMs - pausedDuration).coerceAtLeast(0L)
+    }
+
     private fun saveMarkers(videoUri: android.net.Uri?) {
         if (videoUri == null || markerOffsetsMs.isEmpty()) return
         val directory = File(filesDir, "markers").apply { mkdirs() }
@@ -239,6 +258,7 @@ class ScreenCaptureService : Service() {
                 .putExtra(EXTRA_ACTIVE, active)
                 .putExtra(EXTRA_PAUSED, isPaused)
                 .putExtra(EXTRA_STOPPING, isStopping)
+                .putExtra(EXTRA_ELAPSED_MS, activeElapsedMs())
         )
     }
 
@@ -302,6 +322,7 @@ class ScreenCaptureService : Service() {
         const val EXTRA_ACTIVE = "capture_active"
         const val EXTRA_PAUSED = "capture_paused"
         const val EXTRA_STOPPING = "capture_stopping"
+        const val EXTRA_ELAPSED_MS = "capture_elapsed_ms"
         const val EXTRA_ERROR = "capture_error"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
