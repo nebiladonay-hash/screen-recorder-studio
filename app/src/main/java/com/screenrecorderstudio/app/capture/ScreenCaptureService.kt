@@ -159,7 +159,7 @@ class ScreenCaptureService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.presence_video_online)
+            .setSmallIcon(R.drawable.ic_record_notification)
             .setContentTitle("Screen Recorder Studio is recording your screen")
             .setContentText("Your screen is being recorded. Tap to return to recording controls.")
             .setContentIntent(openApp)
