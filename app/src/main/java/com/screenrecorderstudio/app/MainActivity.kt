@@ -55,6 +55,7 @@ import com.screenrecorderstudio.app.capture.ScreenCaptureService
 import com.screenrecorderstudio.app.legal.LegalScreen
 import com.screenrecorderstudio.app.media.RecordingItem
 import com.screenrecorderstudio.app.media.RecordingRepository
+import com.screenrecorderstudio.app.media.VerticalExportManager
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -74,6 +75,10 @@ class MainActivity : ComponentActivity() {
     private val captureActive = mutableStateOf(false)
     private val recordings = mutableStateOf<List<RecordingItem>>(emptyList())
     private val recordingNoticeAccepted = mutableStateOf(false)
+    private val exportInProgress = mutableStateOf(false)
+    private val exportProgress = mutableStateOf(0)
+    private val exportError = mutableStateOf<String?>(null)
+    private var verticalExportManager: VerticalExportManager? = null
     private val captureStateReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             captureActive.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false) ?: false
@@ -98,6 +103,33 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         runCatching { unregisterReceiver(captureStateReceiver) }
         super.onStop()
+    }
+
+    private fun startVerticalExport(uri: Uri) {
+        if (exportInProgress.value) return
+        exportInProgress.value = true
+        exportProgress.value = 0
+        exportError.value = null
+        val manager = VerticalExportManager(
+            this,
+            onProgress = { exportProgress.value = it },
+            onCompleted = {
+                verticalExportManager = null
+                exportInProgress.value = false
+                refreshRecordings()
+            },
+            onError = { message ->
+                verticalExportManager = null
+                exportInProgress.value = false
+                exportError.value = message
+            }
+        )
+        verticalExportManager = manager
+        if (!manager.export(uri) && exportInProgress.value) {
+            exportInProgress.value = false
+            verticalExportManager = null
+            exportError.value = "Unable to start vertical export."
+        }
     }
 
     private fun refreshRecordings() {
@@ -130,6 +162,11 @@ class MainActivity : ComponentActivity() {
                         recordingNoticeAccepted.value = true
                     },
                     recordings = recordings.value,
+                    exportInProgress = exportInProgress.value,
+                    exportProgress = exportProgress.value,
+                    exportError = exportError.value,
+                    onDismissExportError = { exportError.value = null },
+                    onExportVertical = { startVerticalExport(it) },
                     onOpenRecording = { uri ->
                         startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                     },
@@ -176,6 +213,11 @@ private fun RecorderHome(
     recordingNoticeAccepted: Boolean,
     onAcceptRecordingNotice: () -> Unit,
     recordings: List<RecordingItem>,
+    exportInProgress: Boolean,
+    exportProgress: Int,
+    exportError: String?,
+    onDismissExportError: () -> Unit,
+    onExportVertical: (Uri) -> Unit,
     onOpenRecording: (Uri) -> Unit,
     onShareRecording: (Uri) -> Unit,
     onDeleteRecording: (Uri) -> Unit,
@@ -207,6 +249,14 @@ private fun RecorderHome(
         } else {
             showNotificationNotice = true
         }
+    }
+    if (exportError != null) {
+        AlertDialog(
+            onDismissRequest = onDismissExportError,
+            title = { Text("Vertical export failed") },
+            text = { Text(exportError) },
+            confirmButton = { TextButton(onClick = onDismissExportError) { Text("OK") } }
+        )
     }
     if (pendingDelete != null) {
         AlertDialog(
@@ -295,6 +345,10 @@ private fun RecorderHome(
                 Text(if (recording) "Stop recording" else "Start recording")
             }
             Spacer(Modifier.height(28.dp))
+            if (exportInProgress) {
+                Text("Preparing vertical video · $exportProgress%", color = Accent, fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+            }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Recent recordings", fontWeight = FontWeight.SemiBold, color = Ink)
                 Text(recordings.size.toString(), color = Accent, fontWeight = FontWeight.SemiBold)
@@ -322,6 +376,9 @@ private fun RecorderHome(
                                 Text("${formatDuration(item.durationMs)} · ${item.markerCount} markers", color = Muted, fontSize = 12.sp)
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                     TextButton(onClick = { onOpenRecording(item.uri) }) { Text("Open") }
+                                    if (!item.isVertical) {
+                                        TextButton(onClick = { onExportVertical(item.uri) }, enabled = !exportInProgress) { Text("Make vertical") }
+                                    }
                                     TextButton(onClick = { onShareRecording(item.uri) }) { Text("Share") }
                                     TextButton(onClick = { pendingDelete = item.uri }) { Text("Delete") }
                                 }
