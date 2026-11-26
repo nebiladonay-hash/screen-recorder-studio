@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -14,6 +15,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,11 +24,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -47,17 +52,29 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.screenrecorderstudio.app.capture.ScreenCaptureService
+import com.screenrecorderstudio.app.media.RecordingItem
+import com.screenrecorderstudio.app.media.RecordingRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Accent = Color(0xFFE34B43)
 private val Ink = Color(0xFF202124)
 private val Muted = Color(0xFF74777B)
 private val Canvas = Color(0xFFF6F6F4)
 
+private fun formatDuration(durationMs: Long): String {
+    val totalSeconds = durationMs / 1000
+    return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
+}
+
 class MainActivity : ComponentActivity() {
     private val captureActive = mutableStateOf(false)
+    private val recordings = mutableStateOf<List<RecordingItem>>(emptyList())
     private val captureStateReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             captureActive.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false) ?: false
+            if (!captureActive.value) refreshRecordings()
         }
     }
 
@@ -72,11 +89,20 @@ class MainActivity : ComponentActivity() {
         startService(Intent(this, ScreenCaptureService::class.java).apply {
             action = ScreenCaptureService.ACTION_QUERY_STATE
         })
+        refreshRecordings()
     }
 
     override fun onStop() {
         runCatching { unregisterReceiver(captureStateReceiver) }
         super.onStop()
+    }
+
+    private fun refreshRecordings() {
+        lifecycleScope.launch {
+            recordings.value = withContext(Dispatchers.IO) {
+                RecordingRepository(this@MainActivity).loadRecordings()
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -92,6 +118,10 @@ class MainActivity : ComponentActivity() {
             )) {
                 RecorderHome(
                     recording = captureActive.value,
+                    recordings = recordings.value,
+                    onOpenRecording = { uri ->
+                        startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                    },
                     onRecordingChanged = { captureActive.value = it },
                     hasNotificationPermission = {
                         Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
@@ -120,6 +150,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun RecorderHome(
     recording: Boolean,
+    recordings: List<RecordingItem>,
+    onOpenRecording: (Uri) -> Unit,
     onRecordingChanged: (Boolean) -> Unit,
     hasNotificationPermission: () -> Boolean,
     onStartCapture: (Int, Intent) -> Unit,
@@ -202,16 +234,43 @@ private fun RecorderHome(
             ) {
                 Text(if (recording) "Stop recording" else "Start recording")
             }
-            Spacer(Modifier.weight(1f))
-            Row(
-                modifier = Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(16.dp)).padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text("Recent recordings", fontWeight = FontWeight.SemiBold, color = Ink)
-                    Text("Your videos will appear here", fontSize = 12.sp, color = Muted)
+            Spacer(Modifier.height(28.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Recent recordings", fontWeight = FontWeight.SemiBold, color = Ink)
+                Text(recordings.size.toString(), color = Accent, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(10.dp))
+            if (recordings.isEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(16.dp)).padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text("No recordings yet", fontWeight = FontWeight.SemiBold, color = Ink)
+                        Text("Your saved videos will appear here", fontSize = 12.sp, color = Muted)
+                    }
                 }
-                Text("0", color = Accent, fontWeight = FontWeight.SemiBold)
+            } else {
+                LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(recordings, key = { it.uri.toString() }) { item ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth().clickable { onOpenRecording(item.uri) },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(item.displayName, color = Ink, fontWeight = FontWeight.Medium, maxLines = 1)
+                                    Text(formatDuration(item.durationMs), color = Muted, fontSize = 12.sp)
+                                }
+                                Text("Open", color = Accent, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
