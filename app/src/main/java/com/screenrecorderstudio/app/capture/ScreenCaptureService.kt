@@ -11,6 +11,10 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -21,6 +25,8 @@ class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
     private var engine: ScreenCaptureEngine? = null
     @Volatile private var shuttingDown = false
+    private var recordingStartedAtMs = 0L
+    private val markerOffsetsMs = mutableListOf<Long>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -32,6 +38,7 @@ class ScreenCaptureService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> stopCapture()
+            ACTION_MARK -> addMarker()
             ACTION_START -> startCapture(intent)
             ACTION_QUERY_STATE -> {
                 sendCaptureState(engine != null)
@@ -71,6 +78,8 @@ class ScreenCaptureService : Service() {
                 }
             }, android.os.Handler(mainLooper))
             engine = ScreenCaptureEngine(this, activeProjection).also { it.start() }
+            recordingStartedAtMs = SystemClock.elapsedRealtime()
+            markerOffsetsMs.clear()
             sendCaptureState(true)
         } catch (error: Exception) {
             Log.e(TAG, "Unable to start screen capture", error)
@@ -89,6 +98,7 @@ class ScreenCaptureService : Service() {
         Thread({
             try {
                 activeEngine?.stop()
+                saveMarkers(activeEngine?.outputUri())
             } catch (error: Exception) {
                 Log.e(TAG, "Capture shutdown failed", error)
             }
@@ -103,6 +113,23 @@ class ScreenCaptureService : Service() {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }, "ScreenRecorder-Shutdown").start()
+    }
+
+    @Synchronized
+    private fun addMarker() {
+        if (engine != null && !shuttingDown) {
+            markerOffsetsMs += (SystemClock.elapsedRealtime() - recordingStartedAtMs).coerceAtLeast(0L)
+        }
+    }
+
+    private fun saveMarkers(videoUri: android.net.Uri?) {
+        if (videoUri == null || markerOffsetsMs.isEmpty()) return
+        val directory = File(filesDir, "markers").apply { mkdirs() }
+        val markerFile = File(directory, "recording_${videoUri.lastPathSegment}.json")
+        val payload = JSONObject()
+            .put("video_uri", videoUri.toString())
+            .put("markers_ms", JSONArray(markerOffsetsMs))
+        markerFile.writeText(payload.toString())
     }
 
     private fun sendCaptureState(active: Boolean) {
@@ -123,6 +150,10 @@ class ScreenCaptureService : Service() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val mark = PendingIntent.getService(
+            this, 2, Intent(this, ScreenCaptureService::class.java).setAction(ACTION_MARK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val stop = PendingIntent.getService(
             this, 1, Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -134,6 +165,7 @@ class ScreenCaptureService : Service() {
             .setContentIntent(openApp)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .addAction(android.R.drawable.ic_menu_myplaces, "Mark", mark)
             .addAction(android.R.drawable.ic_media_pause, "Stop", stop)
             .build()
     }
@@ -147,6 +179,7 @@ class ScreenCaptureService : Service() {
         const val ACTION_START = "com.screenrecorderstudio.app.capture.START"
         const val ACTION_QUERY_STATE = "com.screenrecorderstudio.app.capture.QUERY_STATE"
         const val ACTION_STOP = "com.screenrecorderstudio.app.capture.STOP"
+        const val ACTION_MARK = "com.screenrecorderstudio.app.capture.MARK"
         const val ACTION_STATE_CHANGED = "com.screenrecorderstudio.app.capture.STATE_CHANGED"
         const val EXTRA_ACTIVE = "capture_active"
         const val EXTRA_RESULT_CODE = "projection_result_code"
