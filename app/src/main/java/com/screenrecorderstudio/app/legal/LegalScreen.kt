@@ -6,10 +6,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,7 +46,7 @@ fun LegalScreen(onBack: () -> Unit) {
             Text("Privacy & terms", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             TextButton(onClick = onBack) { Text("Back") }
         }
-        Spacer(Modifier.padding(top = 8.dp))
+        Spacer(Modifier.height(8.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(18.dp)) {
             item {
                 Text("Privacy policy", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
