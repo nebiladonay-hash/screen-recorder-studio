@@ -28,9 +28,9 @@ fun ScreenRecorderTheme(
 ) {
     val colors = if (darkTheme) {
         darkColorScheme(
-            primary = Color(0xFFFF8A80),
-            onPrimary = Color(0xFF690005),
-            primaryContainer = Color(0xFF93000A),
+            primary = Color(0xFFE53935),
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFF7F1D1B),
             onPrimaryContainer = Color(0xFFFFDAD6),
             secondary = Color(0xFFCBC4C3),
             onSecondary = Color(0xFF332D2C),
