@@ -133,6 +133,18 @@ class MainActivity : ComponentActivity() {
                     onOpenRecording = { uri ->
                         startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                     },
+                    onShareRecording = { uri ->
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "video/mp4"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(Intent.createChooser(shareIntent, "Share recording"))
+                    },
+                    onDeleteRecording = { uri ->
+                        contentResolver.delete(uri, null, null)
+                        refreshRecordings()
+                    },
                     onRecordingChanged = { captureActive.value = it },
                     hasNotificationPermission = {
                         Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
@@ -165,6 +177,8 @@ private fun RecorderHome(
     onAcceptRecordingNotice: () -> Unit,
     recordings: List<RecordingItem>,
     onOpenRecording: (Uri) -> Unit,
+    onShareRecording: (Uri) -> Unit,
+    onDeleteRecording: (Uri) -> Unit,
     onRecordingChanged: (Boolean) -> Unit,
     hasNotificationPermission: () -> Boolean,
     onStartCapture: (Int, Intent) -> Unit,
@@ -295,7 +309,9 @@ private fun RecorderHome(
                                     Text(item.displayName, color = Ink, fontWeight = FontWeight.Medium, maxLines = 1)
                                     Text(formatDuration(item.durationMs), color = Muted, fontSize = 12.sp)
                                 }
-                                Text("Open", color = Accent, fontSize = 13.sp)
+                                TextButton(onClick = { onOpenRecording(item.uri) }) { Text("Open") }
+                                TextButton(onClick = { onShareRecording(item.uri) }) { Text("Share") }
+                                TextButton(onClick = { onDeleteRecording(item.uri) }) { Text("Delete") }
                             }
                         }
                     }
