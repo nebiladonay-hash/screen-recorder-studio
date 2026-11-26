@@ -366,15 +366,12 @@ class ScreenCaptureService : Service() {
             .setContentText(
                 when {
                     captureInitializing -> "Preparing screen capture"
-                    else -> when {
-                when {
                     !microphoneAvailable && paused -> "Recording paused"
                     !microphoneAvailable -> "Screen recording is active"
                     paused && microphoneMuted -> "Paused · Microphone muted"
                     paused -> "Paused · Microphone on"
                     microphoneMuted -> "Recording · Microphone muted"
                     else -> "Recording · Microphone on"
-                }
                 }
             )
             .setContentIntent(openApp)
@@ -385,6 +382,7 @@ class ScreenCaptureService : Service() {
                 if (paused) "Resume" else "Pause",
                 togglePause
             )
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stop)
             .apply {
                 if (microphoneAvailable) {
                     addAction(
@@ -394,7 +392,6 @@ class ScreenCaptureService : Service() {
                     )
                 }
             }
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stop)
             .build()
     }
 
