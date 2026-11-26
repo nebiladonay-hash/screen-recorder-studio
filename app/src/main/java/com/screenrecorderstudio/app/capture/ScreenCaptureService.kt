@@ -33,7 +33,10 @@ class ScreenCaptureService : Service() {
         when (intent?.action) {
             ACTION_STOP -> stopCapture()
             ACTION_START -> startCapture(intent)
-            ACTION_QUERY_STATE -> sendCaptureState(engine != null)
+            ACTION_QUERY_STATE -> {
+                sendCaptureState(engine != null)
+                if (engine == null) stopSelf(startId)
+            }
         }
         return START_NOT_STICKY
     }
