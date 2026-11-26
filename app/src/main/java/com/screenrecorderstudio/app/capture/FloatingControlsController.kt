@@ -10,7 +10,6 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.view.setPadding
 import kotlin.math.abs
 
 class FloatingControlsController(
@@ -33,7 +32,7 @@ class FloatingControlsController(
         val root = LinearLayout(appContext).apply {
             orientation = LinearLayout.VERTICAL
             background = rounded(BACKGROUND, 18)
-            setPadding(dp(8))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             elevation = dp(8).toFloat()
         }
         val header = TextView(appContext).apply {
@@ -84,6 +83,9 @@ class FloatingControlsController(
             window = null
             params = null
         } catch (_: IllegalStateException) {
+            window = null
+            params = null
+        } catch (_: RuntimeException) {
             window = null
             params = null
         }
