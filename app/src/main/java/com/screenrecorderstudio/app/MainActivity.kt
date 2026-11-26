@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
@@ -52,6 +53,31 @@ private val Muted = Color(0xFF74777B)
 private val Canvas = Color(0xFFF6F6F4)
 
 class MainActivity : ComponentActivity() {
+    private val captureActive = mutableStateOf(false)
+    private val captureStateReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            captureActive.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false) ?: false
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ContextCompat.registerReceiver(
+            this,
+            captureStateReceiver,
+            IntentFilter(ScreenCaptureService.ACTION_STATE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        startService(Intent(this, ScreenCaptureService::class.java).apply {
+            action = ScreenCaptureService.ACTION_QUERY_STATE
+        })
+    }
+
+    override fun onStop() {
+        runCatching { unregisterReceiver(captureStateReceiver) }
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -64,6 +90,8 @@ class MainActivity : ComponentActivity() {
                 onSurface = Ink
             )) {
                 RecorderHome(
+                    recording = captureActive.value,
+                    onRecordingChanged = { captureActive.value = it },
                     hasNotificationPermission = {
                         ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
                             PackageManager.PERMISSION_GRANTED
@@ -90,19 +118,20 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun RecorderHome(
+    recording: Boolean,
+    onRecordingChanged: (Boolean) -> Unit,
     hasNotificationPermission: () -> Boolean,
     onStartCapture: (Int, Intent) -> Unit,
     createProjectionIntent: () -> Intent,
     onStopCapture: () -> Unit
 ) {
-    var recording by remember { mutableStateOf(false) }
     var showNotificationNotice by remember { mutableStateOf(false) }
     val captureLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
             onStartCapture(result.resultCode, result.data!!)
-            recording = true
+            onRecordingChanged(true)
         }
     }
     val notificationLauncher = rememberLauncherForActivityResult(
@@ -162,7 +191,7 @@ private fun RecorderHome(
                 onClick = {
                     if (recording) {
                         onStopCapture()
-                        recording = false
+                        onRecordingChanged(false)
                     } else {
                         beginCapture()
                     }
