@@ -679,7 +679,7 @@ private fun RecorderHome(
                                     }
                                 }
                                 if (recording) {
-                                    Box(Modifier.size(10.dp).background(Accent, CircleShape))
+                                    Box(Modifier.size(8.dp).background(Accent, CircleShape))
                                 }
                             }
                             Button(
@@ -694,7 +694,7 @@ private fun RecorderHome(
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp)
                                 )
-                                Spacer(Modifier.width(10.dp))
+                                Spacer(Modifier.width(8.dp))
                                 Text(
                                     when {
                                         recordingStopping -> "Saving…"
@@ -778,7 +778,7 @@ private fun RecorderHome(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            Icon(Icons.Filled.VideoLibrary, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(36.dp))
+                            Icon(Icons.Filled.VideoLibrary, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(32.dp))
                             Text("No recordings yet", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
                             Text("Your recordings will appear here.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
@@ -877,7 +877,7 @@ private fun RecorderSettingsScreen(
                 IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back") }
                 Text("Settings", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
             }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 SettingsGroup("Video quality", videoExpanded, { videoExpanded = !videoExpanded }) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Resolution", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -894,7 +894,7 @@ private fun RecorderSettingsScreen(
                     }
                 }
                 SettingsGroup("Audio sources", audioExpanded, { audioExpanded = !audioExpanded }) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Microphone", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         Switch(checked = microphoneEnabled, onCheckedChange = onMicrophoneEnabledChanged, enabled = !recording)
                     }
