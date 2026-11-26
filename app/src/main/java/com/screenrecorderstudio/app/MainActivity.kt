@@ -624,8 +624,8 @@ private fun RecorderHome(
         Surface(modifier = Modifier.fillMaxSize(), color = colors.background) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp)
             ) {
                 item {
                     Row(
@@ -655,7 +655,7 @@ private fun RecorderHome(
                         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(20.dp),
+                            modifier = Modifier.fillMaxWidth().padding(24.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -774,9 +774,9 @@ private fun RecorderHome(
                 if (recordings.isEmpty()) {
                     item {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             Icon(Icons.Filled.VideoLibrary, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(36.dp))
                             Text("No recordings yet", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
@@ -870,7 +870,7 @@ private fun RecorderSettingsScreen(
     var qualityMenu by remember { mutableStateOf(false) }
     Surface(Modifier.fillMaxSize(), color = colors.background) {
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp),
+            Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -879,7 +879,7 @@ private fun RecorderSettingsScreen(
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SettingsGroup("Video quality", videoExpanded, { videoExpanded = !videoExpanded }) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Resolution", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         Box {
                             TextButton(onClick = { qualityMenu = true }, enabled = !recording) {

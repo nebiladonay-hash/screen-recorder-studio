@@ -337,6 +337,8 @@ class ScreenCaptureService : Service() {
             .setContentTitle(if (paused) "Screen Recorder Studio recording is paused" else "Screen Recorder Studio is recording your screen")
             .setContentText(
                 when {
+                    !microphoneAvailable && paused -> "Recording paused"
+                    !microphoneAvailable -> "Screen recording is active"
                     paused && microphoneMuted -> "Paused · Microphone muted"
                     paused -> "Paused · Microphone on"
                     microphoneMuted -> "Recording · Microphone muted"
@@ -354,7 +356,7 @@ class ScreenCaptureService : Service() {
             .apply {
                 if (microphoneAvailable) {
                     addAction(
-                        android.R.drawable.ic_lock_silent_mode,
+                        if (microphoneMuted) android.R.drawable.ic_lock_silent_mode else android.R.drawable.ic_lock_silent_mode_off,
                         if (microphoneMuted) "Unmute mic" else "Mute mic",
                         toggleMicrophone
                     )
