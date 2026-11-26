@@ -363,10 +363,10 @@ private fun RecorderHome(
     var showNotificationNotice by remember { mutableStateOf(false) }
     var showQualityMenu by remember { mutableStateOf(false) }
     var showLegal by remember { mutableStateOf(false) }
-    var pendingDelete by remember { mutableStateOf<Uri?>(null)
+    var pendingDelete by remember { mutableStateOf<Uri?>(null) }
     var trimRecording by remember { mutableStateOf<RecordingItem?>(null) }
     var trimStartMs by remember { mutableStateOf(0f) }
-    var trimEndMs by remember { mutableStateOf(0f) } }
+    var trimEndMs by remember { mutableStateOf(0f) }
     val context = LocalContext.current
     val overlayPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
