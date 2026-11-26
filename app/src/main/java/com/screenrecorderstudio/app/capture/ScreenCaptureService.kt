@@ -26,6 +26,9 @@ class ScreenCaptureService : Service() {
     private var engine: ScreenCaptureEngine? = null
     @Volatile private var shuttingDown = false
     private var recordingStartedAtMs = 0L
+    private var paused = false
+    private var pausedAtMs = 0L
+    private var totalPausedMs = 0L
     private val markerOffsetsMs = mutableListOf<Long>()
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -38,10 +41,12 @@ class ScreenCaptureService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> stopCapture()
+            ACTION_PAUSE -> pauseCapture()
+            ACTION_RESUME -> resumeCapture()
             ACTION_MARK -> addMarker()
             ACTION_START -> startCapture(intent)
             ACTION_QUERY_STATE -> {
-                sendCaptureState(engine != null)
+                sendCaptureState(engine != null, paused)
                 if (engine == null) stopSelf(startId)
             }
         }
@@ -79,8 +84,11 @@ class ScreenCaptureService : Service() {
             }, android.os.Handler(mainLooper))
             engine = ScreenCaptureEngine(this, activeProjection).also { it.start() }
             recordingStartedAtMs = SystemClock.elapsedRealtime()
+            paused = false
+            pausedAtMs = 0L
+            totalPausedMs = 0L
             markerOffsetsMs.clear()
-            sendCaptureState(true)
+            sendCaptureState(true, false)
         } catch (error: Exception) {
             Log.e(TAG, "Unable to start screen capture", error)
             stopCapture()
@@ -91,6 +99,10 @@ class ScreenCaptureService : Service() {
     private fun stopCapture(fromProjectionCallback: Boolean = false) {
         if (shuttingDown) return
         shuttingDown = true
+        if (paused) {
+            totalPausedMs += (SystemClock.elapsedRealtime() - pausedAtMs).coerceAtLeast(0L)
+            paused = false
+        }
         val activeEngine = engine
         val activeProjection = projection
         engine = null
@@ -109,16 +121,50 @@ class ScreenCaptureService : Service() {
                     Log.w(TAG, "Projection stop failed", error)
                 }
             }
-            sendCaptureState(false)
+            sendCaptureState(false, false)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }, "ScreenRecorder-Shutdown").start()
     }
 
     @Synchronized
+    private fun pauseCapture() {
+        val activeEngine = engine ?: return
+        if (paused || shuttingDown) return
+        try {
+            activeEngine.pause()
+            paused = true
+            pausedAtMs = SystemClock.elapsedRealtime()
+            sendCaptureState(true, true)
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to pause capture", error)
+            stopCapture()
+        }
+    }
+
+    @Synchronized
+    private fun resumeCapture() {
+        val activeEngine = engine ?: return
+        if (!paused || shuttingDown) return
+        try {
+            activeEngine.resume()
+            totalPausedMs += (SystemClock.elapsedRealtime() - pausedAtMs).coerceAtLeast(0L)
+            pausedAtMs = 0L
+            paused = false
+            sendCaptureState(true, false)
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to resume capture", error)
+            stopCapture()
+        }
+    }
+
+    @Synchronized
     private fun addMarker() {
         if (engine != null && !shuttingDown) {
-            markerOffsetsMs += (SystemClock.elapsedRealtime() - recordingStartedAtMs).coerceAtLeast(0L)
+            val now = if (paused) pausedAtMs else SystemClock.elapsedRealtime()
+            markerOffsetsMs += (now - recordingStartedAtMs - totalPausedMs).coerceAtLeast(0L)
         }
     }
 
@@ -132,8 +178,12 @@ class ScreenCaptureService : Service() {
         markerFile.writeText(payload.toString())
     }
 
-    private fun sendCaptureState(active: Boolean) {
-        sendBroadcast(Intent(ACTION_STATE_CHANGED).setPackage(packageName).putExtra(EXTRA_ACTIVE, active))
+    private fun sendCaptureState(active: Boolean, isPaused: Boolean) {
+        sendBroadcast(
+            Intent(ACTION_STATE_CHANGED).setPackage(packageName)
+                .putExtra(EXTRA_ACTIVE, active)
+                .putExtra(EXTRA_PAUSED, isPaused)
+        )
     }
 
     private fun createNotificationChannel() {
@@ -158,15 +208,21 @@ class ScreenCaptureService : Service() {
             this, 1, Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val togglePause = PendingIntent.getService(
+            this, 3,
+            Intent(this, ScreenCaptureService::class.java).setAction(if (paused) ACTION_RESUME else ACTION_PAUSE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_record_notification)
-            .setContentTitle("Screen Recorder Studio is recording your screen")
-            .setContentText("Your screen is being recorded. Tap to return to recording controls.")
+            .setContentTitle(if (paused) "Screen Recorder Studio recording is paused" else "Screen Recorder Studio is recording your screen")
+            .setContentText(if (paused) "Recording is paused. Tap Resume to continue." else "Your screen is being recorded. Tap to return to recording controls.")
             .setContentIntent(openApp)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .addAction(android.R.drawable.ic_menu_myplaces, "Mark", mark)
-            .addAction(android.R.drawable.ic_media_pause, "Stop", stop)
+            .addAction(if (paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause, if (paused) "Resume" else "Pause", togglePause)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stop)
             .build()
     }
 
@@ -179,9 +235,12 @@ class ScreenCaptureService : Service() {
         const val ACTION_START = "com.screenrecorderstudio.app.capture.START"
         const val ACTION_QUERY_STATE = "com.screenrecorderstudio.app.capture.QUERY_STATE"
         const val ACTION_STOP = "com.screenrecorderstudio.app.capture.STOP"
+        const val ACTION_PAUSE = "com.screenrecorderstudio.app.capture.PAUSE"
+        const val ACTION_RESUME = "com.screenrecorderstudio.app.capture.RESUME"
         const val ACTION_MARK = "com.screenrecorderstudio.app.capture.MARK"
         const val ACTION_STATE_CHANGED = "com.screenrecorderstudio.app.capture.STATE_CHANGED"
         const val EXTRA_ACTIVE = "capture_active"
+        const val EXTRA_PAUSED = "capture_paused"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
         private const val CHANNEL_ID = "screen_recording"
