@@ -55,7 +55,9 @@ class FloatingControlsController(
     private val onMicrophoneToggle: () -> Unit,
     private val onMark: () -> Unit,
     private val onStop: () -> Unit,
-    private val onError: (String, Throwable?) -> Unit = { _, _ -> }
+    private val onError: (String, Throwable?) -> Unit = { _, _ -> },
+    private val recording: Boolean = true,
+    private val onStartRecording: () -> Unit = {}
 ) {
     private val appContext = context.applicationContext
     private val windowManager = appContext.getSystemService(WindowManager::class.java)
@@ -79,6 +81,7 @@ class FloatingControlsController(
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 FloatingRadialMenu(
+                    recording = recording,
                     paused = pausedState,
                     microphoneAvailable = microphoneAvailable,
                     microphoneMuted = microphoneMutedState,
@@ -87,13 +90,15 @@ class FloatingControlsController(
                     onStop = onStop,
                     onMicrophoneToggle = onMicrophoneToggle,
                     onMarker = onMark,
+                    onStartRecording = onStartRecording,
                     onDragWindow = ::moveWindow
                 )
             }
         }
+        val windowSize = if (recording) dp(224) else dp(80)
         val layout = WindowManager.LayoutParams(
-            dp(224),
-            dp(212),
+            windowSize,
+            if (recording) dp(212) else dp(80),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -150,8 +155,8 @@ class FloatingControlsController(
         val layout = params ?: return
         val metrics = appContext.resources.displayMetrics
         val margin = dp(8)
-        val width = current.width.takeIf { it > 0 } ?: dp(224)
-        val height = current.height.takeIf { it > 0 } ?: dp(212)
+        val width = current.width.takeIf { it > 0 } ?: if (recording) dp(224) else dp(80)
+        val height = current.height.takeIf { it > 0 } ?: if (recording) dp(212) else dp(80)
         val maxX = (metrics.widthPixels - width - margin).coerceAtLeast(margin)
         val maxY = (metrics.heightPixels - height - margin).coerceAtLeast(margin)
         layout.x = (layout.x + deltaX).coerceIn(margin, maxX)
