@@ -405,6 +405,7 @@ private fun RecorderHome(
         requestCapturePermission()
     }
     fun beginCapture() {
+        showQualityMenu = false
         if (hasNotificationPermission()) {
             requestCapturePermission()
         } else {
