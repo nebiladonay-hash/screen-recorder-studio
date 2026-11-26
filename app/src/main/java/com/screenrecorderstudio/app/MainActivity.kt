@@ -164,11 +164,7 @@ class MainActivity : ComponentActivity() {
             action = VerticalExportService.ACTION_EXPORT
             putExtra(VerticalExportService.EXTRA_SOURCE_URI, uri.toString())
         }
-        if (Build.VERSION.SDK_INT >= 35) {
-            ContextCompat.startForegroundService(this, intent)
-        } else {
-            startService(intent)
-        }
+        ContextCompat.startForegroundService(this, intent)
     }
 
     private fun cancelVerticalExport() {
