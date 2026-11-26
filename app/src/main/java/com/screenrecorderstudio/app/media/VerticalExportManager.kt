@@ -44,6 +44,14 @@ class VerticalExportManager(
     @Volatile private var cancelled = false
     private var outputFile: File? = null
     private val progressHolder = ProgressHolder()
+
+    init {
+        val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+        appContext.cacheDir.listFiles()
+            ?.filter { it.name.startsWith("vertical_export_") && it.lastModified() < cutoff }
+            ?.forEach { it.delete() }
+    }
+
     private val progressRunnable = object : Runnable {
         override fun run() {
             val active = transformer ?: return
