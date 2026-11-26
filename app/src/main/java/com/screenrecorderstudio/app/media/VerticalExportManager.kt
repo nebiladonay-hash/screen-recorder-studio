@@ -90,6 +90,9 @@ class VerticalExportManager(
             val foregroundScale = VerticalCompositionLayout.fitScale(
                 dimensions.first, dimensions.second, outputWidth, outputHeight
             )
+            val markerTimesMs = readMarkerTimesMs(sourceUri)
+                .filter { it >= trimRange.startMs && it < trimRange.endMs }
+                .map { it - trimRange.startMs }
 
             val input = MediaItem.Builder()
                 .setUri(sourceUri)
@@ -124,7 +127,10 @@ class VerticalExportManager(
                 override fun getOverlaySettings(inputId: Int, presentationTimeUs: Long): OverlaySettings {
                     return if (inputId == FOREGROUND_SEQUENCE_INDEX) {
                         StaticOverlaySettings.Builder()
-                            .setScale(foregroundScale, foregroundScale)
+                            .setScale(
+                                foregroundScale * MarkerZoom.factor(presentationTimeUs / 1_000L, markerTimesMs),
+                                foregroundScale * MarkerZoom.factor(presentationTimeUs / 1_000L, markerTimesMs)
+                            )
                             .build()
                     } else {
                         StaticOverlaySettings.Builder().build()
@@ -260,6 +266,13 @@ class VerticalExportManager(
             retriever.release()
         }
     }
+
+    private fun readMarkerTimesMs(uri: Uri): List<Long> = runCatching {
+        val markerFile = File(appContext.filesDir, "markers/recording_${uri.lastPathSegment}.json")
+        if (!markerFile.isFile) return emptyList()
+        val markers = JSONObject(markerFile.readText()).getJSONArray("markers_ms")
+        (0 until markers.length()).mapNotNull { markers.optLong(it, -1L).takeIf { value -> value >= 0L } }
+    }.getOrDefault(emptyList())
 
     private fun copyMarkerMetadata(sourceUri: Uri, destinationUri: Uri) {
         runCatching {
