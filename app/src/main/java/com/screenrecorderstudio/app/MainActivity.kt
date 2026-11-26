@@ -79,6 +79,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.ArrowBack
@@ -123,6 +124,7 @@ class MainActivity : ComponentActivity() {
     private val darkTheme = mutableStateOf(true)
     private val capturePaused = mutableStateOf(false)
     private val captureStopping = mutableStateOf(false)
+    private val captureError = mutableStateOf<String?>(null)
     private val recordingElapsedMs = mutableStateOf(0L)
     private val floatingControlsEnabled = mutableStateOf(false)
     private val microphoneEnabled = mutableStateOf(false)
@@ -167,8 +169,10 @@ class MainActivity : ComponentActivity() {
             captureStopping.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_STOPPING, false) ?: false
             recordingElapsedMs.value = intent?.getLongExtra(ScreenCaptureService.EXTRA_ELAPSED_MS, 0L) ?: 0L
             intent?.getStringExtra(ScreenCaptureService.EXTRA_ERROR)?.let {
+                captureError.value = it
                 Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show()
             }
+            if (captureActive.value) captureError.value = null
             if (!captureActive.value) refreshRecordings()
         }
     }
@@ -263,6 +267,8 @@ class MainActivity : ComponentActivity() {
                     recordingPaused = capturePaused.value,
                     recordingStopping = captureStopping.value,
                     recordingElapsedMs = recordingElapsedMs.value,
+                    captureError = captureError.value,
+                    onDismissCaptureError = { captureError.value = null },
                     floatingControlsEnabled = floatingControlsEnabled.value,
                     microphoneEnabled = microphoneEnabled.value,
                     captureQualityMode = captureQualityMode.value,
@@ -381,6 +387,8 @@ private fun RecorderHome(
     recordingPaused: Boolean,
     recordingStopping: Boolean,
     recordingElapsedMs: Long,
+    captureError: String?,
+    onDismissCaptureError: () -> Unit,
     floatingControlsEnabled: Boolean,
     microphoneEnabled: Boolean,
     captureQualityMode: String,
@@ -647,6 +655,30 @@ private fun RecorderHome(
                         }
                     }
                 }
+                if (captureError != null) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = colors.errorContainer)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    captureError,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.onErrorContainer
+                                )
+                                IconButton(onClick = onDismissCaptureError) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Dismiss error", tint = colors.onErrorContainer)
+                                }
+                            }
+                        }
+                    }
+                }
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -900,8 +932,18 @@ private fun RecorderSettingsScreen(
                     }
                 }
                 SettingsGroup("Floating controls", controlsExpanded, { controlsExpanded = !controlsExpanded }) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Show floating controls", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Show floating controls", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "Appears over other apps while recording",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
                         Switch(checked = floatingControlsEnabled, onCheckedChange = onFloatingControlsChanged, enabled = !recording)
                     }
                 }
