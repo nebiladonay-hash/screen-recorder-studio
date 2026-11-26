@@ -67,11 +67,18 @@ class VerticalExportManager(
         }
     }
 
-    fun export(sourceUri: Uri): Boolean {
+    fun export(sourceUri: Uri, startMs: Long = 0L, endMs: Long = 0L): Boolean {
         if (transformer != null) return false
         cancelled = false
         return try {
             val dimensions = readVideoDimensions(sourceUri)
+            val sourceDurationMs = readVideoDurationMs(sourceUri)
+            val effectiveEndMs = if (endMs <= 0L) sourceDurationMs else endMs.coerceAtMost(sourceDurationMs)
+            require(startMs >= 0L && effectiveEndMs > startMs) { "Trim range must be at least one frame long" }
+            val clipping = MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionMs(startMs)
+                .setEndPositionMs(effectiveEndMs)
+                .build()
             val memoryInfo = ActivityManager.MemoryInfo()
             appContext.getSystemService(ActivityManager::class.java).getMemoryInfo(memoryInfo)
             val thermalLimited = appContext.getSystemService(PowerManager::class.java).currentThermalStatus >=
@@ -85,7 +92,10 @@ class VerticalExportManager(
                 dimensions.first, dimensions.second, outputWidth, outputHeight
             )
 
-            val input = MediaItem.fromUri(sourceUri)
+            val input = MediaItem.Builder()
+                .setUri(sourceUri)
+                .setClippingConfiguration(clipping)
+                .build()
             // The blurred background is visual only. Keep source audio on the foreground
             // sequence once so composition does not duplicate it.
             val backgroundItem = EditedMediaItem.Builder(input)
@@ -223,6 +233,17 @@ class VerticalExportManager(
         publishedUri = null
         outputFile?.delete()
         outputFile = null
+    }
+
+    private fun readVideoDurationMs(uri: Uri): Long {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(appContext, uri)
+            return retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull()?.coerceAtLeast(1L) ?: error("Video duration is unavailable")
+        } finally {
+            retriever.release()
+        }
     }
 
     private fun readVideoDimensions(uri: Uri): Pair<Int, Int> {
