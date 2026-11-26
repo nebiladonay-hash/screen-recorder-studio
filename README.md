@@ -26,8 +26,11 @@ Implemented in source:
 - Recording state synchronization between the service and activity.
 - GitHub Actions workflow that assembles a debug APK and uploads it as a workflow artifact.
 
+Implemented in source (not yet build/device verified):
+- Optional microphone capture using Android MediaRecorder, mixed into the final MP4 container with the screen video.
+
 Not implemented yet:
-- Microphone and internal playback capture/mixing.
+- Internal playback audio capture and mixing.
 
 - Trim, marker-driven zoom, and a full editor/preview workflow.
 - Durable resumption of an export after the OS kills the process; interrupted exports must be restarted.
@@ -66,7 +69,8 @@ The first-run notice is an acknowledgement of user responsibility, not consent o
 Do not distribute as production until the project has:
 - Successful clean CI and reproducible local builds.
 - Real-device capture and pause/resume tests across the supported Android/device matrix.
-- Microphone/internal-audio capture and mixing, if included in the release feature set.
+- Real-device microphone synchronization, pause/resume, and recording tests.
+- Internal playback audio capture/mixing, if included in the release feature set.
 - Verified 9:16 export quality, synchronization, and failure recovery.
 - Verified projection termination and cleanup behavior.
 - Completed privacy, Data Safety, foreground-service, and advertising policy reviews.
