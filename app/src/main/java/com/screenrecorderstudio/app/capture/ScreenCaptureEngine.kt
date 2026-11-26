@@ -17,6 +17,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
+import android.os.StatFs
 import android.provider.MediaStore
 import android.util.DisplayMetrics
 import android.view.Surface
@@ -56,6 +57,10 @@ class ScreenCaptureEngine(
     fun outputUri(): Uri? = outputUri
 
     fun start() {
+        val availableBytes = StatFs(Environment.getExternalStorageDirectory().absolutePath).availableBytes
+        check(StoragePolicy.hasEnoughSpace(availableBytes)) {
+            "Free at least 512 MB of storage before recording"
+        }
         abortDrain = false
         drainFailure = null
         val requestedSize = captureSize()
