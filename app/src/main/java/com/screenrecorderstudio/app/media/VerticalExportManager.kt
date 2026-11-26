@@ -81,9 +81,8 @@ class VerticalExportManager(
             val outputHeight = if (use720p) 1280 else 1920
             // Fit the complete source uniformly inside the 9:16 canvas. Never stretch or crop
             // the tutorial content; the blurred background fills any remaining space.
-            val foregroundScale = minOf(
-                outputWidth.toFloat() / dimensions.first,
-                outputHeight.toFloat() / dimensions.second
+            val foregroundScale = VerticalCompositionLayout.fitScale(
+                dimensions.first, dimensions.second, outputWidth, outputHeight
             )
 
             val input = MediaItem.fromUri(sourceUri)
