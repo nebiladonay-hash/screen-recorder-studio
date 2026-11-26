@@ -55,16 +55,26 @@ class VerticalExportService : Service() {
         finished = false
         lastProgress = 0
         publishState(true, 0)
-        ServiceCompat.startForeground(
-            this,
-            NOTIFICATION_ID,
-            buildNotification(0),
-            if (Build.VERSION.SDK_INT >= 35) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
-            } else {
-                0
-            }
-        )
+        try {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                buildNotification(0),
+                if (Build.VERSION.SDK_INT >= 35) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
+                } else {
+                    0
+                }
+            )
+        } catch (error: Exception) {
+            finished = true
+            publishState(false, lastProgress)
+            publishFailure(
+                error.message ?: "Android could not start the export service. Reopen the app and try again."
+            )
+            stopSelf(startId)
+            return
+        }
         val manager = VerticalExportManager(
             this,
             onProgress = { progress ->
