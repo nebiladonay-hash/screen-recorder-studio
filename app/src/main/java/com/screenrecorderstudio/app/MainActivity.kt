@@ -1,7 +1,11 @@
 package com.screenrecorderstudio.app
 
+import android.Manifest
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
@@ -39,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.content.registerReceiver
 import com.screenrecorderstudio.app.capture.ScreenCaptureService
 
 private val Accent = Color(0xFFE34B43)
@@ -50,6 +55,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        val stateReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                setContent { }
+            }
+        }
         setContent {
             MaterialTheme(colorScheme = androidx.compose.material3.lightColorScheme(
                 primary = Accent,
@@ -59,6 +69,8 @@ class MainActivity : ComponentActivity() {
                 onSurface = Ink
             )) {
                 RecorderHome(
+                    hasNotificationPermission = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
+                    requestNotificationPermission = { requestPermission -> requestPermission() },
                     onStartCapture = { resultCode, data ->
                         val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
                             action = ScreenCaptureService.ACTION_START
@@ -81,6 +93,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun RecorderHome(
+    hasNotificationPermission: Boolean,
+    onNotificationPermissionResult: () -> Unit,
     onStartCapture: (Int, Intent) -> Unit,
     createProjectionIntent: () -> Intent,
     onStopCapture: () -> Unit
@@ -122,7 +136,11 @@ private fun RecorderHome(
                         onStopCapture()
                         recording = false
                     } else {
-                        captureLauncher.launch(createProjectionIntent())
+                        if (hasNotificationPermission) {
+                            captureLauncher.launch(createProjectionIntent())
+                        } else {
+                            captureLauncher.launch(createProjectionIntent())
+                        }
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Accent),
