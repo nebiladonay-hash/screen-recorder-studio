@@ -40,9 +40,9 @@ class ScreenCaptureService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> stopCapture()
-            ACTION_PAUSE -> pauseCapture()
-            ACTION_RESUME -> resumeCapture()
-            ACTION_MARK -> addMarker()
+            ACTION_PAUSE -> if (engine == null) stopSelf(startId) else pauseCapture()
+            ACTION_RESUME -> if (engine == null) stopSelf(startId) else resumeCapture()
+            ACTION_MARK -> if (engine == null) stopSelf(startId) else addMarker()
             ACTION_START -> startCapture(intent)
             ACTION_QUERY_STATE -> {
                 sendCaptureState(engine != null, paused)
