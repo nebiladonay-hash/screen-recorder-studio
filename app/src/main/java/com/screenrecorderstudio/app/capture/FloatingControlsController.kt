@@ -3,6 +3,7 @@ package com.screenrecorderstudio.app.capture
 import android.content.Context
 import android.graphics.PixelFormat
 import android.provider.Settings
+import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
 import androidx.compose.runtime.mutableStateOf
@@ -11,7 +12,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewTreeLifecycleOwner
 import kotlin.math.roundToInt
+
+private class OverlayLifecycleOwner : LifecycleOwner {
+    private val registry = LifecycleRegistry(this)
+
+    override val lifecycle: Lifecycle
+        get() = registry
+
+    fun start() {
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+    }
+
+    fun destroy() {
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+    }
+}
 
 class FloatingControlsController(
     context: Context,
@@ -20,19 +44,28 @@ class FloatingControlsController(
     private val onResume: () -> Unit,
     private val onMicrophoneToggle: () -> Unit,
     private val onMark: () -> Unit,
-    private val onStop: () -> Unit
+    private val onStop: () -> Unit,
+    private val onError: (String, Throwable?) -> Unit = { _, _ -> }
 ) {
     private val appContext = context.applicationContext
     private val windowManager = appContext.getSystemService(WindowManager::class.java)
     private var window: ComposeView? = null
     private var params: WindowManager.LayoutParams? = null
+    private var lifecycleOwner: OverlayLifecycleOwner? = null
     private var pausedState by mutableStateOf(false)
     private var microphoneMutedState by mutableStateOf(false)
 
-    fun show() {
-        if (window != null || !Settings.canDrawOverlays(appContext)) return
+    fun show(): Boolean {
+        if (window != null) return true
+        if (!Settings.canDrawOverlays(appContext)) {
+            onError("Allow Screen Recorder Studio to display over other apps to show the floating controls.", null)
+            return false
+        }
+
+        val owner = OverlayLifecycleOwner()
         val overlay = ComposeView(appContext).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            ViewTreeLifecycleOwner.set(this, owner)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 FloatingRadialMenu(
                     paused = pausedState,
@@ -60,16 +93,25 @@ class FloatingControlsController(
             x = dp(12)
             y = dp(160)
         }
-        try {
+
+        return try {
+            owner.start()
             windowManager.addView(overlay, layout)
             window = overlay
             params = layout
-        } catch (_: SecurityException) {
+            lifecycleOwner = owner
+            true
+        } catch (error: Exception) {
+            owner.destroy()
+            Log.e(TAG, "Unable to attach floating recording controls", error)
             window = null
             params = null
-        } catch (_: IllegalStateException) {
-            window = null
-            params = null
+            lifecycleOwner = null
+            onError(
+                "Android could not display the floating controls: ${error.message ?: error.javaClass.simpleName}",
+                error
+            )
+            false
         }
     }
 
@@ -82,10 +124,14 @@ class FloatingControlsController(
     }
 
     fun hide() {
-        val current = window ?: return
-        runCatching { windowManager.removeView(current) }
+        val current = window
+        lifecycleOwner?.destroy()
+        if (current != null) {
+            runCatching { windowManager.removeView(current) }
+        }
         window = null
         params = null
+        lifecycleOwner = null
     }
 
     private fun moveWindow(deltaX: Int, deltaY: Int) {
@@ -100,8 +146,13 @@ class FloatingControlsController(
         layout.x = (layout.x + deltaX).coerceIn(margin, maxX)
         layout.y = (layout.y + deltaY).coerceIn(margin, maxY)
         runCatching { windowManager.updateViewLayout(current, layout) }
+            .onFailure { Log.w(TAG, "Unable to reposition floating controls", it) }
     }
 
     private fun dp(value: Int): Int =
         (value * appContext.resources.displayMetrics.density).roundToInt()
+
+    companion object {
+        private const val TAG = "FloatingControls"
+    }
 }
