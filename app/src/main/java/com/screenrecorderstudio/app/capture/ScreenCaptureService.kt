@@ -11,7 +11,6 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
-import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -83,7 +82,7 @@ class ScreenCaptureService : Service() {
                 }
             }, android.os.Handler(mainLooper))
             engine = ScreenCaptureEngine(this, activeProjection).also { it.start() }
-            recordingStartedAtMs = SystemClock.elapsedRealtime()
+            recordingStartedAtMs = monotonicMs()
             paused = false
             pausedAtMs = 0L
             totalPausedMs = 0L
@@ -167,6 +166,8 @@ class ScreenCaptureService : Service() {
             markerOffsetsMs += (now - recordingStartedAtMs - totalPausedMs).coerceAtLeast(0L)
         }
     }
+
+    private fun monotonicMs(): Long = System.nanoTime() / 1_000_000L
 
     private fun saveMarkers(videoUri: android.net.Uri?) {
         if (videoUri == null || markerOffsetsMs.isEmpty()) return
