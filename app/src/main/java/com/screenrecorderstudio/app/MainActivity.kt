@@ -340,13 +340,6 @@ private fun RecorderHome(
             onRecordingChanged(true)
         }
     }
-    fun requestCapturePermission() {
-        if (microphoneEnabled && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        } else {
-            captureLauncher.launch(createProjectionIntent())
-        }
-    }
     val microphonePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -355,6 +348,13 @@ private fun RecorderHome(
         } else {
             onMicrophoneEnabledChanged(false)
             Toast.makeText(context, "Microphone permission was denied. Continuing without microphone audio.", Toast.LENGTH_LONG).show()
+            captureLauncher.launch(createProjectionIntent())
+        }
+    }
+    fun requestCapturePermission() {
+        if (microphoneEnabled && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
             captureLauncher.launch(createProjectionIntent())
         }
     }
