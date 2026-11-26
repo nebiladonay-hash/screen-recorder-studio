@@ -12,17 +12,16 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.os.StatFs
-import android.util.Size
+import androidx.media3.common.util.Size
 import androidx.media3.transformer.Effects
 import androidx.media3.common.MimeTypes
-import androidx.media3.common.OverlaySettings
+import androidx.media3.effect.OverlaySettings
 import androidx.media3.common.MediaItem
-import androidx.media3.common.VideoCompositorSettings
+import androidx.media3.effect.VideoCompositorSettings
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.Brightness
 import androidx.media3.effect.GaussianBlur
 import androidx.media3.effect.Presentation
-import androidx.media3.effect.StaticOverlaySettings
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
@@ -125,8 +124,8 @@ class VerticalExportManager(
                 )
                 .build()
             val foregroundItem = EditedMediaItem.Builder(input).build()
-            val backgroundSequence = EditedMediaItemSequence.withVideoFrom(listOf(backgroundItem))
-            val foregroundSequence = EditedMediaItemSequence.withAudioAndVideoFrom(listOf(foregroundItem))
+            val backgroundSequence = EditedMediaItemSequence.Builder(listOf(backgroundItem)).build()
+            val foregroundSequence = EditedMediaItemSequence.Builder(listOf(foregroundItem)).build()
             val compositorSettings = object : VideoCompositorSettings {
                 override fun getOutputSize(inputSizes: List<Size>): Size =
                     Size(outputWidth, outputHeight)
@@ -136,11 +135,11 @@ class VerticalExportManager(
                         val scale = foregroundScale * MarkerZoom.factor(
                             presentationTimeUs / 1_000L, markerTimesMs
                         )
-                        StaticOverlaySettings.Builder()
+                        OverlaySettings.Builder()
                             .setScale(scale, scale)
                             .build()
                     } else {
-                        StaticOverlaySettings.Builder().build()
+                        OverlaySettings.Builder().build()
                     }
                 }
             }
