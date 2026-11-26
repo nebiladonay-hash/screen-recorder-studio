@@ -18,6 +18,7 @@ Implemented in source:
 - Pause/resume controls in the recording screen with video timestamp-gap correction; this behavior still requires real-device validation.
 - Locally stored active-time marker timestamps, including marker counts in the library.
 - Media3 9:16 composition pipeline with a blurred/darkened cropped background and a fitted foreground layer.
+- Dedicated vertical export service with progress/cancel broadcasts; Android 15+ uses the mediaProcessing foreground-service type and a persistent progress notification.
 - 1080x1920 export on stronger devices and 720x1280 export on low-memory or thermally constrained devices.
 - Local library with open, share, delete confirmation, duration, and marker-count actions.
 - Cleanup of abandoned pending recordings older than 24 hours.
@@ -29,7 +30,7 @@ Not implemented yet:
 - Microphone and internal playback capture/mixing.
 
 - Trim, marker-driven zoom, and a full editor/preview workflow.
-- A dedicated foreground export service for long-running background exports.
+- Durable resumption of an export after the OS kills the process; interrupted exports must be restarted.
 - AdMob, UMP consent, and production app-ads.txt.
 - Full hosted privacy policy, developer contact details, and jurisdiction-specific legal review.
 
