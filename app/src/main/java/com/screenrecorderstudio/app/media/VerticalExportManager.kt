@@ -85,7 +85,10 @@ class VerticalExportManager(
             val foregroundScaleY = if (sourceAspect >= targetAspect) targetAspect / sourceAspect else 1f
 
             val input = MediaItem.fromUri(sourceUri)
+            // The blurred background is visual only. Keep source audio on the foreground
+            // sequence once so composition does not duplicate it.
             val backgroundItem = EditedMediaItem.Builder(input)
+                .setRemoveAudio(true)
                 .setEffects(
                     Effects(
                         emptyList(),
