@@ -138,6 +138,7 @@ class MainActivity : ComponentActivity() {
         if (!manager.export(uri) && exportInProgress.value) {
             exportInProgress.value = false
             verticalExportManager = null
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             exportError.value = "Unable to start vertical export."
         }
     }
