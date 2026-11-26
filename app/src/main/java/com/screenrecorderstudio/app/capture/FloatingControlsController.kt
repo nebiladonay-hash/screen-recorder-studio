@@ -2,16 +2,17 @@ package com.screenrecorderstudio.app.capture
 
 import android.content.Context
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
-import androidx.compose.runtime.mutableStateOf
+import android.widget.TextView
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -20,6 +21,7 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private class OverlayLifecycleOwner : LifecycleOwner, SavedStateRegistryOwner {
@@ -57,15 +59,19 @@ class FloatingControlsController(
     private val onStop: () -> Unit,
     private val onError: (String, Throwable?) -> Unit = { _, _ -> },
     private val recording: Boolean = true,
-    private val onStartRecording: () -> Unit = {}
+    private val onStartRecording: () -> Unit = {},
+    private val onDismiss: () -> Unit = {}
 ) {
     private val appContext = context.applicationContext
     private val windowManager = appContext.getSystemService(WindowManager::class.java)
     private var window: ComposeView? = null
     private var params: WindowManager.LayoutParams? = null
     private var lifecycleOwner: OverlayLifecycleOwner? = null
+    private var dismissTarget: TextView? = null
+    private var dismissTargetParams: WindowManager.LayoutParams? = null
     private var pausedState by mutableStateOf(false)
     private var microphoneMutedState by mutableStateOf(false)
+    private var elapsedMsState by mutableStateOf(0L)
 
     fun show(): Boolean {
         if (window != null) return true
@@ -85,20 +91,22 @@ class FloatingControlsController(
                     paused = pausedState,
                     microphoneAvailable = microphoneAvailable,
                     microphoneMuted = microphoneMutedState,
+                    elapsedMs = elapsedMsState,
                     onPause = onPause,
                     onResume = onResume,
                     onStop = onStop,
                     onMicrophoneToggle = onMicrophoneToggle,
                     onMarker = onMark,
                     onStartRecording = onStartRecording,
-                    onDragWindow = ::moveWindow
+                    onDragWindow = ::moveWindow,
+                    onDragStart = ::showDismissTarget,
+                    onDragEnd = ::finishDrag
                 )
             }
         }
-        val windowSize = if (recording) dp(224) else dp(80)
         val layout = WindowManager.LayoutParams(
-            windowSize,
-            if (recording) dp(212) else dp(80),
+            dp(if (recording) 296 else 80),
+            dp(if (recording) 160 else 80),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -139,15 +147,68 @@ class FloatingControlsController(
         microphoneMutedState = value
     }
 
+    fun setElapsedMs(value: Long) {
+        elapsedMsState = value
+    }
+
     fun hide() {
+        hideDismissTarget()
         val current = window
         lifecycleOwner?.destroy()
-        if (current != null) {
-            runCatching { windowManager.removeView(current) }
-        }
+        if (current != null) runCatching { windowManager.removeView(current) }
         window = null
         params = null
         lifecycleOwner = null
+    }
+
+    private fun showDismissTarget() {
+        if (dismissTarget != null) return
+        val target = TextView(appContext).apply {
+            text = "×   Remove controls"
+            textSize = 14f
+            setTextColor(android.graphics.Color.WHITE)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(android.graphics.Color.rgb(72, 42, 42))
+                cornerRadius = dp(28).toFloat()
+                setStroke(dp(1), android.graphics.Color.rgb(229, 57, 53))
+            }
+            setPadding(dp(20), 0, dp(20), 0)
+        }
+        val targetLayout = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            dp(64),
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL }
+        runCatching {
+            windowManager.addView(target, targetLayout)
+            dismissTarget = target
+            dismissTargetParams = targetLayout
+        }.onFailure { Log.w(TAG, "Unable to show overlay removal target", it) }
+    }
+
+    private fun finishDrag() {
+        val layout = params
+        val metrics = appContext.resources.displayMetrics
+        val centerX = (layout?.x ?: 0) + dp(148)
+        val nearBottom = (layout?.y ?: 0) + dp(160) >= metrics.heightPixels - dp(150)
+        val nearCenter = abs(centerX - metrics.widthPixels / 2) <= dp(112)
+        hideDismissTarget()
+        if (nearBottom && nearCenter) {
+            hide()
+            onDismiss()
+        }
+    }
+
+    private fun hideDismissTarget() {
+        val target = dismissTarget ?: return
+        runCatching { windowManager.removeView(target) }
+        dismissTarget = null
+        dismissTargetParams = null
     }
 
     private fun moveWindow(deltaX: Int, deltaY: Int) {
@@ -155,8 +216,8 @@ class FloatingControlsController(
         val layout = params ?: return
         val metrics = appContext.resources.displayMetrics
         val margin = dp(8)
-        val width = current.width.takeIf { it > 0 } ?: if (recording) dp(224) else dp(80)
-        val height = current.height.takeIf { it > 0 } ?: if (recording) dp(212) else dp(80)
+        val width = current.width.takeIf { it > 0 } ?: dp(if (recording) 296 else 80)
+        val height = current.height.takeIf { it > 0 } ?: dp(if (recording) 160 else 80)
         val maxX = (metrics.widthPixels - width - margin).coerceAtLeast(margin)
         val maxY = (metrics.heightPixels - height - margin).coerceAtLeast(margin)
         layout.x = (layout.x + deltaX).coerceIn(margin, maxX)
