@@ -1,0 +1,138 @@
+package com.screenrecorderstudio.app.capture
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.IBinder
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import com.screenrecorderstudio.app.MainActivity
+import com.screenrecorderstudio.app.R
+
+class ScreenCaptureService : Service() {
+    private var projection: MediaProjection? = null
+    private var engine: ScreenCaptureEngine? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> stopCapture()
+            ACTION_START -> startCapture(intent)
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startCapture(intent: Intent) {
+        if (engine != null) return
+        val notification = buildNotification()
+        ServiceCompat.startForeground(
+            this,
+            NOTIFICATION_ID,
+            notification,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        )
+        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+        val resultData = if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(EXTRA_RESULT_DATA)
+        }
+        if (resultCode == 0 || resultData == null) {
+            stopCapture()
+            return
+        }
+        try {
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            projection = manager.getMediaProjection(resultCode, resultData)
+            val activeProjection = projection ?: error("MediaProjection was not created")
+            activeProjection.registerCallback(object : MediaProjection.Callback() {
+                override fun onStop() {
+                    stopCapture(fromProjectionCallback = true)
+                }
+            }, android.os.Handler(mainLooper))
+            engine = ScreenCaptureEngine(this, activeProjection).also { it.start() }
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to start screen capture", error)
+            stopCapture()
+        }
+    }
+
+    private fun stopCapture(fromProjectionCallback: Boolean = false) {
+        val activeEngine = engine
+        engine = null
+        try {
+            activeEngine?.stop()
+        } catch (error: Exception) {
+            Log.e(TAG, "Capture shutdown failed", error)
+        }
+        if (!fromProjectionCallback) {
+            try {
+                projection?.stop()
+            } catch (error: Exception) {
+                Log.w(TAG, "Projection stop failed", error)
+            }
+        }
+        projection = null
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun createNotificationChannel() {
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "Screen recording",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply { description = "Persistent status while the screen is being recorded" }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
+    private fun buildNotification(): Notification {
+        val openApp = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.presence_video_online)
+            .setContentTitle("Screen Recorder Studio is recording your screen")
+            .setContentText("Your screen is being recorded. Tap to return to recording controls.")
+            .setContentIntent(openApp)
+            .setOngoing(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .addAction(android.R.drawable.ic_media_pause, "Stop", stop)
+            .build()
+    }
+
+    override fun onDestroy() {
+        if (engine != null || projection != null) stopCapture()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_START = "com.screenrecorderstudio.app.capture.START"
+        const val ACTION_STOP = "com.screenrecorderstudio.app.capture.STOP"
+        const val EXTRA_RESULT_CODE = "projection_result_code"
+        const val EXTRA_RESULT_DATA = "projection_result_data"
+        private const val CHANNEL_ID = "screen_recording"
+        private const val NOTIFICATION_ID = 4101
+        private const val TAG = "ScreenCaptureService"
+    }
+}
