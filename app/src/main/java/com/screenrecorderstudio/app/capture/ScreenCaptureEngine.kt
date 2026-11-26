@@ -35,6 +35,8 @@ class ScreenCaptureEngine(
     @Volatile private var muxerStarted = false
     @Volatile private var drainFailure: Throwable? = null
 
+    fun outputUri(): Uri? = outputUri
+
     fun start() {
         val size = captureSize()
         val encoderName = hardwareAvcEncoder(size.first, size.second)
