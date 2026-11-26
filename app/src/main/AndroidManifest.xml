@@ -13,6 +13,11 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
+        <meta-data android:name="io.sentry.auto-init" android:value="false" />
+        <meta-data android:name="io.sentry.data-collection.user-info" android:value="false" />
+        <meta-data android:name="io.sentry.data-collection.file-paths" android:value="false" />
+        <meta-data android:name="io.sentry.data-collection.url-query-params.mode" android:value="off" />
+        <meta-data android:name="io.sentry.data-collection.http-bodies" android:value="" />
         <activity
             android:name=".MainActivity"
             android:exported="true">
