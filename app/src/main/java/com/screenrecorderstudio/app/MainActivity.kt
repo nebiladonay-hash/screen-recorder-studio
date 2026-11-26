@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
                         }
                         ContextCompat.startForegroundService(this, serviceIntent)
                     },
-                    projectionIntent = projectionManager.createScreenCaptureIntent(),
+                    createProjectionIntent = { projectionManager.createScreenCaptureIntent() },
                     onStopCapture = {
                         startService(Intent(this, ScreenCaptureService::class.java).apply {
                             action = ScreenCaptureService.ACTION_STOP
@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun RecorderHome(
     onStartCapture: (Int, Intent) -> Unit,
-    projectionIntent: Intent,
+    createProjectionIntent: () -> Intent,
     onStopCapture: () -> Unit
 ) {
     var recording by remember { mutableStateOf(false) }
@@ -122,7 +122,7 @@ private fun RecorderHome(
                         onStopCapture()
                         recording = false
                     } else {
-                        captureLauncher.launch(projectionIntent)
+                        captureLauncher.launch(createProjectionIntent())
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Accent),
