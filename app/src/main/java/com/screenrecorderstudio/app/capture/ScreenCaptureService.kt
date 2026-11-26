@@ -75,8 +75,12 @@ class ScreenCaptureService : Service() {
             return
         }
         val notification = buildNotification()
-        val foregroundType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
-            (if (captureMicrophone) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
+        val microphoneForegroundType = if (captureMicrophone && Build.VERSION.SDK_INT >= 30) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        } else {
+            0
+        }
+        val foregroundType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or microphoneForegroundType
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
