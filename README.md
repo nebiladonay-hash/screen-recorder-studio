@@ -29,7 +29,11 @@ Implemented in source:
 - Cleanup of abandoned pending recordings older than 24 hours.
 - First-run recording responsibility notice and in-app development-build privacy/terms summary.
 - Recording state synchronization between the service and activity.
-- GitHub Actions workflow that assembles a debug APK, runs Android lint, and uploads it as a workflow artifact.
+- GitHub Actions workflow that assembles debug/staging/minified-release variants, runs JVM tests and Android lint, and uploads the debug APK after all checks pass.
+- Debug, staging and release BuildConfig separation for environment, Sentry, AdMob placeholders and public payment-provider keys; release signing uses environment-only keystore inputs.
+- Optional Sentry crash/ANR reporting, disabled by default and available only with a configured DSN plus explicit in-app consent.
+- Emergency low-storage stop at 256 MiB free space; the service drains and finalizes the encoder rather than writing until storage exhaustion.
+- Production readiness plan for release signing, reliability budgets, accessibility, localization, Play policy, staged rollout and post-launch operations (`docs/PRODUCTION_READINESS.md`).
 - JVM tests for pause timeline, capture quality policy, capture/export storage gates, trim range validation, marker zoom, and vertical composition fit.
 
 Implemented in source (not yet build/device verified):
@@ -47,7 +51,7 @@ Not implemented yet:
 
 - Kotlin + Jetpack Compose
 - minSdk 29 (Android 10)
-- compileSdk / targetSdk 35
+- compileSdk / targetSdk 36 (Android 16)
 - Java 17
 - Gradle 8.11.1
 - MediaProjection + hardware MediaCodec H.264 + MediaMuxer
@@ -62,7 +66,7 @@ GitHub Actions installs Gradle 8.11.1 and Android SDK 35, then runs:
 gradle :app:assembleDebug
 ```
 
-The repository currently does not contain the Gradle wrapper JAR/scripts. Use Gradle 8.11.1 with JDK 17 and Android SDK platform 35 for a local build until the wrapper is added.
+The repository currently does not contain the Gradle wrapper JAR/scripts. Use Gradle 8.11.1 with JDK 17 and Android SDK platform 36 / build-tools 36.0.0 for a local build until the wrapper is added.
 
 ## Privacy and capture boundaries
 
@@ -73,7 +77,11 @@ The first-run notice is an acknowledgement of user responsibility, not consent o
 ## Release gate
 
 Do not distribute as production until the project has:
-- Successful clean CI and reproducible local builds.
+- Successful clean CI and reproducible local builds for debug, staging and minified release variants.
+- A production upload keystore stored only in CI secrets, a signed AAB, and verified upload-key backups.
+- Measured startup, PSS, battery, export-speed, frame-rate and low-storage fault-injection results against `docs/PRODUCTION_READINESS.md`.
+- Human-reviewed translations, TalkBack labels, 48dp targets, WCAG AA contrast and 200% font-scale test evidence.
+- Publicly hosted privacy policy and terms links; Data Safety, IARC, target-audience, ads and foreground-service declarations reviewed against the final binary.
 - Real-device capture and pause/resume tests across the supported Android/device matrix.
 - Real-device microphone synchronization, pause/resume, and recording tests.
 - Internal playback audio capture/mixing, if included in the release feature set.
