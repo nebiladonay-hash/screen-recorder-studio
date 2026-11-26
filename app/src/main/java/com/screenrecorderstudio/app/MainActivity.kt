@@ -187,6 +187,7 @@ private fun RecorderHome(
 ) {
     var showNotificationNotice by remember { mutableStateOf(false) }
     var showLegal by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<Uri?>(null) }
     val captureLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -206,6 +207,22 @@ private fun RecorderHome(
         } else {
             showNotificationNotice = true
         }
+    }
+    if (pendingDelete != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete recording?") },
+            text = { Text("This removes the exported video from this device. This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDelete?.let(onDeleteRecording)
+                    pendingDelete = null
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
+            }
+        )
     }
     if (!recordingNoticeAccepted) {
         AlertDialog(
@@ -300,18 +317,14 @@ private fun RecorderHome(
                             modifier = Modifier.fillMaxWidth().clickable { onOpenRecording(item.uri) },
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(item.displayName, color = Ink, fontWeight = FontWeight.Medium, maxLines = 1)
-                                    Text(formatDuration(item.durationMs), color = Muted, fontSize = 12.sp)
+                            Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                                Text(item.displayName, color = Ink, fontWeight = FontWeight.Medium, maxLines = 1)
+                                Text(formatDuration(item.durationMs), color = Muted, fontSize = 12.sp)
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = { onOpenRecording(item.uri) }) { Text("Open") }
+                                    TextButton(onClick = { onShareRecording(item.uri) }) { Text("Share") }
+                                    TextButton(onClick = { pendingDelete = item.uri }) { Text("Delete") }
                                 }
-                                TextButton(onClick = { onOpenRecording(item.uri) }) { Text("Open") }
-                                TextButton(onClick = { onShareRecording(item.uri) }) { Text("Share") }
-                                TextButton(onClick = { onDeleteRecording(item.uri) }) { Text("Delete") }
                             }
                         }
                     }
