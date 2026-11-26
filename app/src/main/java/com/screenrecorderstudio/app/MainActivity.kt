@@ -68,7 +68,6 @@ class MainActivity : ComponentActivity() {
                         ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
                             PackageManager.PERMISSION_GRANTED
                     },
-                    requestNotificationPermission = { },
                     onStartCapture = { resultCode, data ->
                         val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
                             action = ScreenCaptureService.ACTION_START
@@ -92,7 +91,6 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun RecorderHome(
     hasNotificationPermission: () -> Boolean,
-    requestNotificationPermission: () -> Unit,
     onStartCapture: (Int, Intent) -> Unit,
     createProjectionIntent: () -> Intent,
     onStopCapture: () -> Unit
