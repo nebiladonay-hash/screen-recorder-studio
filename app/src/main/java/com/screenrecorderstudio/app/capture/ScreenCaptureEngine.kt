@@ -226,7 +226,6 @@ class ScreenCaptureEngine(
                         runCatching { context.contentResolver.delete(uri, null, null) }
                     }
                 }
-            }
             } else {
                 uri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
             }
@@ -311,7 +310,7 @@ class ScreenCaptureEngine(
             val audioOutputTrack = mergedMuxer.addTrack(audioFormat)
             mergedMuxer.start()
 
-            val buffer = ByteBuffer.allocate(8 * 1024 * 1024)
+            var buffer = ByteBuffer.allocate(2 * 1024 * 1024)
             val videoInfo = MediaCodec.BufferInfo()
             val audioInfo = MediaCodec.BufferInfo()
             var videoHasSamples = videoExtractor.sampleTime >= 0L
@@ -322,7 +321,11 @@ class ScreenCaptureEngine(
                 val extractor = if (takeVideo) videoExtractor else audioExtractor
                 val destinationTrack = if (takeVideo) videoOutputTrack else audioOutputTrack
                 buffer.clear()
-                val sampleSize = extractor.readSampleData(buffer, 0)
+                var sampleSize = extractor.readSampleData(buffer, 0)
+                if (sampleSize > buffer.capacity()) {
+                    buffer = ByteBuffer.allocate(sampleSize)
+                    sampleSize = extractor.readSampleData(buffer, 0)
+                }
                 if (sampleSize >= 0) {
                     val sampleTime = extractor.sampleTime
                     val sampleFlags = extractor.sampleFlags
@@ -451,7 +454,9 @@ class ScreenCaptureEngine(
         codec = null
         inputSurface?.release()
         inputSurface = null
-        if (muxerStarted) runCatching { muxer?.stop() }
+        if (muxerStarted) {
+            runCatching { muxer?.stop() }.onFailure { drainFailure = drainFailure ?: it }
+        }
         runCatching { muxer?.release() }
         muxer = null
         muxerStarted = false
