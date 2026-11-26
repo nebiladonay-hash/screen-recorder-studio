@@ -286,13 +286,19 @@ class MainActivity : ComponentActivity() {
                         getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
                             .putBoolean("floating_controls_enabled", true).apply()
                         floatingControlsEnabled.value = true
-                        startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_ENABLE_OVERLAY))
+                        if (captureActive.value) {
+                            startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_ENABLE_OVERLAY))
+                        } else {
+                            Toast.makeText(this, "Floating controls are ready and will appear when a recording starts.", Toast.LENGTH_SHORT).show()
+                        }
                     },
                     onDisableFloatingControls = {
                         getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
                             .putBoolean("floating_controls_enabled", false).apply()
                         floatingControlsEnabled.value = false
-                        startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_DISABLE_OVERLAY))
+                        if (captureActive.value) {
+                            startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_DISABLE_OVERLAY))
+                        }
                     },
                     recordingNoticeAccepted = recordingNoticeAccepted.value,
                     onAcceptRecordingNotice = {
@@ -422,7 +428,6 @@ private fun RecorderHome(
     onStopCapture: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    var showNotificationNotice by remember { mutableStateOf(false) }
     var showQualityMenu by remember { mutableStateOf(false) }
     var showLegal by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -441,8 +446,11 @@ private fun RecorderHome(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            val started = onStartCapture(result.resultCode, result.data!!)
-            onRecordingChanged(started)
+            onRecordingChanged(false)
+            onStartCapture(result.resultCode, result.data!!)
+        } else {
+            onRecordingChanged(false)
+            Toast.makeText(context, "Screen-capture permission was cancelled. Tap Record Screen to try again.", Toast.LENGTH_LONG).show()
         }
     }
     val microphonePermissionLauncher = rememberLauncherForActivityResult(
@@ -465,15 +473,22 @@ private fun RecorderHome(
     }
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) {
+    ) { granted ->
+        if (!granted) {
+            Toast.makeText(
+                context,
+                "Notifications are off. Screen recording will continue, but its notification may be hidden from the notification drawer.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
         requestCapturePermission()
     }
     fun beginCapture() {
         showQualityMenu = false
-        if (hasNotificationPermission()) {
-            requestCapturePermission()
+        if (Build.VERSION.SDK_INT >= 33 && !hasNotificationPermission()) {
+            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            showNotificationNotice = true
+            requestCapturePermission()
         }
     }
     if (trimRecording != null) {
@@ -571,25 +586,6 @@ private fun RecorderHome(
             },
             confirmButton = {
                 TextButton(onClick = onAcceptRecordingNotice) { Text("I understand") }
-            }
-        )
-    }
-    if (showNotificationNotice) {
-        AlertDialog(
-            onDismissRequest = { showNotificationNotice = false },
-            title = { Text("Keep recording visible") },
-            text = { Text("Allow notifications so Android can show the persistent recording indicator and Stop control. Android may still show recording status in system controls if notifications are denied.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    showNotificationNotice = false
-                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }) { Text("Continue") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showNotificationNotice = false
-                    requestCapturePermission()
-                }) { Text("Continue without notifications") }
             }
         )
     }

@@ -6,15 +6,15 @@
     <path
         android:fillColor="#00000000"
         android:strokeColor="#E53935"
-        android:strokeWidth="5.5"
+        android:strokeWidth="6"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M34,35 H65 C69,35 72,38 72,42 V66 C72,70 69,73 65,73 H34 C30,73 27,70 27,66 V42 C27,38 30,35 34,35 Z" />
+        android:pathData="M31,25 H61 C68,25 72,29 72,36 V72 C72,79 68,83 61,83 H31 C24,83 20,79 20,72 V36 C20,29 24,25 31,25 Z" />
     <path
         android:fillColor="#00000000"
         android:strokeColor="#E53935"
-        android:strokeWidth="5.5"
+        android:strokeWidth="6"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M73,46 L88,36 C92,34 96,37 96,41 V67 C96,71 92,74 88,72 L73,62" />
+        android:pathData="M73,42 L88,31 C92,28 96,31 96,36 V72 C96,77 92,80 88,77 L73,66" />
 </vector>

@@ -72,7 +72,6 @@ class ScreenCaptureService : Service() {
             ACTION_ENABLE_OVERLAY -> {
                 getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(KEY_FLOATING_CONTROLS, true).apply()
                 if (engine == null) {
-                    sendCaptureError("Floating controls are enabled and will appear after screen recording starts.")
                     stopSelf(startId)
                 } else {
                     showFloatingControlsIfAllowed()
