@@ -547,7 +547,7 @@ private fun RecorderHome(
                 }
             }
             Spacer(Modifier.height(22.dp))
-            Text(if (recording) "Recording in progress" else "Ready when you are", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+            Text(if (recordingPaused) "Recording paused" else if (recording) "Recording in progress" else "Ready when you are", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Ink)
             if (recording) {
                 Spacer(Modifier.height(6.dp))
                 Text(formatDuration(recordingElapsedMs), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Accent)
