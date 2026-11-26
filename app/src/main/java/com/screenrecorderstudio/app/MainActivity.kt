@@ -44,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Slider
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -160,7 +161,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    private fun startVerticalExport(uri: Uri) {
+    private fun startVerticalExport(uri: Uri, startMs: Long, endMs: Long) {
         if (exportInProgress.value) return
         exportInProgress.value = true
         exportProgress.value = 0
@@ -168,6 +169,8 @@ class MainActivity : ComponentActivity() {
         val intent = Intent(this, VerticalExportService::class.java).apply {
             action = VerticalExportService.ACTION_EXPORT
             putExtra(VerticalExportService.EXTRA_SOURCE_URI, uri.toString())
+            putExtra(VerticalExportService.EXTRA_TRIM_START_MS, startMs)
+            putExtra(VerticalExportService.EXTRA_TRIM_END_MS, endMs)
         }
         ContextCompat.startForegroundService(this, intent)
     }
@@ -249,7 +252,7 @@ class MainActivity : ComponentActivity() {
                     exportError = exportError.value,
                     onDismissExportError = { exportError.value = null },
                     onCancelExport = { cancelVerticalExport() },
-                    onExportVertical = { startVerticalExport(it) },
+                    onExportVertical = { uri, startMs, endMs -> startVerticalExport(uri, startMs, endMs) },
                     onOpenRecording = { uri ->
                         startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                     },
@@ -335,7 +338,7 @@ private fun RecorderHome(
     exportError: String?,
     onDismissExportError: () -> Unit,
     onCancelExport: () -> Unit,
-    onExportVertical: (Uri) -> Unit,
+    onExportVertical: (Uri, Long, Long) -> Unit,
     onOpenRecording: (Uri) -> Unit,
     onShareRecording: (Uri) -> Unit,
     onDeleteRecording: (Uri) -> Unit,
@@ -350,7 +353,10 @@ private fun RecorderHome(
     var showNotificationNotice by remember { mutableStateOf(false) }
     var showQualityMenu by remember { mutableStateOf(false) }
     var showLegal by remember { mutableStateOf(false) }
-    var pendingDelete by remember { mutableStateOf<Uri?>(null) }
+    var pendingDelete by remember { mutableStateOf<Uri?>(null)
+    var trimRecording by remember { mutableStateOf<RecordingItem?>(null) }
+    var trimStartMs by remember { mutableStateOf(0f) }
+    var trimEndMs by remember { mutableStateOf(0f) } }
     val context = LocalContext.current
     val overlayPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -394,6 +400,44 @@ private fun RecorderHome(
         } else {
             showNotificationNotice = true
         }
+    }
+    if (trimRecording != null) {
+        val selected = trimRecording!!
+        val duration = selected.durationMs.coerceAtLeast(1_000L).toFloat()
+        val minGap = minOf(1_000f, duration / 2f).coerceAtLeast(1f)
+        val maxStart = (trimEndMs - minGap).coerceAtLeast(0f)
+        val minEnd = (trimStartMs + minGap).coerceAtMost(duration)
+        AlertDialog(
+            onDismissRequest = { trimRecording = null },
+            title = { Text("Trim video") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Start · ${formatDuration(trimStartMs.toLong())}", fontWeight = FontWeight.SemiBold)
+                    Slider(
+                        value = trimStartMs.coerceIn(0f, maxStart),
+                        onValueChange = { trimStartMs = it.coerceIn(0f, maxStart) },
+                        valueRange = 0f..maxStart
+                    )
+                    Text("End · ${formatDuration(trimEndMs.toLong())}", fontWeight = FontWeight.SemiBold)
+                    Slider(
+                        value = trimEndMs.coerceIn(minEnd, duration),
+                        onValueChange = { trimEndMs = it.coerceIn(minEnd, duration) },
+                        valueRange = minEnd..duration
+                    )
+                    Text("The selected section will be composed into a vertical 9:16 video.", fontSize = 12.sp, color = Muted)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = trimEndMs - trimStartMs >= minGap,
+                    onClick = {
+                        onExportVertical(selected.uri, trimStartMs.toLong(), trimEndMs.toLong())
+                        trimRecording = null
+                    }
+                ) { Text("Export vertical") }
+            },
+            dismissButton = { TextButton(onClick = { trimRecording = null }) { Text("Cancel") } }
+        )
     }
     if (exportError != null) {
         AlertDialog(
@@ -605,9 +649,14 @@ private fun RecorderHome(
                                 Text("${formatDuration(item.durationMs)} · ${item.markerCount} markers", color = Muted, fontSize = 12.sp)
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                     TextButton(onClick = { onOpenRecording(item.uri) }) { Text("Open") }
-                                    if (!item.isVertical) {
-                                        TextButton(onClick = { onExportVertical(item.uri) }, enabled = !exportInProgress) { Text("Make vertical") }
-                                    }
+                                    TextButton(
+                                        onClick = {
+                                            trimRecording = item
+                                            trimStartMs = 0f
+                                            trimEndMs = item.durationMs.coerceAtLeast(1_000L).toFloat()
+                                        },
+                                        enabled = !exportInProgress
+                                    ) { Text(if (item.isVertical) "Trim" else "Trim & vertical") }
                                     TextButton(onClick = { onShareRecording(item.uri) }) { Text("Share") }
                                     TextButton(onClick = { pendingDelete = item.uri }) { Text("Delete") }
                                 }
