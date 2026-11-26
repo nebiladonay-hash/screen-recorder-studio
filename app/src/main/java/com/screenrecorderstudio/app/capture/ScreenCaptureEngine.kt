@@ -34,6 +34,9 @@ class ScreenCaptureEngine(
     private var outputDescriptor: android.os.ParcelFileDescriptor? = null
     private var drainThread: Thread? = null
     private val stopping = AtomicBoolean(false)
+    private val pauseLock = Any()
+    private val pauseIntervalsUs = mutableListOf<Pair<Long, Long>>()
+    private var pauseStartedAtUs: Long? = null
     @Volatile private var muxerStarted = false
     @Volatile private var drainFailure: Throwable? = null
 
@@ -85,10 +88,34 @@ class ScreenCaptureEngine(
         }
     }
 
+    fun pause() {
+        synchronized(pauseLock) {
+            if (stopping.get() || pauseStartedAtUs != null) return
+            virtualDisplay?.setSurface(null)
+            pauseStartedAtUs = System.nanoTime() / 1_000L
+        }
+    }
+
+    fun resume() {
+        synchronized(pauseLock) {
+            val pauseStart = pauseStartedAtUs ?: return
+            val pauseEnd = System.nanoTime() / 1_000L
+            pauseIntervalsUs += pauseStart to pauseEnd
+            pauseStartedAtUs = null
+            virtualDisplay?.setSurface(inputSurface)
+        }
+    }
+
     fun stop() {
         if (!stopping.compareAndSet(false, true)) return
-        virtualDisplay?.release()
-        virtualDisplay = null
+        synchronized(pauseLock) {
+            pauseStartedAtUs?.let { pauseStart ->
+                pauseIntervalsUs += pauseStart to (System.nanoTime() / 1_000L)
+                pauseStartedAtUs = null
+            }
+            virtualDisplay?.release()
+            virtualDisplay = null
+        }
         try {
             codec?.signalEndOfInputStream()
         } catch (_: IllegalStateException) {
@@ -124,6 +151,7 @@ class ScreenCaptureEngine(
                             (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
                             buffer.position(info.offset)
                             buffer.limit(info.offset + info.size)
+                            info.presentationTimeUs = adjustPresentationTime(info.presentationTimeUs)
                             muxer!!.writeSampleData(outputTrack, buffer, info)
                         }
                         outputEnded = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
@@ -145,6 +173,15 @@ class ScreenCaptureEngine(
             }
             outputDescriptor?.close()
             outputDescriptor = null
+        }
+    }
+
+    private fun adjustPresentationTime(presentationTimeUs: Long): Long {
+        synchronized(pauseLock) {
+            val removedDurationUs = pauseIntervalsUs
+                .filter { presentationTimeUs >= it.second }
+                .sumOf { it.second - it.first }
+            return (presentationTimeUs - removedDurationUs).coerceAtLeast(0L)
         }
     }
 
