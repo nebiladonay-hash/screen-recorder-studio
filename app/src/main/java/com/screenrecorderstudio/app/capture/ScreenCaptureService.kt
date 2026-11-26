@@ -36,7 +36,13 @@ class ScreenCaptureService : Service() {
     private lateinit var mainHandler: android.os.Handler
     private val elapsedTicker = object : Runnable {
         override fun run() {
-            if (engine != null && !shuttingDown) {
+            val activeEngine = engine
+            if (activeEngine != null && !shuttingDown) {
+                if (activeEngine.isStoragePressureCritical()) {
+                    sendCaptureError("Storage is critically low. The recording is being finalized now.")
+                    stopCapture()
+                    return
+                }
                 sendCaptureState(true, paused)
                 mainHandler.postDelayed(this, 1_000L)
             }
