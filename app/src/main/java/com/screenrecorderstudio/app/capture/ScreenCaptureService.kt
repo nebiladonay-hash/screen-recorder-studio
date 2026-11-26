@@ -5,6 +5,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
@@ -66,12 +68,20 @@ class ScreenCaptureService : Service() {
 
     private fun startCapture(intent: Intent) {
         if (engine != null || shuttingDown) return
+        val captureMicrophone = intent.getBooleanExtra(EXTRA_MICROPHONE_ENABLED, false)
+        if (captureMicrophone && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            sendCaptureError("Microphone permission is required for microphone audio recording.")
+            stopSelf()
+            return
+        }
         val notification = buildNotification()
+        val foregroundType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
+            if (captureMicrophone) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
             notification,
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            foregroundType
         )
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
         val resultData = if (Build.VERSION.SDK_INT >= 33) {
@@ -93,7 +103,7 @@ class ScreenCaptureService : Service() {
                     stopCapture(fromProjectionCallback = true)
                 }
             }, android.os.Handler(mainLooper))
-            engine = ScreenCaptureEngine(this, activeProjection).also { it.start() }
+            engine = ScreenCaptureEngine(this, activeProjection, captureMicrophone).also { it.start() }
             recordingStartedAtMs = monotonicMs()
             paused = false
             pausedAtMs = 0L
@@ -291,6 +301,7 @@ class ScreenCaptureService : Service() {
         const val EXTRA_ERROR = "capture_error"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
+        const val EXTRA_MICROPHONE_ENABLED = "microphone_enabled"
         private const val CHANNEL_ID = "screen_recording"
         private const val PREFERENCES = "recorder_settings"
         private const val KEY_FLOATING_CONTROLS = "floating_controls_enabled"
