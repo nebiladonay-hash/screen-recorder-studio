@@ -14,6 +14,7 @@ import android.media.projection.MediaProjection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.PowerManager
 import android.provider.MediaStore
 import android.util.DisplayMetrics
 import android.view.Surface
@@ -158,7 +159,10 @@ class ScreenCaptureEngine(
         val memoryInfo = ActivityManager.MemoryInfo()
         context.getSystemService(ActivityManager::class.java).getMemoryInfo(memoryInfo)
         val lowMemoryDevice = memoryInfo.totalMem <= 3_500L * 1024L * 1024L
-        val maxShortSide = if (lowMemoryDevice) 720f else 1080f
+        val powerManager = context.getSystemService(PowerManager::class.java)
+        val thermalLimited = Build.VERSION.SDK_INT >= 29 &&
+            powerManager.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
+        val maxShortSide = if (lowMemoryDevice || thermalLimited) 720f else 1080f
         val scale = minOf(
             1f,
             maxShortSide / minOf(bounds.width(), bounds.height()),
