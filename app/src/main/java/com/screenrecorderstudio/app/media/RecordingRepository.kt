@@ -14,7 +14,9 @@ data class RecordingItem(
     val durationMs: Long,
     val dateAddedSeconds: Long,
     val markerCount: Int
-)
+) {
+    val isVertical: Boolean get() = displayName.contains("_Vertical_")
+}
 
 class RecordingRepository(private val context: Context) {
     fun deleteRecording(uri: Uri): Boolean {
