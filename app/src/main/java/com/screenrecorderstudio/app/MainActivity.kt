@@ -172,7 +172,12 @@ class MainActivity : ComponentActivity() {
             putExtra(VerticalExportService.EXTRA_TRIM_START_MS, startMs)
             putExtra(VerticalExportService.EXTRA_TRIM_END_MS, endMs)
         }
-        ContextCompat.startForegroundService(this, intent)
+        try {
+            ContextCompat.startForegroundService(this, intent)
+        } catch (error: Exception) {
+            exportInProgress.value = false
+            exportError.value = error.message ?: "Vertical export could not start"
+        }
     }
 
     private fun cancelVerticalExport() {
