@@ -41,6 +41,7 @@ class VerticalExportManager(
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
     private var transformer: Transformer? = null
+    @Volatile private var cancelled = false
     private var outputFile: File? = null
     private val progressHolder = ProgressHolder()
     private val progressRunnable = object : Runnable {
@@ -55,6 +56,7 @@ class VerticalExportManager(
 
     fun export(sourceUri: Uri): Boolean {
         if (transformer != null) return false
+        cancelled = false
         return try {
             val dimensions = readVideoDimensions(sourceUri)
             val memoryInfo = ActivityManager.MemoryInfo()
@@ -111,6 +113,11 @@ class VerticalExportManager(
             val listener = object : Transformer.Listener {
                 override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                     mainHandler.removeCallbacks(progressRunnable)
+                    if (cancelled) {
+                        temp.delete()
+                        outputFile = null
+                        return
+                    }
                     transformer = null
                     try {
                         val savedUri = publishOutput(temp)
@@ -132,6 +139,11 @@ class VerticalExportManager(
                     exportException: ExportException
                 ) {
                     mainHandler.removeCallbacks(progressRunnable)
+                    if (cancelled) {
+                        temp.delete()
+                        outputFile = null
+                        return
+                    }
                     transformer = null
                     temp.delete()
                     outputFile = null
@@ -157,6 +169,7 @@ class VerticalExportManager(
     }
 
     fun cancel() {
+        cancelled = true
         mainHandler.removeCallbacks(progressRunnable)
         runCatching { transformer?.cancel() }
         transformer = null
