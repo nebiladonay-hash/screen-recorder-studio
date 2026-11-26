@@ -1,0 +1,205 @@
+package com.screenrecorderstudio.app.media
+
+import android.content.ContentValues
+import android.content.Context
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.util.Size
+import androidx.media3.common.Effects
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.OverlaySettings
+import androidx.media3.common.VideoCompositorSettings
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.Brightness
+import androidx.media3.effect.GaussianBlur
+import androidx.media3.effect.Presentation
+import androidx.media3.effect.StaticOverlaySettings
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.MediaItem
+import androidx.media3.transformer.ProgressHolder
+import androidx.media3.transformer.Transformer
+import java.io.File
+
+@OptIn(UnstableApi::class)
+class VerticalExportManager(
+    context: Context,
+    private val onProgress: (Int) -> Unit,
+    private val onCompleted: (Uri) -> Unit,
+    private val onError: (String) -> Unit
+) {
+    private val appContext = context.applicationContext
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var transformer: Transformer? = null
+    private var outputFile: File? = null
+    private val progressHolder = ProgressHolder()
+    private val progressRunnable = object : Runnable {
+        override fun run() {
+            val active = transformer ?: return
+            if (active.getProgress(progressHolder) == Transformer.PROGRESS_STATE_AVAILABLE) {
+                onProgress(progressHolder.progress)
+            }
+            mainHandler.postDelayed(this, 500)
+        }
+    }
+
+    fun export(sourceUri: Uri): Boolean {
+        if (transformer != null) return false
+        return try {
+            val dimensions = readVideoDimensions(sourceUri)
+            val targetAspect = 9f / 16f
+            val sourceAspect = dimensions.first.toFloat() / dimensions.second.toFloat()
+            val foregroundScaleX = if (sourceAspect >= targetAspect) 1f else sourceAspect / targetAspect
+            val foregroundScaleY = if (sourceAspect >= targetAspect) targetAspect / sourceAspect else 1f
+
+            val input = MediaItem.fromUri(sourceUri)
+            val backgroundItem = EditedMediaItem.Builder(input)
+                .setEffects(
+                    Effects(
+                        emptyList(),
+                        listOf(
+                            Presentation.createForWidthAndHeight(
+                                OUTPUT_WIDTH,
+                                OUTPUT_HEIGHT,
+                                Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
+                            ),
+                            GaussianBlur(BACKGROUND_BLUR_SIGMA),
+                            Brightness(BACKGROUND_BRIGHTNESS)
+                        )
+                    )
+                )
+                .build()
+            val foregroundItem = EditedMediaItem.Builder(input).build()
+            val backgroundSequence = EditedMediaItemSequence.withVideoFrom(listOf(backgroundItem))
+            val foregroundSequence = EditedMediaItemSequence.withAudioAndVideoFrom(listOf(foregroundItem))
+            val compositorSettings = object : VideoCompositorSettings {
+                override fun getOutputSize(inputSizes: List<Size>): Size =
+                    Size(OUTPUT_WIDTH, OUTPUT_HEIGHT)
+
+                override fun getOverlaySettings(inputId: Int, presentationTimeUs: Long): OverlaySettings {
+                    return if (inputId == FOREGROUND_SEQUENCE_INDEX) {
+                        StaticOverlaySettings.Builder()
+                            .setScale(foregroundScaleX, foregroundScaleY)
+                            .build()
+                    } else {
+                        StaticOverlaySettings.Builder().build()
+                    }
+                }
+            }
+            val composition = Composition.Builder(backgroundSequence, foregroundSequence)
+                .setVideoCompositorSettings(compositorSettings)
+                .build()
+            val temp = File(appContext.cacheDir, "vertical_export_${System.currentTimeMillis()}.mp4")
+            outputFile = temp
+            val listener = object : Transformer.Listener {
+                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                    mainHandler.removeCallbacks(progressRunnable)
+                    transformer = null
+                    try {
+                        val savedUri = publishOutput(temp)
+                        temp.delete()
+                        outputFile = null
+                        onProgress(100)
+                        onCompleted(savedUri)
+                    } catch (error: Exception) {
+                        temp.delete()
+                        outputFile = null
+                        onError(error.message ?: "Unable to save the vertical video")
+                    }
+                }
+
+                override fun onError(
+                    composition: Composition,
+                    exportResult: ExportResult,
+                    exportException: ExportException
+                ) {
+                    mainHandler.removeCallbacks(progressRunnable)
+                    transformer = null
+                    temp.delete()
+                    outputFile = null
+                    onError(exportException.message ?: "Vertical export failed")
+                }
+            }
+            val activeTransformer = Transformer.Builder(appContext)
+                .setVideoMimeType(MimeTypes.VIDEO_H264)
+                .setAudioMimeType(MimeTypes.AUDIO_AAC)
+                .addListener(listener)
+                .build()
+            transformer = activeTransformer
+            activeTransformer.start(composition, temp.absolutePath)
+            mainHandler.post(progressRunnable)
+            true
+        } catch (error: Exception) {
+            transformer = null
+            outputFile?.delete()
+            outputFile = null
+            onError(error.message ?: "Unable to start vertical export")
+            false
+        }
+    }
+
+    fun cancel() {
+        mainHandler.removeCallbacks(progressRunnable)
+        runCatching { transformer?.cancel() }
+        transformer = null
+        outputFile?.delete()
+        outputFile = null
+    }
+
+    private fun readVideoDimensions(uri: Uri): Pair<Int, Int> {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(appContext, uri)
+            val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                ?.toIntOrNull() ?: error("Video width is unavailable")
+            val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                ?.toIntOrNull() ?: error("Video height is unavailable")
+            val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+                ?.toIntOrNull() ?: 0
+            return if (rotation == 90 || rotation == 270) height to width else width to height
+        } finally {
+            retriever.release()
+        }
+    }
+
+    private fun publishOutput(tempFile: File): Uri {
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, "ScreenRecording_Vertical_${System.currentTimeMillis()}.mp4")
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Screen Recorder Studio")
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+        val uri = appContext.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+            ?: error("Unable to create the exported video")
+        try {
+            tempFile.inputStream().use { input ->
+                appContext.contentResolver.openOutputStream(uri, "w")?.use { output ->
+                    input.copyTo(output)
+                } ?: error("Unable to open the exported video")
+            }
+            val update = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
+            check(appContext.contentResolver.update(uri, update, null, null) == 1) {
+                "Unable to publish the exported video"
+            }
+            return uri
+        } catch (error: Exception) {
+            appContext.contentResolver.delete(uri, null, null)
+            throw error
+        }
+    }
+
+    companion object {
+        private const val OUTPUT_WIDTH = 1080
+        private const val OUTPUT_HEIGHT = 1920
+        private const val BACKGROUND_BLUR_SIGMA = 30f
+        private const val BACKGROUND_BRIGHTNESS = -0.18f
+        private const val FOREGROUND_SEQUENCE_INDEX = 1
+    }
+}
