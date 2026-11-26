@@ -539,7 +539,12 @@ private fun RecorderHome(
             }
             Spacer(Modifier.weight(1f))
             Box(modifier = Modifier.size(184.dp).background(Accent, CircleShape), contentAlignment = Alignment.Center) {
-                Box(modifier = Modifier.size(58.dp).background(Color.White, RoundedCornerShape(16.dp)))
+                Box(modifier = Modifier.size(72.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier.size(if (recording) 24.dp else 22.dp)
+                            .background(Accent, if (recording) RoundedCornerShape(5.dp) else CircleShape)
+                    )
+                }
             }
             Spacer(Modifier.height(22.dp))
             Text(if (recording) "Recording in progress" else "Ready when you are", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Ink)
