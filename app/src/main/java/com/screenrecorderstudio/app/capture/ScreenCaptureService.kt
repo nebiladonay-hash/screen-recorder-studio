@@ -90,6 +90,7 @@ class ScreenCaptureService : Service() {
             sendCaptureState(true, false)
         } catch (error: Exception) {
             Log.e(TAG, "Unable to start screen capture", error)
+            sendCaptureError(error.message ?: "Screen recording could not start")
             stopCapture()
         }
     }
@@ -179,6 +180,10 @@ class ScreenCaptureService : Service() {
         markerFile.writeText(payload.toString())
     }
 
+    private fun sendCaptureError(message: String) {
+        sendBroadcast(Intent(ACTION_STATE_CHANGED).setPackage(packageName).putExtra(EXTRA_ERROR, message))
+    }
+
     private fun sendCaptureState(active: Boolean, isPaused: Boolean) {
         sendBroadcast(
             Intent(ACTION_STATE_CHANGED).setPackage(packageName)
@@ -242,6 +247,7 @@ class ScreenCaptureService : Service() {
         const val ACTION_STATE_CHANGED = "com.screenrecorderstudio.app.capture.STATE_CHANGED"
         const val EXTRA_ACTIVE = "capture_active"
         const val EXTRA_PAUSED = "capture_paused"
+        const val EXTRA_ERROR = "capture_error"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
         private const val CHANNEL_ID = "screen_recording"
