@@ -10,6 +10,8 @@ internal class PauseTimeline {
     private val intervals = mutableListOf<Interval>()
     private var activePauseStartUs: Long? = null
 
+    val isPaused: Boolean get() = activePauseStartUs != null
+
     fun pause(atUs: Long) {
         if (activePauseStartUs == null) activePauseStartUs = atUs
     }
