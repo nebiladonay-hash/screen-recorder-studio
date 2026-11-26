@@ -11,20 +11,22 @@ Implemented in source:
 - Android MediaProjection consent flow for each recording session.
 - Foreground media-projection service with persistent notification and Stop action.
 - Hardware H.264 encoding through MediaCodec and MP4 muxing through MediaMuxer.
+- Capture quality selector: Auto, 720p, or 1080p; Auto and forced 1080p safely fall back to 720p on low-memory or thermally constrained devices.
 - Adaptive capture resolution based on device memory, thermal status, and hardware encoder alignment.
 - Scoped MediaStore save under `Movies/Screen Recorder Studio`.
 - Notification marker, pause/resume, and Stop actions.
 - Optional draggable floating controller with pause/resume, marker, and Stop actions; enabled only after explicit Android overlay permission.
 - Pause/resume controls in the recording screen with video timestamp-gap correction; this behavior still requires real-device validation.
 - Locally stored active-time marker timestamps, including marker counts in the library.
-- Media3 9:16 composition pipeline with a blurred/darkened cropped background and a fitted foreground layer.
+- Media3 9:16 composition pipeline with a blurred/darkened cropped background and an aspect-preserving foreground layer that avoids stretching or cropping source content.
 - Dedicated vertical export service with progress/cancel broadcasts; Android 15+ uses the mediaProcessing foreground-service type and a persistent progress notification.
 - 1080x1920 export on stronger devices and 720x1280 export on low-memory or thermally constrained devices.
 - Local library with open, share, delete confirmation, duration, and marker-count actions.
 - Cleanup of abandoned pending recordings older than 24 hours.
 - First-run recording responsibility notice and in-app development-build privacy/terms summary.
 - Recording state synchronization between the service and activity.
-- GitHub Actions workflow that assembles a debug APK and uploads it as a workflow artifact.
+- GitHub Actions workflow that assembles a debug APK, runs Android lint, and uploads it as a workflow artifact.
+- JVM tests for pause timeline, capture quality policy, and vertical composition fit.
 
 Implemented in source (not yet build/device verified):
 - Optional microphone capture using Android MediaRecorder, mixed into the final MP4 container with the screen video.
