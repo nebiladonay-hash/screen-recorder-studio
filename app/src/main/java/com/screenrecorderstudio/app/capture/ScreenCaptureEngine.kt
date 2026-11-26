@@ -102,7 +102,7 @@ class ScreenCaptureEngine(
 
     fun pause() {
         synchronized(pauseLock) {
-            if (stopping.get() || pauseStartedAtUs != null) return
+            if (stopping.get() || pauseTimeline.isPaused) return
             if (captureMicrophone) {
                 mediaRecorder?.pause()
                 microphonePaused = true
