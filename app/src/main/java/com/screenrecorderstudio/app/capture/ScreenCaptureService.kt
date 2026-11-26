@@ -32,6 +32,7 @@ class ScreenCaptureService : Service() {
     private var recordingStartedAtMs = 0L
     private var paused = false
     private var pausedAtMs = 0L
+    private var microphoneMuted = false
     private var totalPausedMs = 0L
     private val markerOffsetsMs = mutableListOf<Long>()
     private var floatingControls: FloatingControlsController? = null
@@ -65,6 +66,7 @@ class ScreenCaptureService : Service() {
             ACTION_PAUSE -> if (engine == null) stopSelf(startId) else pauseCapture()
             ACTION_RESUME -> if (engine == null) stopSelf(startId) else resumeCapture()
             ACTION_MARK -> if (engine == null) stopSelf(startId) else addMarker()
+            ACTION_TOGGLE_MICROPHONE -> if (engine == null) stopSelf(startId) else toggleMicrophone()
             ACTION_ENABLE_OVERLAY -> {
                 getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(KEY_FLOATING_CONTROLS, true).apply()
                 if (engine == null) stopSelf(startId) else showFloatingControlsIfAllowed()
@@ -136,6 +138,7 @@ class ScreenCaptureService : Service() {
             }, android.os.Handler(mainLooper))
             val qualityMode = intent.getStringExtra(EXTRA_QUALITY_MODE) ?: "auto"
             engine = ScreenCaptureEngine(this, activeProjection, captureMicrophone, qualityMode).also { it.start() }
+            microphoneMuted = false
             recordingStartedAtMs = monotonicMs()
             paused = false
             pausedAtMs = 0L
@@ -238,13 +241,30 @@ class ScreenCaptureService : Service() {
         if (floatingControls != null) return
         floatingControls = FloatingControlsController(
             this,
+            microphoneAvailable = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+                .getBoolean(KEY_MICROPHONE_ENABLED, false),
             onPause = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_PAUSE)) },
             onResume = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_RESUME)) },
+            onMicrophoneToggle = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_TOGGLE_MICROPHONE)) },
             onMark = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_MARK)) },
             onStop = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP)) }
         ).also {
             it.setPaused(paused)
+            it.setMicrophoneMuted(microphoneMuted)
             it.show()
+        }
+    }
+
+    @Synchronized
+    private fun toggleMicrophone() {
+        val activeEngine = engine ?: return
+        val nextMuted = !microphoneMuted
+        try {
+            activeEngine.setMicrophoneMuted(nextMuted)
+            microphoneMuted = nextMuted
+            floatingControls?.setMicrophoneMuted(nextMuted)
+        } catch (error: Exception) {
+            sendCaptureError(error.message ?: "Microphone audio could not be changed")
         }
     }
 
@@ -335,6 +355,7 @@ class ScreenCaptureService : Service() {
         const val ACTION_PAUSE = "com.screenrecorderstudio.app.capture.PAUSE"
         const val ACTION_RESUME = "com.screenrecorderstudio.app.capture.RESUME"
         const val ACTION_MARK = "com.screenrecorderstudio.app.capture.MARK"
+        const val ACTION_TOGGLE_MICROPHONE = "com.screenrecorderstudio.app.capture.TOGGLE_MICROPHONE"
         const val ACTION_ENABLE_OVERLAY = "com.screenrecorderstudio.app.capture.ENABLE_OVERLAY"
         const val ACTION_DISABLE_OVERLAY = "com.screenrecorderstudio.app.capture.DISABLE_OVERLAY"
         const val ACTION_STATE_CHANGED = "com.screenrecorderstudio.app.capture.STATE_CHANGED"
@@ -350,6 +371,7 @@ class ScreenCaptureService : Service() {
         private const val CHANNEL_ID = "screen_recording"
         private const val PREFERENCES = "recorder_settings"
         private const val KEY_FLOATING_CONTROLS = "floating_controls_enabled"
+        private const val KEY_MICROPHONE_ENABLED = "microphone_enabled"
         private const val NOTIFICATION_ID = 4101
         private const val TAG = "ScreenCaptureService"
     }

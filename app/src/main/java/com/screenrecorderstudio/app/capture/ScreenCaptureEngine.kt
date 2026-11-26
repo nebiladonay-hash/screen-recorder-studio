@@ -44,6 +44,8 @@ class ScreenCaptureEngine(
     private var mediaRecorder: MediaRecorder? = null
     private var microphoneFile: File? = null
     private var microphonePaused = false
+    private var microphoneMuted = false
+    private var screenCapturePaused = false
     private var firstVideoPresentationTimeUs: Long? = null
     private var drainThread: Thread? = null
     private val stopping = AtomicBoolean(false)
@@ -121,10 +123,11 @@ class ScreenCaptureEngine(
     fun pause() {
         synchronized(pauseLock) {
             if (stopping.get() || pauseTimeline.isPaused) return
-            if (captureMicrophone) {
+            if (captureMicrophone && !microphoneMuted && !microphonePaused) {
                 mediaRecorder?.pause()
                 microphonePaused = true
             }
+            screenCapturePaused = true
             virtualDisplay?.setSurface(null)
             pauseTimeline.pause(System.nanoTime() / 1_000L)
         }
@@ -134,12 +137,32 @@ class ScreenCaptureEngine(
         synchronized(pauseLock) {
             if (stopping.get()) return
             val pauseEnd = System.nanoTime() / 1_000L
-            if (captureMicrophone && microphonePaused) {
+            if (captureMicrophone && microphonePaused && !microphoneMuted) {
                 mediaRecorder?.resume()
                 microphonePaused = false
             }
+            screenCapturePaused = false
             pauseTimeline.resume(pauseEnd)
             virtualDisplay?.setSurface(inputSurface)
+        }
+    }
+
+    fun setMicrophoneMuted(muted: Boolean) {
+        synchronized(pauseLock) {
+            if (!captureMicrophone || stopping.get() || microphoneMuted == muted) return
+            if (muted) {
+                if (!microphonePaused) {
+                    mediaRecorder?.pause()
+                    microphonePaused = true
+                }
+                microphoneMuted = true
+            } else {
+                microphoneMuted = false
+                if (!screenCapturePaused && microphonePaused) {
+                    mediaRecorder?.resume()
+                    microphonePaused = false
+                }
+            }
         }
     }
 
