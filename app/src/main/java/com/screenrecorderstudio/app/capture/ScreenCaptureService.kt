@@ -33,6 +33,7 @@ class ScreenCaptureService : Service() {
     private var paused = false
     private var pausedAtMs = 0L
     private var microphoneMuted = false
+    private var microphoneAvailable = false
     private var totalPausedMs = 0L
     private val markerOffsetsMs = mutableListOf<Long>()
     private var floatingControls: FloatingControlsController? = null
@@ -89,6 +90,7 @@ class ScreenCaptureService : Service() {
     private fun startCapture(intent: Intent) {
         if (engine != null || shuttingDown) return
         val captureMicrophone = intent.getBooleanExtra(EXTRA_MICROPHONE_ENABLED, false)
+        microphoneAvailable = captureMicrophone
         if (captureMicrophone && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             sendCaptureError("Microphone permission is required for microphone audio recording.")
             sendCaptureState(false, false)
@@ -263,6 +265,7 @@ class ScreenCaptureService : Service() {
             activeEngine.setMicrophoneMuted(nextMuted)
             microphoneMuted = nextMuted
             floatingControls?.setMicrophoneMuted(nextMuted)
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
         } catch (error: Exception) {
             sendCaptureError(error.message ?: "Microphone audio could not be changed")
         }
@@ -315,28 +318,48 @@ class ScreenCaptureService : Service() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val mark = PendingIntent.getService(
-            this, 2, Intent(this, ScreenCaptureService::class.java).setAction(ACTION_MARK),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
         val stop = PendingIntent.getService(
             this, 1, Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val togglePause = PendingIntent.getService(
-            this, 3,
+            this, 2,
             Intent(this, ScreenCaptureService::class.java).setAction(if (paused) ACTION_RESUME else ACTION_PAUSE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val toggleMicrophone = PendingIntent.getService(
+            this, 3,
+            Intent(this, ScreenCaptureService::class.java).setAction(ACTION_TOGGLE_MICROPHONE),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_record_notification)
             .setContentTitle(if (paused) "Screen Recorder Studio recording is paused" else "Screen Recorder Studio is recording your screen")
-            .setContentText(if (paused) "Recording is paused. Tap Resume to continue." else "Your screen is being recorded. Tap to return to recording controls.")
+            .setContentText(
+                when {
+                    paused && microphoneMuted -> "Paused · Microphone muted"
+                    paused -> "Paused · Microphone on"
+                    microphoneMuted -> "Recording · Microphone muted"
+                    else -> "Recording · Microphone on"
+                }
+            )
             .setContentIntent(openApp)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .addAction(android.R.drawable.ic_menu_myplaces, "Mark", mark)
-            .addAction(if (paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause, if (paused) "Resume" else "Pause", togglePause)
+            .addAction(
+                if (paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause,
+                if (paused) "Resume" else "Pause",
+                togglePause
+            )
+            .apply {
+                if (microphoneAvailable) {
+                    addAction(
+                        android.R.drawable.ic_lock_silent_mode,
+                        if (microphoneMuted) "Unmute mic" else "Mute mic",
+                        toggleMicrophone
+                    )
+                }
+            }
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stop)
             .build()
     }
