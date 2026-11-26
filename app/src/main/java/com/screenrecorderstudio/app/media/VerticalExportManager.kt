@@ -19,7 +19,6 @@ import androidx.media3.effect.Brightness
 import androidx.media3.effect.GaussianBlur
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.StaticOverlaySettings
-import androidx.media3.effect.StaticOverlaySettings
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
