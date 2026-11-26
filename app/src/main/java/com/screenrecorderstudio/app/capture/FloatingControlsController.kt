@@ -37,9 +37,14 @@ class FloatingControlsController(
         }
         val header = TextView(appContext).apply {
             text = "●  REC  ·  Controls"
+            contentDescription = "Recording controls. Double tap to expand or collapse. Drag to move."
             setTextColor(WHITE)
             textSize = 13f
-            setPadding(dp(10), dp(9), dp(10), dp(9))
+            minHeight = dp(48)
+            minWidth = dp(48)
+            isFocusable = true
+            isClickable = true
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             gravity = Gravity.CENTER
             background = rounded(ACCENT, 14)
             setOnTouchListener(dragListener())
@@ -93,7 +98,10 @@ class FloatingControlsController(
 
     fun setPaused(value: Boolean) {
         paused = value
-        pauseButton?.text = if (paused) "Resume" else "Pause"
+        pauseButton?.let {
+            it.text = if (paused) "Resume" else "Pause"
+            it.contentDescription = if (paused) "Resume screen recording" else "Pause screen recording"
+        }
     }
 
     fun hide() {
@@ -115,8 +123,17 @@ class FloatingControlsController(
     private fun actionButton(label: String, color: Int, action: () -> Unit): TextView =
         TextView(appContext).apply {
             text = label
+            contentDescription = when (label) {
+                "Pause" -> "Pause screen recording"
+                "Resume" -> "Resume screen recording"
+                "Add marker" -> "Add recording marker"
+                "Stop recording" -> "Stop screen recording"
+                else -> label
+            }
             textSize = 13f
             setTextColor(WHITE)
+            minHeight = dp(48)
+            isFocusable = true
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = rounded(color, 12)
