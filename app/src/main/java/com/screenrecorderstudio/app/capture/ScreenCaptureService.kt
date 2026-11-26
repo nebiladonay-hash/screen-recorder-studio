@@ -150,7 +150,7 @@ class ScreenCaptureService : Service() {
         try {
             activeEngine.pause()
             paused = true
-            pausedAtMs = SystemClock.elapsedRealtime()
+            pausedAtMs = monotonicMs()
             floatingControls?.setPaused(true)
             sendCaptureState(true, true)
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
@@ -166,7 +166,7 @@ class ScreenCaptureService : Service() {
         if (!paused || shuttingDown) return
         try {
             activeEngine.resume()
-            totalPausedMs += (SystemClock.elapsedRealtime() - pausedAtMs).coerceAtLeast(0L)
+            totalPausedMs += (monotonicMs() - pausedAtMs).coerceAtLeast(0L)
             pausedAtMs = 0L
             paused = false
             floatingControls?.setPaused(false)
@@ -181,7 +181,7 @@ class ScreenCaptureService : Service() {
     @Synchronized
     private fun addMarker() {
         if (engine != null && !shuttingDown) {
-            val now = if (paused) pausedAtMs else SystemClock.elapsedRealtime()
+            val now = if (paused) pausedAtMs else monotonicMs()
             markerOffsetsMs += (now - recordingStartedAtMs - totalPausedMs).coerceAtLeast(0L)
         }
     }
