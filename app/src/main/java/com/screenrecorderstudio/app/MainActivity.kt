@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.provider.Settings
 import android.os.Build
+import android.text.format.Formatter
 import android.util.Size
 import android.os.Bundle
 import android.widget.Toast
@@ -55,7 +56,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Slider
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.DisposableEffect
@@ -89,6 +89,7 @@ import com.screenrecorderstudio.app.legal.LegalScreen
 import com.screenrecorderstudio.app.media.RecordingItem
 import com.screenrecorderstudio.app.media.RecordingRepository
 import com.screenrecorderstudio.app.media.VerticalExportService
+import com.screenrecorderstudio.app.ui.theme.ScreenRecorderTheme
 import androidx.media3.common.util.UnstableApi
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -96,10 +97,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val Accent = Color(0xFFE53935)
-private val AccentText = Color(0xFFC62828)
-private val Ink = Color(0xFF121212)
-private val Muted = Color(0xFF62666B)
-private val Canvas = Color(0xFFF8F9FA)
 
 private fun formatDuration(durationMs: Long): String {
     val totalSeconds = durationMs / 1000
@@ -239,13 +236,7 @@ class MainActivity : ComponentActivity() {
         captureQualityMode.value = getSharedPreferences("recorder_settings", MODE_PRIVATE)
             .getString("capture_quality_mode", "auto") ?: "auto"
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(
-                primary = AccentText,
-                onPrimary = Color.White,
-                background = Canvas,
-                surface = Color.White,
-                onSurface = Ink
-            )) {
+            ScreenRecorderTheme {
                 RecorderHome(
                     recording = captureActive.value,
                     recordingPaused = capturePaused.value,
@@ -399,6 +390,7 @@ private fun RecorderHome(
     createProjectionIntent: () -> Intent,
     onStopCapture: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     var showNotificationNotice by remember { mutableStateOf(false) }
     var showQualityMenu by remember { mutableStateOf(false) }
     var showLegal by remember { mutableStateOf(false) }
@@ -498,7 +490,7 @@ private fun RecorderHome(
                             contentDescription = "Trim end time control"
                         }
                     )
-                    Text("The selected section will be composed into a vertical 9:16 video.", fontSize = 12.sp, color = Muted)
+                    Text("The selected section will be composed into a vertical 9:16 video.", fontSize = 12.sp, color = colors.onSurfaceVariant)
                 }
             },
             confirmButton = {
@@ -577,7 +569,7 @@ private fun RecorderHome(
             privacyPolicyUrl = privacyPolicyUrl,
             termsOfUseUrl = termsOfUseUrl
         )
-    } else Surface(modifier = Modifier.fillMaxSize(), color = Canvas) {
+    } else Surface(modifier = Modifier.fillMaxSize(), color = colors.background) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 24.dp, vertical = 24.dp),
@@ -592,7 +584,7 @@ private fun RecorderHome(
                         "Screen Recorder Studio",
                         fontSize = 21.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Ink
+                        color = colors.onSurface
                     )
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = { showLegal = true }) {
@@ -653,16 +645,16 @@ private fun RecorderHome(
                             formatDuration(recordingElapsedMs),
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium,
-                            color = AccentText
+                            color = colors.primary
                         )
                     }
                 }
             }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Settings", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
                     Row(
-                        modifier = Modifier.fillMaxWidth().height(60.dp),
+                        modifier = Modifier.fillMaxWidth().height(56.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("Microphone", modifier = Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Medium)
@@ -763,7 +755,7 @@ private fun RecorderHome(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Filled.VideoLibrary, contentDescription = null, tint = Muted, modifier = Modifier.size(32.dp))
+                        Icon(Icons.Filled.VideoLibrary, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(32.dp))
                         Text("No recordings yet", color = Muted, fontWeight = FontWeight.Medium)
                     }
                 }
@@ -773,11 +765,11 @@ private fun RecorderHome(
                     Card(
                         modifier = Modifier.fillMaxWidth().clickable { onOpenRecording(item.uri) },
                         shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
                         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RecordingThumbnail(item.uri)
@@ -787,7 +779,7 @@ private fun RecorderHome(
                             ) {
                                 Text(item.displayName, color = Ink, fontWeight = FontWeight.Medium, maxLines = 1)
                                 Text(
-                                    "${formatDuration(item.durationMs)} · ${item.markerCount} markers",
+                                    "${formatDuration(item.durationMs)} · ${Formatter.formatFileSize(context, item.sizeBytes)}",
                                     color = Muted,
                                     fontSize = 12.sp
                                 )
@@ -831,6 +823,7 @@ private fun RecorderHome(
 
 @Composable
 private fun RecordingThumbnail(uri: Uri) {
+    val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val bitmap by produceState<android.graphics.Bitmap?>(initialValue = null, key1 = uri) {
         value = withContext(Dispatchers.IO) {
@@ -843,11 +836,11 @@ private fun RecordingThumbnail(uri: Uri) {
         Image(
             bitmap = bitmap!!.asImageBitmap(),
             contentDescription = "Video thumbnail",
-            modifier = Modifier.size(width = 88.dp, height = 60.dp)
+            modifier = Modifier.size(width = 88.dp, height = 56.dp)
         )
     } else {
         Box(
-            modifier = Modifier.size(width = 88.dp, height = 60.dp).background(Color(0xFFE9EAEC), RoundedCornerShape(10.dp)),
+            modifier = Modifier.size(width = 88.dp, height = 60.dp).background(colors.surfaceVariant, RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(Icons.Filled.VideoLibrary, contentDescription = null, tint = Muted)

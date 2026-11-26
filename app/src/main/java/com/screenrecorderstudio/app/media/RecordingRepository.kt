@@ -13,7 +13,8 @@ data class RecordingItem(
     val displayName: String,
     val durationMs: Long,
     val dateAddedSeconds: Long,
-    val markerCount: Int
+    val markerCount: Int,
+    val sizeBytes: Long
 ) {
     val isVertical: Boolean get() = displayName.contains("_Vertical_")
 }
@@ -63,7 +64,8 @@ class RecordingRepository(private val context: Context) {
             MediaStore.Video.Media._ID,
             MediaStore.Video.Media.DISPLAY_NAME,
             MediaStore.Video.Media.DURATION,
-            MediaStore.Video.Media.DATE_ADDED
+            MediaStore.Video.Media.DATE_ADDED,
+            MediaStore.Video.Media.SIZE
         )
         val selection = "${MediaStore.Video.Media.RELATIVE_PATH} = ? AND ${MediaStore.Video.Media.DISPLAY_NAME} LIKE ? AND ${MediaStore.Video.Media.IS_PENDING} = 0"
         val selectionArgs = arrayOf(
@@ -82,6 +84,7 @@ class RecordingRepository(private val context: Context) {
             val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
             val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
             val dateColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
+            val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
                 val uri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
@@ -94,7 +97,8 @@ class RecordingRepository(private val context: Context) {
                     displayName = cursor.getString(nameColumn) ?: "Screen recording",
                     durationMs = cursor.getLong(durationColumn),
                     dateAddedSeconds = cursor.getLong(dateColumn),
-                    markerCount = markerCount
+                    markerCount = markerCount,
+                    sizeBytes = cursor.getLong(sizeColumn)
                 )
             }
         }
