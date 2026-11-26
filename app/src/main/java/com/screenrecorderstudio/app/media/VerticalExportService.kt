@@ -54,7 +54,11 @@ class VerticalExportService : Service() {
             this,
             NOTIFICATION_ID,
             buildNotification(0),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
+            if (Build.VERSION.SDK_INT >= 35) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
+            } else {
+                0
+            }
         )
         val startMs = intent?.getLongExtra(EXTRA_TRIM_START_MS, 0L) ?: 0L
         val endMs = intent?.getLongExtra(EXTRA_TRIM_END_MS, 0L) ?: 0L
