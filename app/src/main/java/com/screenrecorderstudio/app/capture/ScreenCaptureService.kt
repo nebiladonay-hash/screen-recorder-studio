@@ -80,6 +80,7 @@ class ScreenCaptureService : Service() {
         val captureMicrophone = intent.getBooleanExtra(EXTRA_MICROPHONE_ENABLED, false)
         if (captureMicrophone && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             sendCaptureError("Microphone permission is required for microphone audio recording.")
+            sendCaptureState(false, false)
             stopSelf()
             return
         }
@@ -90,12 +91,20 @@ class ScreenCaptureService : Service() {
             0
         }
         val foregroundType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or microphoneForegroundType
-        ServiceCompat.startForeground(
-            this,
-            NOTIFICATION_ID,
-            notification,
-            foregroundType
-        )
+        try {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                notification,
+                foregroundType
+            )
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to enter foreground capture state", error)
+            sendCaptureError(error.message ?: "Screen recording could not start")
+            sendCaptureState(false, false)
+            stopSelf()
+            return
+        }
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
         val resultData = if (Build.VERSION.SDK_INT >= 33) {
             intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
