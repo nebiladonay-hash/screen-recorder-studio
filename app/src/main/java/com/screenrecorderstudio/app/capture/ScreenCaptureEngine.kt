@@ -194,7 +194,7 @@ class ScreenCaptureEngine(
     private fun captureSize(): Pair<Int, Int> {
         val bounds = if (Build.VERSION.SDK_INT >= 30) {
             val wm = context.getSystemService(WindowManager::class.java)
-            wm.currentWindowMetrics.bounds
+            wm.maximumWindowMetrics.bounds
         } else {
             val metrics = DisplayMetrics()
             @Suppress("DEPRECATION")
