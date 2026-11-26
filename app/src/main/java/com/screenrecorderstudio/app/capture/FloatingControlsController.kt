@@ -15,8 +15,10 @@ import kotlin.math.roundToInt
 
 class FloatingControlsController(
     context: Context,
+    private val microphoneAvailable: Boolean,
     private val onPause: () -> Unit,
     private val onResume: () -> Unit,
+    private val onMicrophoneToggle: () -> Unit,
     private val onMark: () -> Unit,
     private val onStop: () -> Unit
 ) {
@@ -25,26 +27,29 @@ class FloatingControlsController(
     private var window: ComposeView? = null
     private var params: WindowManager.LayoutParams? = null
     private var pausedState by mutableStateOf(false)
+    private var microphoneMutedState by mutableStateOf(false)
 
     fun show() {
         if (window != null || !Settings.canDrawOverlays(appContext)) return
-
         val overlay = ComposeView(appContext).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 FloatingRadialMenu(
                     paused = pausedState,
+                    microphoneAvailable = microphoneAvailable,
+                    microphoneMuted = microphoneMutedState,
                     onPause = onPause,
                     onResume = onResume,
                     onStop = onStop,
+                    onMicrophoneToggle = onMicrophoneToggle,
                     onMarker = onMark,
                     onDragWindow = ::moveWindow
                 )
             }
         }
         val layout = WindowManager.LayoutParams(
-            dp(216),
-            dp(216),
+            dp(224),
+            dp(212),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -72,6 +77,10 @@ class FloatingControlsController(
         pausedState = value
     }
 
+    fun setMicrophoneMuted(value: Boolean) {
+        microphoneMutedState = value
+    }
+
     fun hide() {
         val current = window ?: return
         runCatching { windowManager.removeView(current) }
@@ -84,8 +93,10 @@ class FloatingControlsController(
         val layout = params ?: return
         val metrics = appContext.resources.displayMetrics
         val margin = dp(8)
-        val maxX = (metrics.widthPixels - current.width - margin).coerceAtLeast(margin)
-        val maxY = (metrics.heightPixels - current.height - margin).coerceAtLeast(margin)
+        val width = current.width.takeIf { it > 0 } ?: dp(224)
+        val height = current.height.takeIf { it > 0 } ?: dp(212)
+        val maxX = (metrics.widthPixels - width - margin).coerceAtLeast(margin)
+        val maxY = (metrics.heightPixels - height - margin).coerceAtLeast(margin)
         layout.x = (layout.x + deltaX).coerceIn(margin, maxX)
         layout.y = (layout.y + deltaY).coerceIn(margin, maxY)
         runCatching { windowManager.updateViewLayout(current, layout) }

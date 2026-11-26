@@ -13,6 +13,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
@@ -36,21 +38,27 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 private val RecordRed = Color(0xFFE53935)
-private val MenuSurface = Color(0xFF292929)
+private val MenuSurface = Color(0xFF242424)
 
 @Composable
 fun FloatingRadialMenu(
     paused: Boolean,
+    microphoneAvailable: Boolean,
+    microphoneMuted: Boolean,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onStop: () -> Unit,
+    onMicrophoneToggle: () -> Unit,
     onMarker: () -> Unit,
     onDragWindow: (deltaX: Int, deltaY: Int) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 45f else 0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
         label = "recordFabRotation"
     )
     val springSpec = spring<androidx.compose.ui.unit.Dp>(
@@ -58,44 +66,72 @@ fun FloatingRadialMenu(
         stiffness = Spring.StiffnessMedium
     )
 
-    Box(Modifier.size(216.dp)) {
+    Box(Modifier.size(width = 224.dp, height = 212.dp)) {
         RadialAction(
-            Modifier.offset(
-                x = animateDpAsState(if (expanded) 8.dp else 80.dp, springSpec, label = "stopX").value,
-                y = animateDpAsState(if (expanded) 22.dp else 80.dp, springSpec, label = "stopY").value
+            modifier = Modifier.offset(
+                x = animateDpAsState(if (expanded) 0.dp else 88.dp, springSpec, label = "stopX").value,
+                y = animateDpAsState(if (expanded) 76.dp else 152.dp, springSpec, label = "stopY").value
             ),
-            expanded, "Stop recording",
-            { Icon(Icons.Filled.Stop, contentDescription = null, tint = Color.White) }
-        ) { expanded = false; onStop() }
-
+            visible = expanded,
+            enabled = true,
+            description = "Stop recording",
+            icon = { Icon(Icons.Filled.Stop, contentDescription = null, tint = Color.White) },
+            onClick = { expanded = false; onStop() }
+        )
         RadialAction(
-            Modifier.offset(
-                x = animateDpAsState(if (expanded) 84.dp else 80.dp, springSpec, label = "pauseX").value,
-                y = animateDpAsState(if (expanded) 4.dp else 80.dp, springSpec, label = "pauseY").value
+            modifier = Modifier.offset(
+                x = animateDpAsState(if (expanded) 48.dp else 88.dp, springSpec, label = "pauseX").value,
+                y = animateDpAsState(if (expanded) 20.dp else 152.dp, springSpec, label = "pauseY").value
             ),
-            expanded, if (paused) "Resume recording" else "Pause recording",
-            {
+            visible = expanded,
+            enabled = true,
+            description = if (paused) "Resume recording" else "Pause recording",
+            icon = {
                 Icon(
                     if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
                     contentDescription = null,
                     tint = Color.White
                 )
-            }
-        ) { expanded = false; if (paused) onResume() else onPause() }
-
+            },
+            onClick = { if (paused) onResume() else onPause() }
+        )
         RadialAction(
-            Modifier.offset(
-                x = animateDpAsState(if (expanded) 160.dp else 80.dp, springSpec, label = "markerX").value,
-                y = animateDpAsState(if (expanded) 22.dp else 80.dp, springSpec, label = "markerY").value
+            modifier = Modifier.offset(
+                x = animateDpAsState(if (expanded) 128.dp else 88.dp, springSpec, label = "microphoneX").value,
+                y = animateDpAsState(if (expanded) 20.dp else 152.dp, springSpec, label = "microphoneY").value
             ),
-            expanded, "Add recording marker",
-            { Icon(Icons.Filled.Flag, contentDescription = null, tint = Color.White) }
-        ) { expanded = false; onMarker() }
+            visible = expanded,
+            enabled = microphoneAvailable,
+            description = when {
+                !microphoneAvailable -> "Microphone was not enabled for this recording"
+                microphoneMuted -> "Unmute microphone"
+                else -> "Mute microphone"
+            },
+            icon = {
+                Icon(
+                    if (!microphoneAvailable || microphoneMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
+                    contentDescription = null,
+                    tint = if (microphoneAvailable) Color.White else Color(0xFF969696)
+                )
+            },
+            onClick = onMicrophoneToggle
+        )
+        RadialAction(
+            modifier = Modifier.offset(
+                x = animateDpAsState(if (expanded) 176.dp else 88.dp, springSpec, label = "markerX").value,
+                y = animateDpAsState(if (expanded) 76.dp else 152.dp, springSpec, label = "markerY").value
+            ),
+            visible = expanded,
+            enabled = true,
+            description = "Add recording marker",
+            icon = { Icon(Icons.Filled.Flag, contentDescription = null, tint = Color.White) },
+            onClick = onMarker
+        )
 
         FloatingActionButton(
             onClick = { expanded = !expanded },
             modifier = Modifier
-                .offset(80.dp, 80.dp)
+                .offset(84.dp, 148.dp)
                 .size(56.dp)
                 .pointerInput(Unit) {
                     detectDragGestures { change, dragAmount ->
@@ -119,12 +155,13 @@ fun FloatingRadialMenu(
 private fun RadialAction(
     modifier: Modifier,
     visible: Boolean,
+    enabled: Boolean,
     description: String,
     icon: @Composable () -> Unit,
     onClick: () -> Unit
 ) {
     val scale by animateFloatAsState(
-        if (visible) 1f else 0.45f,
+        if (visible) 1f else 0.42f,
         spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "radialActionScale"
     )
@@ -138,10 +175,10 @@ private fun RadialAction(
             .size(48.dp)
             .scale(scale)
             .alpha(alpha)
-            .clickable(enabled = visible, onClick = onClick)
+            .clickable(enabled = visible && enabled, onClick = onClick)
             .semantics { contentDescription = description },
         shape = CircleShape,
-        color = MenuSurface,
+        color = if (enabled) MenuSurface else Color(0xFF555555),
         shadowElevation = 6.dp,
         tonalElevation = 2.dp
     ) {
