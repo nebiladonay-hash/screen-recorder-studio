@@ -11,7 +11,7 @@ import android.os.PowerManager
 import android.os.Looper
 import android.provider.MediaStore
 import android.util.Size
-import androidx.media3.common.Effects
+import androidx.media3.transformer.Effects
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.OverlaySettings
 import androidx.media3.common.MediaItem
