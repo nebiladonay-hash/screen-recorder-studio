@@ -117,17 +117,20 @@ class MainActivity : ComponentActivity() {
         exportInProgress.value = true
         exportProgress.value = 0
         exportError.value = null
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val manager = VerticalExportManager(
             this,
             onProgress = { exportProgress.value = it },
             onCompleted = {
                 verticalExportManager = null
                 exportInProgress.value = false
+                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 refreshRecordings()
             },
             onError = { message ->
                 verticalExportManager = null
                 exportInProgress.value = false
+                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 exportError.value = message
             }
         )
@@ -144,6 +147,7 @@ class MainActivity : ComponentActivity() {
         verticalExportManager = null
         exportInProgress.value = false
         exportProgress.value = 0
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     private fun refreshRecordings() {
@@ -157,6 +161,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         verticalExportManager?.cancel()
         verticalExportManager = null
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onDestroy()
     }
 
