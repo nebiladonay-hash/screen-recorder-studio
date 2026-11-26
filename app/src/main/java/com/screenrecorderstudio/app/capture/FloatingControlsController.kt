@@ -145,14 +145,30 @@ class FloatingControlsController(
                 val dy = (event.rawY - downRawY).toInt()
                 if (abs(dx) > dp(5) || abs(dy) > dp(5)) moved = true
                 if (moved) {
-                    layout.x = (startX + dx).coerceAtLeast(0)
-                    layout.y = (startY + dy).coerceAtLeast(0)
+                    val metrics = appContext.resources.displayMetrics
+                    val margin = dp(12)
+                    val maxX = (metrics.widthPixels - view.width - margin).coerceAtLeast(margin)
+                    val maxY = (metrics.heightPixels - view.height - margin).coerceAtLeast(margin)
+                    layout.x = (startX + dx).coerceIn(margin, maxX)
+                    layout.y = (startY + dy).coerceIn(margin, maxY)
                     runCatching { windowManager.updateViewLayout(view, layout) }
                 }
                 true
             }
             MotionEvent.ACTION_UP -> {
-                if (!moved) view.performClick()
+                if (!moved) {
+                    view.performClick()
+                } else {
+                    val metrics = appContext.resources.displayMetrics
+                    val margin = dp(12)
+                    val maxX = (metrics.widthPixels - view.width - margin).coerceAtLeast(margin)
+                    layout.x = if (layout.x + view.width / 2 < metrics.widthPixels / 2) margin else maxX
+                    layout.y = layout.y.coerceIn(
+                        margin,
+                        (metrics.heightPixels - view.height - margin).coerceAtLeast(margin)
+                    )
+                    runCatching { windowManager.updateViewLayout(view, layout) }
+                }
                 true
             }
             MotionEvent.ACTION_CANCEL -> true
