@@ -18,6 +18,7 @@ import com.screenrecorderstudio.app.R
 class VerticalExportService : Service() {
     private var exportManager: VerticalExportManager? = null
     private var finished = false
+    private var lastProgress = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -30,6 +31,10 @@ class VerticalExportService : Service() {
         when (intent?.action) {
             ACTION_EXPORT -> startExport(intent.getStringExtra(EXTRA_SOURCE_URI), startId)
             ACTION_CANCEL -> cancelExport(startId)
+            ACTION_QUERY -> {
+                publishState(exportManager != null, lastProgress)
+                if (exportManager == null) stopSelf(startId)
+            }
         }
         return START_NOT_STICKY
     }
@@ -43,6 +48,8 @@ class VerticalExportService : Service() {
                 return
             }
         finished = false
+        lastProgress = 0
+        publishState(true, 0)
         if (Build.VERSION.SDK_INT >= 35) {
             ServiceCompat.startForeground(
                 this,
@@ -54,12 +61,15 @@ class VerticalExportService : Service() {
         val manager = VerticalExportManager(
             this,
             onProgress = { progress ->
+                lastProgress = progress
                 publishProgress(progress)
+                publishState(true, progress)
                 updateNotification(progress)
             },
             onCompleted = { outputUri ->
                 finished = true
                 exportManager = null
+                publishState(false, 100)
                 sendBroadcast(
                     Intent(ACTION_COMPLETED).setPackage(packageName)
                         .putExtra(EXTRA_OUTPUT_URI, outputUri.toString())
@@ -69,14 +79,16 @@ class VerticalExportService : Service() {
             onError = { message ->
                 finished = true
                 exportManager = null
+                publishState(false, lastProgress)
                 publishFailure(message)
                 stopExportService()
             }
         )
         exportManager = manager
-        if (!manager.export(sourceUri)) {
+        if (!manager.export(sourceUri) && exportManager === manager) {
             exportManager = null
             finished = true
+            publishState(false, lastProgress)
             publishFailure("Unable to start vertical export")
             stopExportService()
         }
@@ -86,15 +98,24 @@ class VerticalExportService : Service() {
         exportManager?.cancel()
         exportManager = null
         finished = true
+        publishState(false, lastProgress)
         sendBroadcast(Intent(ACTION_CANCELLED).setPackage(packageName))
         stopExportService(startId)
     }
 
     private fun stopExportService(startId: Int? = null) {
         if (Build.VERSION.SDK_INT >= 35) {
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            stopForeground(STOP_FOREGROUND_REMOVE)
         }
         if (startId == null) stopSelf() else stopSelf(startId)
+    }
+
+    private fun publishState(active: Boolean, progress: Int) {
+        sendBroadcast(
+            Intent(ACTION_STATE).setPackage(packageName)
+                .putExtra(EXTRA_ACTIVE, active)
+                .putExtra(EXTRA_PROGRESS, progress)
+        )
     }
 
     private fun publishProgress(progress: Int) {
@@ -156,6 +177,7 @@ class VerticalExportService : Service() {
         exportManager?.cancel()
         exportManager = null
         finished = true
+        publishState(false, lastProgress)
         publishFailure("Android stopped this export after its background processing time limit. Start the export again while the app is open.")
         stopExportService(startId)
     }
@@ -173,9 +195,12 @@ class VerticalExportService : Service() {
         const val ACTION_COMPLETED = "com.screenrecorderstudio.app.export.COMPLETED"
         const val ACTION_FAILED = "com.screenrecorderstudio.app.export.FAILED"
         const val ACTION_CANCELLED = "com.screenrecorderstudio.app.export.CANCELLED"
+        const val ACTION_QUERY = "com.screenrecorderstudio.app.export.QUERY"
+        const val ACTION_STATE = "com.screenrecorderstudio.app.export.STATE"
         const val EXTRA_SOURCE_URI = "source_uri"
         const val EXTRA_OUTPUT_URI = "output_uri"
         const val EXTRA_PROGRESS = "progress"
+        const val EXTRA_ACTIVE = "active"
         const val EXTRA_ERROR = "error"
         private const val CHANNEL_ID = "vertical_export"
         private const val NOTIFICATION_ID = 4102
