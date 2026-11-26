@@ -29,6 +29,7 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import java.io.File
+import org.json.JSONObject
 
 @OptIn(UnstableApi::class)
 class VerticalExportManager(
@@ -113,6 +114,7 @@ class VerticalExportManager(
                     transformer = null
                     try {
                         val savedUri = publishOutput(temp)
+                        copyMarkerMetadata(sourceUri, savedUri)
                         temp.delete()
                         outputFile = null
                         onProgress(100)
@@ -176,6 +178,15 @@ class VerticalExportManager(
         } finally {
             retriever.release()
         }
+    }
+
+    private fun copyMarkerMetadata(sourceUri: Uri, destinationUri: Uri) {
+        val source = File(appContext.filesDir, "markers/recording_${sourceUri.lastPathSegment}.json")
+        if (!source.isFile) return
+        val markerDirectory = File(appContext.filesDir, "markers").apply { mkdirs() }
+        val destination = File(markerDirectory, "recording_${destinationUri.lastPathSegment}.json")
+        val metadata = JSONObject(source.readText()).put("video_uri", destinationUri.toString())
+        destination.writeText(metadata.toString())
     }
 
     private fun publishOutput(tempFile: File): Uri {
