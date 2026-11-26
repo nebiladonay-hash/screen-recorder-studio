@@ -376,11 +376,9 @@ class ScreenCaptureEngine(
         val powerManager = context.getSystemService(PowerManager::class.java)
         val thermalLimited = Build.VERSION.SDK_INT >= 29 &&
             powerManager.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
-        val maxShortSide = when (qualityMode) {
-            "720" -> 720f
-            "1080" -> if (lowMemoryDevice || thermalLimited) 720f else 1080f
-            else -> if (lowMemoryDevice || thermalLimited) 720f else 1080f
-        }
+        val maxShortSide = CaptureQualityPolicy.maxShortSide(
+            qualityMode, lowMemoryDevice, thermalLimited
+        ).toFloat()
         val scale = minOf(
             1f,
             maxShortSide / minOf(bounds.width(), bounds.height()),
