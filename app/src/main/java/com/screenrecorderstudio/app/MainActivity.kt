@@ -58,6 +58,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -458,13 +460,19 @@ private fun RecorderHome(
                     Slider(
                         value = trimStartMs.coerceIn(0f, maxStart),
                         onValueChange = { trimStartMs = it.coerceIn(0f, maxStart) },
-                        valueRange = 0f..maxStart
+                        valueRange = 0f..maxStart,
+                        modifier = Modifier.semantics {
+                            contentDescription = "Trim start time control"
+                        }
                     )
                     Text("End · ${formatDuration(trimEndMs.toLong())}", fontWeight = FontWeight.SemiBold)
                     Slider(
                         value = trimEndMs.coerceIn(minEnd, duration),
                         onValueChange = { trimEndMs = it.coerceIn(minEnd, duration) },
-                        valueRange = minEnd..duration
+                        valueRange = minEnd..duration,
+                        modifier = Modifier.semantics {
+                            contentDescription = "Trim end time control"
+                        }
                     )
                     Text("The selected section will be composed into a vertical 9:16 video.", fontSize = 12.sp, color = Muted)
                 }
@@ -612,7 +620,14 @@ private fun RecorderHome(
                     Text("Microphone audio", fontWeight = FontWeight.SemiBold, color = Ink)
                     Text("Include your voice in the recording", fontSize = 12.sp, color = Muted)
                 }
-                Switch(checked = microphoneEnabled, onCheckedChange = onMicrophoneEnabledChanged, enabled = !recording)
+                Switch(
+                    checked = microphoneEnabled,
+                    onCheckedChange = onMicrophoneEnabledChanged,
+                    enabled = !recording,
+                    modifier = Modifier.semantics {
+                        contentDescription = "Include microphone audio in the screen recording"
+                    }
+                )
             }
             Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
