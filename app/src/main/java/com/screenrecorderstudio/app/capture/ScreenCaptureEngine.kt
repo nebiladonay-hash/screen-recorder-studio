@@ -1,5 +1,6 @@
 package com.screenrecorderstudio.app.capture
 
+import android.app.ActivityManager
 import android.content.ContentValues
 import android.content.Context
 import android.hardware.display.DisplayManager
@@ -154,7 +155,15 @@ class ScreenCaptureEngine(
             (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
             android.graphics.Rect(0, 0, metrics.widthPixels, metrics.heightPixels)
         }
-        val scale = minOf(1f, 1920f / maxOf(bounds.width(), bounds.height()))
+        val memoryInfo = ActivityManager.MemoryInfo()
+        context.getSystemService(ActivityManager::class.java).getMemoryInfo(memoryInfo)
+        val lowMemoryDevice = memoryInfo.totalMem <= 3_500L * 1024L * 1024L
+        val maxShortSide = if (lowMemoryDevice) 720f else 1080f
+        val scale = minOf(
+            1f,
+            maxShortSide / minOf(bounds.width(), bounds.height()),
+            1920f / maxOf(bounds.width(), bounds.height())
+        )
         val width = ((bounds.width() * scale).toInt() / 2) * 2
         val height = ((bounds.height() * scale).toInt() / 2) * 2
         return width.coerceAtLeast(2) to height.coerceAtLeast(2)
