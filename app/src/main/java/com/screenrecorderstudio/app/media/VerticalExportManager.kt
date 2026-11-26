@@ -44,6 +44,7 @@ class VerticalExportManager(
     private var transformer: Transformer? = null
     @Volatile private var cancelled = false
     @Volatile private var outputFile: File? = null
+    @Volatile private var publishedUri: Uri? = null
     private val publishExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "VerticalExport-Publish").apply { isDaemon = true }
     }
@@ -128,6 +129,7 @@ class VerticalExportManager(
                     if (cancelled) {
                         temp.delete()
                         outputFile = null
+                        publishExecutor.shutdown()
                         return
                     }
                     transformer = null
@@ -139,8 +141,10 @@ class VerticalExportManager(
                                 return@execute
                             }
                             val savedUri = publishOutput(temp)
+                            publishedUri = savedUri
                             if (cancelled) {
                                 appContext.contentResolver.delete(savedUri, null, null)
+                                publishedUri = null
                                 temp.delete()
                                 outputFile = null
                                 return@execute
@@ -150,6 +154,7 @@ class VerticalExportManager(
                             outputFile = null
                             mainHandler.post {
                                 if (!cancelled) {
+                                    publishedUri = null
                                     onProgress(100)
                                     onCompleted(savedUri)
                                 }
@@ -175,6 +180,7 @@ class VerticalExportManager(
                     if (cancelled) {
                         temp.delete()
                         outputFile = null
+                        publishExecutor.shutdown()
                         return
                     }
                     transformer = null
@@ -209,6 +215,8 @@ class VerticalExportManager(
         runCatching { transformer?.cancel() }
         transformer = null
         publishExecutor.shutdownNow()
+        publishedUri?.let { appContext.contentResolver.delete(it, null, null) }
+        publishedUri = null
         outputFile?.delete()
         outputFile = null
     }
