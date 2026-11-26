@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -118,7 +117,7 @@ fun FloatingRadialMenu(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Box(
                         modifier = Modifier.size(9.dp)
@@ -139,7 +138,6 @@ fun FloatingRadialMenu(
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium
                     )
-                    Spacer(Modifier.weight(1f))
                     Icon(
                         Icons.Filled.ExpandMore,
                         contentDescription = null,
