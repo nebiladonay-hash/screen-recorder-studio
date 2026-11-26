@@ -17,6 +17,13 @@ data class RecordingItem(
 )
 
 class RecordingRepository(private val context: Context) {
+    fun deleteRecording(uri: Uri): Boolean {
+        val deleted = context.contentResolver.delete(uri, null, null) > 0
+        val markerFile = File(context.filesDir, "markers/recording_${uri.lastPathSegment}.json")
+        markerFile.delete()
+        return deleted
+    }
+
     private fun cleanupStalePendingRecordings() {
         val cutoff = System.currentTimeMillis() / 1000 - 24 * 60 * 60
         val selection = "${MediaStore.Video.Media.RELATIVE_PATH} = ? AND ${MediaStore.Video.Media.IS_PENDING} = 1 AND ${MediaStore.Video.Media.DATE_ADDED} < ?"
