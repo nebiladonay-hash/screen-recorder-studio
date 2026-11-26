@@ -261,6 +261,7 @@ class ScreenCaptureEngine(
             MediaRecorder()
         }
         mediaRecorder = recorder
+        if (Build.VERSION.SDK_INT >= 30) recorder.setPrivacySensitive(true)
         recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
         recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
         recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
