@@ -116,7 +116,8 @@ class ScreenCaptureService : Service() {
                     stopCapture(fromProjectionCallback = true)
                 }
             }, android.os.Handler(mainLooper))
-            engine = ScreenCaptureEngine(this, activeProjection, captureMicrophone).also { it.start() }
+            val qualityMode = intent.getStringExtra(EXTRA_QUALITY_MODE) ?: "auto"
+            engine = ScreenCaptureEngine(this, activeProjection, captureMicrophone, qualityMode).also { it.start() }
             recordingStartedAtMs = monotonicMs()
             paused = false
             pausedAtMs = 0L
@@ -327,6 +328,7 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
         const val EXTRA_MICROPHONE_ENABLED = "microphone_enabled"
+        const val EXTRA_QUALITY_MODE = "capture_quality_mode"
         private const val CHANNEL_ID = "screen_recording"
         private const val PREFERENCES = "recorder_settings"
         private const val KEY_FLOATING_CONTROLS = "floating_controls_enabled"
