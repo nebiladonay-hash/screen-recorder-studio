@@ -42,6 +42,8 @@ android {
     buildTypes {
         debug {
             buildConfigField("String", "ENVIRONMENT", "\"debug\"")
+            buildConfigField("String", "PRIVACY_POLICY_URL", quotedBuildConfig(providers.environmentVariable("PRIVACY_POLICY_URL_DEBUG").orNull ?: ""))
+            buildConfigField("String", "TERMS_OF_USE_URL", quotedBuildConfig(providers.environmentVariable("TERMS_OF_USE_URL_DEBUG").orNull ?: ""))
             buildConfigField("String", "SENTRY_DSN", quotedBuildConfig(providers.environmentVariable("SENTRY_DSN_DEBUG").orNull ?: ""))
             buildConfigField("String", "ADMOB_APP_ID", quotedBuildConfig(providers.environmentVariable("ADMOB_APP_ID_DEBUG").orNull ?: ""))
             buildConfigField("String", "ADMOB_REWARDED_UNIT_ID", quotedBuildConfig(providers.environmentVariable("ADMOB_REWARDED_UNIT_ID_DEBUG").orNull ?: ""))
@@ -55,6 +57,8 @@ android {
             isDebuggable = true
             signingConfig = signingConfigs.getByName("debug")
             buildConfigField("String", "ENVIRONMENT", "\"staging\"")
+            buildConfigField("String", "PRIVACY_POLICY_URL", quotedBuildConfig(providers.environmentVariable("PRIVACY_POLICY_URL_STAGING").orNull ?: ""))
+            buildConfigField("String", "TERMS_OF_USE_URL", quotedBuildConfig(providers.environmentVariable("TERMS_OF_USE_URL_STAGING").orNull ?: ""))
             buildConfigField("String", "SENTRY_DSN", quotedBuildConfig(providers.environmentVariable("SENTRY_DSN_STAGING").orNull ?: ""))
             buildConfigField("String", "ADMOB_APP_ID", quotedBuildConfig(providers.environmentVariable("ADMOB_APP_ID_STAGING").orNull ?: ""))
             buildConfigField("String", "ADMOB_REWARDED_UNIT_ID", quotedBuildConfig(providers.environmentVariable("ADMOB_REWARDED_UNIT_ID_STAGING").orNull ?: ""))
@@ -66,6 +70,8 @@ android {
             isShrinkResources = true
             signingConfig = if (releaseSigningReady) signingConfigs.getByName("release") else null
             buildConfigField("String", "ENVIRONMENT", "\"production\"")
+            buildConfigField("String", "PRIVACY_POLICY_URL", quotedBuildConfig(providers.environmentVariable("PRIVACY_POLICY_URL_RELEASE").orNull ?: ""))
+            buildConfigField("String", "TERMS_OF_USE_URL", quotedBuildConfig(providers.environmentVariable("TERMS_OF_USE_URL_RELEASE").orNull ?: ""))
             buildConfigField("String", "SENTRY_DSN", quotedBuildConfig(providers.environmentVariable("SENTRY_DSN_RELEASE").orNull ?: ""))
             buildConfigField("String", "ADMOB_APP_ID", quotedBuildConfig(providers.environmentVariable("ADMOB_APP_ID_RELEASE").orNull ?: ""))
             buildConfigField("String", "ADMOB_REWARDED_UNIT_ID", quotedBuildConfig(providers.environmentVariable("ADMOB_REWARDED_UNIT_ID_RELEASE").orNull ?: ""))
