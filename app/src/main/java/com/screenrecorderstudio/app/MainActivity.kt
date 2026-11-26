@@ -77,9 +77,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val Accent = Color(0xFFE34B43)
+private val Accent = Color(0xFFE34B43) // decorative brand accent
+private val AccentText = Color(0xFFB52D27) // 6.23:1 against white
 private val Ink = Color(0xFF202124)
-private val Muted = Color(0xFF74777B)
+private val Muted = Color(0xFF6B6E72) // >=4.74:1 against app canvas
 private val Canvas = Color(0xFFF6F6F4)
 
 private fun formatDuration(durationMs: Long): String {
@@ -220,7 +221,7 @@ class MainActivity : ComponentActivity() {
             .getString("capture_quality_mode", "auto") ?: "auto"
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(
-                primary = Accent,
+                primary = AccentText,
                 onPrimary = Color.White,
                 background = Canvas,
                 surface = Color.White,
@@ -577,13 +578,13 @@ private fun RecorderHome(
             Text(if (recordingPaused) "Recording paused" else if (recording) "Recording in progress" else "Ready when you are", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Ink)
             if (recording) {
                 Spacer(Modifier.height(6.dp))
-                Text(formatDuration(recordingElapsedMs), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Accent)
+                Text(formatDuration(recordingElapsedMs), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = AccentText)
             }
             Spacer(Modifier.height(8.dp))
             Text("Your recordings are processed on this device.", fontSize = 14.sp, color = Muted)
             Spacer(Modifier.height(24.dp))
             if (recording && recordingStopping) {
-                Text("Finishing recording…", color = Accent, fontWeight = FontWeight.SemiBold)
+                Text("Finishing recording…", color = AccentText, fontWeight = FontWeight.SemiBold)
             } else if (recording) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
@@ -598,7 +599,7 @@ private fun RecorderHome(
                         onClick = {
                             onStopCapture()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentText),
                         modifier = Modifier.weight(1f).height(52.dp)
                     ) {
                         Text("Stop recording")
