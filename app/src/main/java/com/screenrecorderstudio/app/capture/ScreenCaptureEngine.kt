@@ -56,6 +56,15 @@ class ScreenCaptureEngine(
 
     fun outputUri(): Uri? = outputUri
 
+    /**
+     * Stop well before writable storage is exhausted. The service invokes this
+     * from its periodic ticker; stop() drains the encoder before MediaStore publish.
+     */
+    fun isStoragePressureCritical(): Boolean {
+        val freeBytes = StatFs(Environment.getExternalStorageDirectory().absolutePath).availableBytes
+        return freeBytes < 256L * 1024L * 1024L
+    }
+
     fun start() {
         val availableBytes = StatFs(Environment.getExternalStorageDirectory().absolutePath).availableBytes
         check(StoragePolicy.hasEnoughSpace(availableBytes)) {
