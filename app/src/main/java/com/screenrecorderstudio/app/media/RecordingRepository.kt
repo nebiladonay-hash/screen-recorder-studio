@@ -5,12 +5,15 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import org.json.JSONObject
+import java.io.File
 
 data class RecordingItem(
     val uri: Uri,
     val displayName: String,
     val durationMs: Long,
-    val dateAddedSeconds: Long
+    val dateAddedSeconds: Long,
+    val markerCount: Int
 )
 
 class RecordingRepository(private val context: Context) {
@@ -63,11 +66,17 @@ class RecordingRepository(private val context: Context) {
             val dateColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
+                val uri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+                val markerFile = File(context.filesDir, "markers/recording_${uri.lastPathSegment}.json")
+                val markerCount = runCatching {
+                    JSONObject(markerFile.readText()).getJSONArray("markers_ms").length()
+                }.getOrDefault(0)
                 result += RecordingItem(
-                    uri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id),
+                    uri = uri,
                     displayName = cursor.getString(nameColumn) ?: "Screen recording",
                     durationMs = cursor.getLong(durationColumn),
-                    dateAddedSeconds = cursor.getLong(dateColumn)
+                    dateAddedSeconds = cursor.getLong(dateColumn),
+                    markerCount = markerCount
                 )
             }
         }
