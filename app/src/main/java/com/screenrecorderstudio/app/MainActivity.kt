@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +74,7 @@ private fun formatDuration(durationMs: Long): String {
 
 class MainActivity : ComponentActivity() {
     private val captureActive = mutableStateOf(false)
+    private val capturePaused = mutableStateOf(false)
     private val recordings = mutableStateOf<List<RecordingItem>>(emptyList())
     private val recordingNoticeAccepted = mutableStateOf(false)
     private val exportInProgress = mutableStateOf(false)
@@ -82,6 +84,7 @@ class MainActivity : ComponentActivity() {
     private val captureStateReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             captureActive.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false) ?: false
+            capturePaused.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_PAUSED, false) ?: false
             if (!captureActive.value) refreshRecordings()
         }
     }
@@ -161,6 +164,7 @@ class MainActivity : ComponentActivity() {
             )) {
                 RecorderHome(
                     recording = captureActive.value,
+                    recordingPaused = capturePaused.value,
                     recordingNoticeAccepted = recordingNoticeAccepted.value,
                     onAcceptRecordingNotice = {
                         getSharedPreferences("privacy", MODE_PRIVATE).edit()
@@ -188,7 +192,16 @@ class MainActivity : ComponentActivity() {
                         RecordingRepository(this).deleteRecording(uri)
                         refreshRecordings()
                     },
-                    onRecordingChanged = { captureActive.value = it },
+                    onRecordingChanged = {
+                        captureActive.value = it
+                        if (!it) capturePaused.value = false
+                    },
+                    onPauseCapture = {
+                        startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_PAUSE))
+                    },
+                    onResumeCapture = {
+                        startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_RESUME))
+                    },
                     hasNotificationPermission = {
                         Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
                             PackageManager.PERMISSION_GRANTED
@@ -216,6 +229,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun RecorderHome(
     recording: Boolean,
+    recordingPaused: Boolean,
     recordingNoticeAccepted: Boolean,
     onAcceptRecordingNotice: () -> Unit,
     recordings: List<RecordingItem>,
@@ -228,6 +242,8 @@ private fun RecorderHome(
     onShareRecording: (Uri) -> Unit,
     onDeleteRecording: (Uri) -> Unit,
     onRecordingChanged: (Boolean) -> Unit,
+    onPauseCapture: () -> Unit,
+    onResumeCapture: () -> Unit,
     hasNotificationPermission: () -> Boolean,
     onStartCapture: (Int, Intent) -> Unit,
     createProjectionIntent: () -> Intent,
@@ -335,20 +351,34 @@ private fun RecorderHome(
             Spacer(Modifier.height(8.dp))
             Text("Your recordings are processed on this device.", fontSize = 14.sp, color = Muted)
             Spacer(Modifier.height(24.dp))
-            Button(
-                enabled = recordingNoticeAccepted,
-                onClick = {
-                    if (recording) {
-                        onStopCapture()
-                        onRecordingChanged(false)
-                    } else {
-                        beginCapture()
+            if (recording) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        onClick = if (recordingPaused) onResumeCapture else onPauseCapture,
+                        modifier = Modifier.weight(1f).height(52.dp)
+                    ) {
+                        Text(if (recordingPaused) "Resume" else "Pause")
                     }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Accent),
-                modifier = Modifier.fillMaxWidth().height(52.dp)
-            ) {
-                Text(if (recording) "Stop recording" else "Start recording")
+                    Button(
+                        onClick = {
+                            onStopCapture()
+                            onRecordingChanged(false)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                        modifier = Modifier.weight(1f).height(52.dp)
+                    ) {
+                        Text("Stop recording")
+                    }
+                }
+            } else {
+                Button(
+                    enabled = recordingNoticeAccepted,
+                    onClick = { beginCapture() },
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                    modifier = Modifier.fillMaxWidth().height(52.dp)
+                ) {
+                    Text("Start recording")
+                }
             }
             Spacer(Modifier.height(28.dp))
             if (exportInProgress) {
