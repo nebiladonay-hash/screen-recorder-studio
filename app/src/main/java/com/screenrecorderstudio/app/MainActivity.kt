@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.screenrecorderstudio.app.capture.ScreenCaptureService
+import com.screenrecorderstudio.app.diagnostics.DiagnosticsReporter
 import com.screenrecorderstudio.app.legal.LegalScreen
 import com.screenrecorderstudio.app.media.RecordingItem
 import com.screenrecorderstudio.app.media.RecordingRepository
@@ -94,6 +95,7 @@ class MainActivity : ComponentActivity() {
     private val captureQualityMode = mutableStateOf("auto")
     private val recordings = mutableStateOf<List<RecordingItem>>(emptyList())
     private val recordingNoticeAccepted = mutableStateOf(false)
+    private val diagnosticsEnabled = mutableStateOf(false)
     private val exportInProgress = mutableStateOf(false)
     private val exportProgress = mutableStateOf(0)
     private val exportError = mutableStateOf<String?>(null)
@@ -206,6 +208,8 @@ class MainActivity : ComponentActivity() {
         val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         recordingNoticeAccepted.value = getSharedPreferences("privacy", MODE_PRIVATE)
             .getBoolean("recording_notice_accepted", false)
+        diagnosticsEnabled.value = DiagnosticsReporter.isEnabled(this)
+        DiagnosticsReporter.initializeIfConsented(this)
         floatingControlsEnabled.value = getSharedPreferences("recorder_settings", MODE_PRIVATE)
             .getBoolean("floating_controls_enabled", false)
         microphoneEnabled.value = getSharedPreferences("recorder_settings", MODE_PRIVATE)
@@ -261,6 +265,12 @@ class MainActivity : ComponentActivity() {
                     exportProgress = exportProgress.value,
                     exportError = exportError.value,
                     onDismissExportError = { exportError.value = null },
+                    diagnosticsAvailable = DiagnosticsReporter.isAvailable(),
+                    diagnosticsEnabled = diagnosticsEnabled.value,
+                    onDiagnosticsChanged = { enabled ->
+                        diagnosticsEnabled.value = enabled
+                        DiagnosticsReporter.setConsent(this, enabled)
+                    },
                     onCancelExport = { cancelVerticalExport() },
                     onExportVertical = { uri, startMs, endMs -> startVerticalExport(uri, startMs, endMs) },
                     onOpenRecording = { uri ->
@@ -355,6 +365,9 @@ private fun RecorderHome(
     onRecordingChanged: (Boolean) -> Unit,
     onPauseCapture: () -> Unit,
     onResumeCapture: () -> Unit,
+    diagnosticsAvailable: Boolean,
+    diagnosticsEnabled: Boolean,
+    onDiagnosticsChanged: (Boolean) -> Unit,
     hasNotificationPermission: () -> Boolean,
     onStartCapture: (Int, Intent) -> Boolean,
     createProjectionIntent: () -> Intent,
@@ -524,7 +537,12 @@ private fun RecorderHome(
         )
     }
     if (showLegal) {
-        LegalScreen(onBack = { showLegal = false })
+        LegalScreen(
+            onBack = { showLegal = false },
+            diagnosticsAvailable = diagnosticsAvailable,
+            diagnosticsEnabled = diagnosticsEnabled,
+            onDiagnosticsChanged = onDiagnosticsChanged
+        )
     } else Surface(modifier = Modifier.fillMaxSize(), color = Canvas) {
         Column(
             modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 24.dp),
