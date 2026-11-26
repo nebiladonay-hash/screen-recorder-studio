@@ -164,16 +164,22 @@ class ScreenCaptureEngine(
         } catch (error: Throwable) {
             drainFailure = error
         } finally {
+            val outputWasMuxed = muxerStarted
             releaseCodecAndMuxer()
-            if (drainFailure == null && muxerStarted) {
-                outputUri?.let { uri ->
+            val uri = outputUri
+            if (drainFailure == null && outputWasMuxed && uri != null) {
+                try {
                     val update = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
-                    context.contentResolver.update(uri, update, null, null)
+                    val updated = context.contentResolver.update(uri, update, null, null)
+                    check(updated == 1) { "Unable to publish the completed recording" }
+                } catch (error: Throwable) {
+                    drainFailure = error
+                    runCatching { context.contentResolver.delete(uri, null, null) }
                 }
             } else {
-                outputUri?.let { context.contentResolver.delete(it, null, null) }
+                uri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
             }
-            outputDescriptor?.close()
+            runCatching { outputDescriptor?.close() }
             outputDescriptor = null
         }
     }
