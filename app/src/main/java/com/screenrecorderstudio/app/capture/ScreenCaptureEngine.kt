@@ -59,7 +59,7 @@ class ScreenCaptureEngine(
     fun start() {
         val availableBytes = StatFs(Environment.getExternalStorageDirectory().absolutePath).availableBytes
         check(StoragePolicy.hasEnoughSpace(availableBytes)) {
-            "Free at least 512 MB of storage before recording"
+            "Free at least 1 GB of storage before recording"
         }
         abortDrain = false
         drainFailure = null
