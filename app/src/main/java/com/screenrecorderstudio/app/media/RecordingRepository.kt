@@ -52,7 +52,7 @@ class RecordingRepository(private val context: Context) {
         val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
         val prefixes = listOf("screen_recording_audio_", "screen_recording_muxed_", "vertical_export_")
         context.cacheDir.listFiles()
-            ?.filter { file -> prefixes.any(file.name::startsWith) && file.lastModified() < cutoff }
+            ?.filter { file -> prefixes.any { prefix -> file.name.startsWith(prefix) } && file.lastModified() < cutoff }
             ?.forEach { it.delete() }
     }
 
