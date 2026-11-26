@@ -12,7 +12,8 @@ Implemented in source:
 - Foreground media-projection service with persistent notification and Stop action.
 - Hardware H.264 encoding through MediaCodec and MP4 muxing through MediaMuxer.
 - Scoped MediaStore save under `Movies/Screen Recorder Studio`.
-- Persistent notification marker action with locally stored marker timestamps.
+- Persistent notification marker, pause/resume, and Stop actions with locally stored active-time marker timestamps.
+- Pause/resume controls in the recording screen with video timestamp-gap correction.
 - Local library with open, share, delete-confirmation, duration, and marker-count actions.
 - Cleanup of abandoned pending recordings older than 24 hours.
 - First-run recording responsibility notice and in-app privacy/terms summary.
@@ -24,8 +25,9 @@ Implemented in source:
 
 Not implemented yet:
 - Microphone and internal playback capture/mixing.
-- Pause/resume and floating recording controls.
-- Automatic 9:16 blurred-background composition.
+- Floating draggable recording controls and overlay permission flow.
+- Pause/resume timing correction still requires real-device validation.
+- Automatic 9:16 blurred-background composition through Media3 Transformer (implementation committed; export still needs build/device validation).
 - Trim, marker-driven zoom, editor, and Media3 export.
 - Delete/share workflows and storage cleanup.
 - AdMob, UMP consent, and production app-ads.txt.
