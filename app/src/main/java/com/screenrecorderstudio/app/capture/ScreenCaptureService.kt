@@ -38,6 +38,7 @@ class ScreenCaptureService : Service() {
     private var totalPausedMs = 0L
     private val markerOffsetsMs = mutableListOf<Long>()
     private var floatingControls: FloatingControlsController? = null
+    private var overlayDismissed = false
     private lateinit var mainHandler: android.os.Handler
     private val elapsedTicker = object : Runnable {
         override fun run() {
@@ -48,6 +49,7 @@ class ScreenCaptureService : Service() {
                     stopCapture()
                     return
                 }
+                floatingControls?.setElapsedMs(activeElapsedMs())
                 sendCaptureState(true, paused)
                 mainHandler.postDelayed(this, 1_000L)
             }
@@ -71,6 +73,7 @@ class ScreenCaptureService : Service() {
             ACTION_TOGGLE_MICROPHONE -> if (engine == null) stopSelf(startId) else toggleMicrophone()
             ACTION_ENABLE_OVERLAY -> {
                 getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(KEY_FLOATING_CONTROLS, true).apply()
+                overlayDismissed = false
                 if (engine == null) {
                     stopSelf(startId)
                 } else {
@@ -81,6 +84,7 @@ class ScreenCaptureService : Service() {
                 getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(KEY_FLOATING_CONTROLS, false).apply()
                 floatingControls?.hide()
                 floatingControls = null
+                overlayDismissed = false
                 if (engine == null) stopSelf(startId)
             }
             ACTION_START -> startCapture(intent)
@@ -251,7 +255,7 @@ class ScreenCaptureService : Service() {
     }
 
     private fun showFloatingControlsIfAllowed() {
-        if (engine == null || !getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+        if (engine == null || overlayDismissed || !getSharedPreferences(PREFERENCES, MODE_PRIVATE)
                 .getBoolean(KEY_FLOATING_CONTROLS, false)) return
         if (!Settings.canDrawOverlays(this)) {
             sendCaptureError("Floating controls are enabled, but Android's Display over other apps permission is off.")
@@ -269,10 +273,16 @@ class ScreenCaptureService : Service() {
             onError = { message, error ->
                 if (error != null) Log.e(TAG, message, error)
                 sendCaptureError(message)
+            },
+            onDismiss = {
+                overlayDismissed = true
+                floatingControls = null
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
             }
         )
         controller.setPaused(paused)
         controller.setMicrophoneMuted(microphoneMuted)
+        controller.setElapsedMs(activeElapsedMs())
         floatingControls = if (controller.show()) controller else null
     }
 
@@ -351,6 +361,11 @@ class ScreenCaptureService : Service() {
             Intent(this, ScreenCaptureService::class.java).setAction(ACTION_TOGGLE_MICROPHONE),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val restoreOverlay = PendingIntent.getService(
+            this, 4,
+            Intent(this, ScreenCaptureService::class.java).setAction(ACTION_ENABLE_OVERLAY),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_record_notification)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
@@ -383,6 +398,9 @@ class ScreenCaptureService : Service() {
             )
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stop)
             .apply {
+                if (overlayDismissed && getSharedPreferences(PREFERENCES, MODE_PRIVATE).getBoolean(KEY_FLOATING_CONTROLS, false)) {
+                    addAction(android.R.drawable.ic_menu_view, "Show controls", restoreOverlay)
+                }
                 if (microphoneAvailable) {
                     addAction(
                         if (microphoneMuted) android.R.drawable.ic_lock_silent_mode else android.R.drawable.ic_lock_silent_mode_off,
