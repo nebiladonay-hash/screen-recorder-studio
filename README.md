@@ -12,6 +12,10 @@ Implemented in source:
 - Foreground media-projection service with persistent notification and Stop action.
 - Hardware H.264 encoding through MediaCodec and MP4 muxing through MediaMuxer.
 - Scoped MediaStore save under `Movies/Screen Recorder Studio`.
+- Persistent notification marker action with locally stored marker timestamps.
+- Local library with open, share, delete-confirmation, duration, and marker-count actions.
+- Cleanup of abandoned pending recordings older than 24 hours.
+- First-run recording responsibility notice and in-app privacy/terms summary.
 - Recording state synchronization between the service and activity.
 - Local recording library with open-in-player action.
 - First-run recording responsibility notice.
