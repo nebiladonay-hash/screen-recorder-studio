@@ -136,7 +136,7 @@ private fun formatDuration(durationMs: Long): String {
     return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
 }
 
-@UnstableApi
+@OptIn(UnstableApi::class)
 class MainActivity : ComponentActivity() {
     private val EXTRA_START_CAPTURE_FROM_OVERLAY = "start_capture_from_overlay"
     private val captureActive = mutableStateOf(false)
