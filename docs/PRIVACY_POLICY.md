@@ -21,7 +21,7 @@ When the user chooses Share, Android hands the selected local video URI to the d
 
 - **MediaProjection:** used only for a screen-recording session approved by the user in Android's system consent dialog.
 - **Microphone / RECORD_AUDIO:** optional; used only when enabled by the user and permitted by Android.
-- **Display over other apps:** optional; used for the draggable floating record and recording controls.
+- **Display over other apps:** enabled by default on first install but separately controlled by Android. On first launch, the app asks the user to grant this special access. It is used for the idle quick-start bubble and the active recording controls. The user can disable it in Settings at any time.
 - **Notifications:** used to show an active foreground recording and provide Pause and Stop actions.
 - The current app does not request camera, contacts, location or SMS permissions.
 
