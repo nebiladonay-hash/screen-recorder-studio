@@ -226,10 +226,10 @@ class FloatingControlsController(
     private fun updateDismissTarget(centerX: Int, centerY: Int) {
         val target = dismissTarget ?: return
         val metrics = appContext.resources.displayMetrics
-        val targetCenterX = metrics.widthPixels / 2f
-        val targetCenterY = metrics.heightPixels - dp(52) - dp(22)
-        val distance = hypot(centerX - targetCenterX, centerY - targetCenterY)
-        val proximity = (1f - distance / dp(190).toFloat()).coerceIn(0f, 1f)
+        val targetCenterX = metrics.widthPixels / 2.0
+        val targetCenterY = (metrics.heightPixels - dp(52) - dp(22)).toDouble()
+        val distance = hypot(centerX.toDouble() - targetCenterX, centerY.toDouble() - targetCenterY)
+        val proximity = (1.0 - distance / dp(190).toDouble()).toFloat().coerceIn(0f, 1f)
         dismissTargetBackground?.setColor(blendColor(COLOR_REMOVE_IDLE, COLOR_REMOVE_ACTIVE, proximity))
         target.alpha = 0.78f + proximity * 0.22f
     }
@@ -241,10 +241,10 @@ class FloatingControlsController(
         val height = window?.height?.takeIf { it > 0 } ?: overlayHeightPx.takeIf { it > 0 } ?: dp(56)
         val centerX = (layout?.x ?: 0) + width / 2
         val centerY = (layout?.y ?: 0) + height / 2
-        val targetCenterX = metrics.widthPixels / 2f
-        val targetCenterY = metrics.heightPixels - dp(52) - dp(22)
-        val distance = hypot(centerX - targetCenterX, centerY - targetCenterY)
-        val shouldRemove = dismissTarget != null && distance <= dp(76).toFloat()
+        val targetCenterX = metrics.widthPixels / 2.0
+        val targetCenterY = (metrics.heightPixels - dp(52) - dp(22)).toDouble()
+        val distance = hypot(centerX.toDouble() - targetCenterX, centerY.toDouble() - targetCenterY)
+        val shouldRemove = dismissTarget != null && distance <= dp(76).toDouble()
         hideDismissTarget()
         if (shouldRemove) {
             hide()
