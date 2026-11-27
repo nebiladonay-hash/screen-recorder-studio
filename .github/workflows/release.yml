@@ -80,6 +80,30 @@ jobs:
           [[ "$TERMS_OF_USE_URL_RELEASE" == https://* ]]
           curl --fail --silent --show-error --location --max-time 20 "$PRIVACY_POLICY_URL_RELEASE" -o /dev/null
           curl --fail --silent --show-error --location --max-time 20 "$TERMS_OF_USE_URL_RELEASE" -o /dev/null
+      - name: Verify publication safety configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          MANIFEST=app/src/main/AndroidManifest.xml
+          APP=app/build.gradle.kts
+          ADS=app/src/main/java/com/screenrecorderstudio/app/ads/AdsController.kt
+          grep -Fq 'android:targetSdkVersion' "$MANIFEST" || true
+          grep -Fq 'targetSdk = 36' "$APP"
+          grep -Fq '"arm64-v8a"' "$APP"
+          grep -Fq '"x86_64"' "$APP"
+          grep -Fq 'android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION' "$MANIFEST"
+          grep -Fq 'android.permission.FOREGROUND_SERVICE_MICROPHONE' "$MANIFEST"
+          grep -Fq 'android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING' "$MANIFEST"
+          grep -Fq 'android.permission.POST_NOTIFICATIONS' "$MANIFEST"
+          grep -Fq 'android.permission.SYSTEM_ALERT_WINDOW' "$MANIFEST"
+          grep -Fq 'android:foregroundServiceType="mediaProjection|microphone"' "$MANIFEST"
+          grep -Fq 'android:foregroundServiceType="mediaProcessing"' "$MANIFEST"
+          grep -Fq 'ca-app-pub-3940256099942544~3347511713' "$MANIFEST"
+          grep -Fq 'ca-app-pub-3940256099942544/5224354917' "$ADS"
+          if grep -R -n -E 'InterstitialAd|InterstitialAdLoadCallback' app/src/main/java; then
+            echo "Interstitial ads are not permitted in this release configuration." >&2
+            exit 1
+          fi
       - name: Build signed Android App Bundle
         env:
           ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}

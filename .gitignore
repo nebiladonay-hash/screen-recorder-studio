@@ -9,3 +9,10 @@ local.properties
 .cxx/
 *.apk
 *.aab
+
+# Never commit signing material
+*.jks
+*.keystore
+*.p12
+*.pfx
+release-upload.*
