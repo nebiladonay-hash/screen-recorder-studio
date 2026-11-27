@@ -20,6 +20,7 @@ import org.json.JSONObject
 import java.io.File
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import com.screenrecorderstudio.app.MainActivity
 import com.screenrecorderstudio.app.R
@@ -105,6 +106,13 @@ class ScreenCaptureService : Service() {
             @Suppress("DEPRECATION")
             intent.getParcelableExtra(EXTRA_RESULT_DATA)
         }
+        if (!canShowPersistentNotification()) {
+            sendCaptureError("Screen recording is blocked until Screen Recorder Studio notifications are allowed. Enable the Screen recording notification channel and try again.")
+            sendCaptureState(false, false)
+            stopSelf()
+            return
+        }
+
         if (resultCode != android.app.Activity.RESULT_OK || resultData == null) {
             sendCaptureError("Android screen-capture permission was not returned. Tap Record Screen and approve the system prompt.")
             sendCaptureState(false, false)
@@ -331,6 +339,15 @@ class ScreenCaptureService : Service() {
                 .putExtra(EXTRA_STOPPING, isStopping)
                 .putExtra(EXTRA_ELAPSED_MS, activeElapsedMs())
         )
+    }
+
+    private fun canShowPersistentNotification(): Boolean {
+        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL_ID)
+            if (channel == null || channel.importance == NotificationManager.IMPORTANCE_NONE) return false
+        }
+        return true
     }
 
     private fun createNotificationChannel() {
