@@ -2,6 +2,7 @@ package com.screenrecorderstudio.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -10,6 +11,7 @@ import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.provider.Settings
 import android.os.Build
+import android.os.PowerManager
 import android.text.format.Formatter
 import android.util.Size
 import android.os.Bundle
@@ -218,7 +220,20 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    private fun startVerticalExport(uri: Uri, startMs: Long, endMs: Long) {
+    private fun canExport1440p(): Boolean {
+        val memoryInfo = ActivityManager.MemoryInfo()
+        getSystemService(ActivityManager::class.java).getMemoryInfo(memoryInfo)
+        val thermalStatus = getSystemService(PowerManager::class.java).currentThermalStatus
+        return memoryInfo.totalMem >= 4_500L * 1024L * 1024L &&
+            thermalStatus < PowerManager.THERMAL_STATUS_SEVERE
+    }
+
+    private fun startVerticalExport(
+        uri: Uri,
+        startMs: Long,
+        endMs: Long,
+        highResolution: Boolean = false
+    ) {
         if (exportInProgress.value) return
         exportInProgress.value = true
         exportProgress.value = 0
@@ -228,6 +243,7 @@ class MainActivity : ComponentActivity() {
             putExtra(VerticalExportService.EXTRA_SOURCE_URI, uri.toString())
             putExtra(VerticalExportService.EXTRA_TRIM_START_MS, startMs)
             putExtra(VerticalExportService.EXTRA_TRIM_END_MS, endMs)
+            putExtra(VerticalExportService.EXTRA_HIGH_RESOLUTION, highResolution)
         }
         try {
             ContextCompat.startForegroundService(this, intent)
@@ -446,6 +462,21 @@ class MainActivity : ComponentActivity() {
                     privacyPolicyUrl = BuildConfig.PRIVACY_POLICY_URL,
                     termsOfUseUrl = BuildConfig.TERMS_OF_USE_URL,
                     onCancelExport = { cancelVerticalExport() },
+                    rewardedAdReady = AdsController.rewardedAdReady,
+                    canExport1440p = canExport1440p(),
+                    onRewarded1440pRequest = { uri, startMs, endMs ->
+                        AdsController.show1440pReward(
+                            this,
+                            onRewardEarned = { startVerticalExport(uri, startMs, endMs, highResolution = true) },
+                            onUnavailable = {
+                                Toast.makeText(
+                                    this,
+                                    "The rewarded test ad is unavailable. Your standard export is still free and ready to use.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        )
+                    },
                     onExportVertical = { uri, startMs, endMs -> startVerticalExport(uri, startMs, endMs) },
                     onOpenRecording = { uri ->
                         startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
@@ -545,6 +576,9 @@ private fun RecorderHome(
     exportError: String?,
     onDismissExportError: () -> Unit,
     onCancelExport: () -> Unit,
+    rewardedAdReady: Boolean,
+    canExport1440p: Boolean,
+    onRewarded1440pRequest: (Uri, Long, Long) -> Unit,
     onExportVertical: (Uri, Long, Long) -> Unit,
     onOpenRecording: (Uri) -> Unit,
     onShareRecording: (Uri) -> Unit,
@@ -723,7 +757,22 @@ private fun RecorderHome(
                     }
                 ) { Text("Export vertical") }
             },
-            dismissButton = { TextButton(onClick = { trimRecording = null }) { Text("Cancel") } }
+            dismissButton = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { trimRecording = null }) { Text("Cancel") }
+                    if (canExport1440p) {
+                        TextButton(
+                            enabled = rewardedAdReady && !exportInProgress,
+                            onClick = {
+                                onRewarded1440pRequest(selected.uri, trimStartMs.toLong(), trimEndMs.toLong())
+                                trimRecording = null
+                            }
+                        ) {
+                            Text(if (rewardedAdReady) "Watch ad · 1440p" else "1440p ad unavailable")
+                        }
+                    }
+                }
+            }
         )
     }
     if (exportError != null) {
