@@ -89,18 +89,18 @@ class VerticalExportManager(
             appContext.getSystemService(ActivityManager::class.java).getMemoryInfo(memoryInfo)
             val thermalLimited = appContext.getSystemService(PowerManager::class.java).currentThermalStatus >=
                 PowerManager.THERMAL_STATUS_SEVERE
-            val supports1440p = memoryInfo.totalMem >= 4_500L * 1024L * 1024L && !thermalLimited
-            check(!highResolution || supports1440p) {
-                "This device cannot safely render 1440p right now. The standard vertical export is still available."
+            val supports4k = memoryInfo.totalMem >= 8L * 1024L * 1024L * 1024L && !thermalLimited
+            check(!highResolution || supports4k) {
+                "This device cannot safely render 4K right now. The standard vertical export is still available."
             }
             val use720p = memoryInfo.totalMem <= 3_500L * 1024L * 1024L || thermalLimited
             val outputWidth = when {
-                highResolution -> 1440
+                highResolution -> 2160
                 use720p -> 720
                 else -> 1080
             }
             val outputHeight = when {
-                highResolution -> 2560
+                highResolution -> 3840
                 use720p -> 1280
                 else -> 1920
             }
