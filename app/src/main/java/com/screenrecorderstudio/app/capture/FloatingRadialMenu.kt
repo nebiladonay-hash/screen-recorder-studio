@@ -60,6 +60,7 @@ fun FloatingRadialMenu(
     onMicrophoneToggle: () -> Unit,
     onMarker: () -> Unit,
     onStartRecording: () -> Unit,
+    onStartRecordingWithMicrophone: () -> Unit,
     onOpenApp: () -> Unit,
     onDragWindow: (deltaX: Int, deltaY: Int) -> Unit,
     onDragStart: () -> Unit,
@@ -145,6 +146,17 @@ fun FloatingRadialMenu(
                 onMarker()
                 expanded = false
             }
+            RadialAction(
+                offsetX = (-40).dp,
+                offsetY = 40.dp,
+                progress = progress,
+                description = "Open Screen Recorder Studio",
+                icon = Icons.Filled.VideoLibrary,
+                background = ActionSurface
+            ) {
+                expanded = false
+                onOpenApp()
+            }
         } else {
             RadialAction(
                 offsetX = 0.dp,
@@ -178,6 +190,17 @@ fun FloatingRadialMenu(
             ) {
                 expanded = false
                 onOpenApp()
+            }
+            RadialAction(
+                offsetX = (-56).dp,
+                offsetY = 0.dp,
+                progress = progress,
+                description = "Start recording with microphone",
+                icon = Icons.Filled.Mic,
+                background = ActionSurface
+            ) {
+                expanded = false
+                onStartRecordingWithMicrophone()
             }
         }
 
