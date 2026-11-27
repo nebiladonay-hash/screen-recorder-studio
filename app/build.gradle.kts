@@ -55,8 +55,6 @@ android {
             buildConfigField("String", "PRIVACY_POLICY_URL", quotedBuildConfig(providers.environmentVariable("PRIVACY_POLICY_URL_DEBUG").orNull?.takeIf { it.isNotBlank() } ?: defaultPrivacyPolicyUrl))
             buildConfigField("String", "TERMS_OF_USE_URL", quotedBuildConfig(providers.environmentVariable("TERMS_OF_USE_URL_DEBUG").orNull?.takeIf { it.isNotBlank() } ?: defaultTermsOfUseUrl))
             buildConfigField("String", "SENTRY_DSN", quotedBuildConfig(providers.environmentVariable("SENTRY_DSN_DEBUG").orNull ?: ""))
-            buildConfigField("String", "ADMOB_APP_ID", quotedBuildConfig(providers.environmentVariable("ADMOB_APP_ID_DEBUG").orNull ?: ""))
-            buildConfigField("String", "ADMOB_REWARDED_UNIT_ID", quotedBuildConfig(providers.environmentVariable("ADMOB_REWARDED_UNIT_ID_DEBUG").orNull ?: ""))
             buildConfigField("String", "STRIPE_PUBLISHABLE_KEY", quotedBuildConfig(providers.environmentVariable("STRIPE_PUBLISHABLE_KEY_DEBUG").orNull ?: ""))
         }
 
@@ -70,8 +68,6 @@ android {
             buildConfigField("String", "PRIVACY_POLICY_URL", quotedBuildConfig(providers.environmentVariable("PRIVACY_POLICY_URL_STAGING").orNull?.takeIf { it.isNotBlank() } ?: defaultPrivacyPolicyUrl))
             buildConfigField("String", "TERMS_OF_USE_URL", quotedBuildConfig(providers.environmentVariable("TERMS_OF_USE_URL_STAGING").orNull?.takeIf { it.isNotBlank() } ?: defaultTermsOfUseUrl))
             buildConfigField("String", "SENTRY_DSN", quotedBuildConfig(providers.environmentVariable("SENTRY_DSN_STAGING").orNull ?: ""))
-            buildConfigField("String", "ADMOB_APP_ID", quotedBuildConfig(providers.environmentVariable("ADMOB_APP_ID_STAGING").orNull ?: ""))
-            buildConfigField("String", "ADMOB_REWARDED_UNIT_ID", quotedBuildConfig(providers.environmentVariable("ADMOB_REWARDED_UNIT_ID_STAGING").orNull ?: ""))
             buildConfigField("String", "STRIPE_PUBLISHABLE_KEY", quotedBuildConfig(providers.environmentVariable("STRIPE_PUBLISHABLE_KEY_STAGING").orNull ?: ""))
         }
 
@@ -83,8 +79,6 @@ android {
             buildConfigField("String", "PRIVACY_POLICY_URL", quotedBuildConfig(providers.environmentVariable("PRIVACY_POLICY_URL_RELEASE").orNull?.takeIf { it.isNotBlank() } ?: defaultPrivacyPolicyUrl))
             buildConfigField("String", "TERMS_OF_USE_URL", quotedBuildConfig(providers.environmentVariable("TERMS_OF_USE_URL_RELEASE").orNull?.takeIf { it.isNotBlank() } ?: defaultTermsOfUseUrl))
             buildConfigField("String", "SENTRY_DSN", quotedBuildConfig(providers.environmentVariable("SENTRY_DSN_RELEASE").orNull ?: ""))
-            buildConfigField("String", "ADMOB_APP_ID", quotedBuildConfig(providers.environmentVariable("ADMOB_APP_ID_RELEASE").orNull ?: ""))
-            buildConfigField("String", "ADMOB_REWARDED_UNIT_ID", quotedBuildConfig(providers.environmentVariable("ADMOB_REWARDED_UNIT_ID_RELEASE").orNull ?: ""))
             buildConfigField("String", "STRIPE_PUBLISHABLE_KEY", quotedBuildConfig(providers.environmentVariable("STRIPE_PUBLISHABLE_KEY_RELEASE").orNull ?: ""))
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
