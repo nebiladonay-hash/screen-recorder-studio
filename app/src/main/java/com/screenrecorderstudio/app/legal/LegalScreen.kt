@@ -51,6 +51,8 @@ fun LegalScreen(
     diagnosticsAvailable: Boolean,
     diagnosticsEnabled: Boolean,
     onDiagnosticsChanged: (Boolean) -> Unit,
+    privacyOptionsRequired: Boolean,
+    onShowPrivacyOptions: () -> Unit,
     privacyPolicyUrl: String,
     termsOfUseUrl: String
 ) {
@@ -147,6 +149,11 @@ fun LegalScreen(
                                 onCheckedChange = onDiagnosticsChanged,
                                 enabled = diagnosticsAvailable
                             )
+                        }
+                        if (privacyOptionsRequired) {
+                            TextButton(onClick = onShowPrivacyOptions) {
+                                Text("Ad privacy options")
+                            }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TextButton(
