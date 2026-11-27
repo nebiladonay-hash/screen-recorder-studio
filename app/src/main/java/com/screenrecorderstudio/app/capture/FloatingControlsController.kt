@@ -105,8 +105,8 @@ class FloatingControlsController(
             }
         }
         val layout = WindowManager.LayoutParams(
-            dp(if (recording) 296 else 80),
-            dp(if (recording) 160 else 80),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -194,8 +194,11 @@ class FloatingControlsController(
     private fun finishDrag() {
         val layout = params
         val metrics = appContext.resources.displayMetrics
-        val centerX = (layout?.x ?: 0) + dp(148)
-        val nearBottom = (layout?.y ?: 0) + dp(160) >= metrics.heightPixels - dp(150)
+        val actualWidth = window?.width?.takeIf { it > 0 } ?: dp(if (recording) 296 else 80)
+        val actualHeight = window?.height?.takeIf { it > 0 } ?: dp(if (recording) 56 else 80)
+        val centerX = (layout?.x ?: 0) + actualWidth / 2
+        val bottom = (layout?.y ?: 0) + actualHeight
+        val nearBottom = bottom >= metrics.heightPixels - dp(150)
         val nearCenter = abs(centerX - metrics.widthPixels / 2) <= dp(112)
         hideDismissTarget()
         if (nearBottom && nearCenter) {

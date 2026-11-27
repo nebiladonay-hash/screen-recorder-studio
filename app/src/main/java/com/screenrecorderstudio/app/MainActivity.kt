@@ -285,6 +285,9 @@ class MainActivity : ComponentActivity() {
             onError = { message, error ->
                 if (error != null) android.util.Log.e("MainActivity", message, error)
                 Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            },
+            onDismiss = {
+                idleFloatingControls = null
             }
         )
         if (controller.show()) idleFloatingControls = controller
