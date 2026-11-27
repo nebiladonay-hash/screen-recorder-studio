@@ -1,7 +1,7 @@
 name: Android build
 on:
   push:
-    branches: [main, implementation]
+    branches: [main, implementation, publication-build]
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review, edited]
@@ -72,6 +72,13 @@ jobs:
           fi
       - name: Assemble debug APK
         run: gradle --no-daemon :app:assembleDebug
+      - name: Upload verified installable debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen-recorder-studio-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
       - name: Assemble staging APK
         run: gradle --no-daemon :app:assembleStaging
       - name: Assemble debug AAB
@@ -103,6 +110,13 @@ jobs:
             done <<<"$NATIVE_ABIS"
           fi
           ls -lh "$AAB"
+      - name: Upload validated debug App Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen-recorder-studio-debug-aab
+          path: app/build/outputs/bundle/debug/app-debug.aab
+          if-no-files-found: error
+          retention-days: 14
       - name: Prepare release upload keystore
         env:
           ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
@@ -127,18 +141,3 @@ jobs:
       - name: Run Android lint
         run: gradle --no-daemon :app:lintDebug
 
-      - name: Upload verified installable debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: screen-recorder-studio-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload validated debug App Bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: screen-recorder-studio-debug-aab
-          path: app/build/outputs/bundle/debug/app-debug.aab
-          if-no-files-found: error
-          retention-days: 14
