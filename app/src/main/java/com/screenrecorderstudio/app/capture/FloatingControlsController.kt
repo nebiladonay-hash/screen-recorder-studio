@@ -194,7 +194,7 @@ class FloatingControlsController(
     private fun finishDrag() {
         val layout = params
         val metrics = appContext.resources.displayMetrics
-        val actualWidth = window?.width?.takeIf { it > 0 } ?: dp(if (recording) 296 else 80)
+        val actualWidth = window?.width?.takeIf { it > 0 } ?: dp(if (recording) 204 else 80)
         val actualHeight = window?.height?.takeIf { it > 0 } ?: dp(if (recording) 56 else 80)
         val centerX = (layout?.x ?: 0) + actualWidth / 2
         val bottom = (layout?.y ?: 0) + actualHeight
@@ -220,7 +220,7 @@ class FloatingControlsController(
         val metrics = appContext.resources.displayMetrics
         val margin = dp(8)
         val width = current.width.takeIf { it > 0 } ?: dp(if (recording) 296 else 80)
-        val height = current.height.takeIf { it > 0 } ?: dp(if (recording) 160 else 80)
+        val height = current.height.takeIf { it > 0 } ?: dp(if (recording) 112 else 80)
         val maxX = (metrics.widthPixels - width - margin).coerceAtLeast(margin)
         val maxY = (metrics.heightPixels - height - margin).coerceAtLeast(margin)
         layout.x = (layout.x + deltaX).coerceIn(margin, maxX)
