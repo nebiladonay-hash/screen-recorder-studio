@@ -4,7 +4,7 @@ Audit date: 27 November 2026
 Branch: implementation  
 Application ID: com.screenrecorderstudio.app  
 Target / compile SDK: 36 / 36  
-Monetization in current source: no Google Mobile Ads SDK and no active ad units.
+Advertising in current source: Google Mobile Ads SDK 25.5.0 + UMP; Google sample test app ID and rewarded-ad unit only. One user-initiated rewarded placement is offered for optional 1440p export; no banner, interstitial or app-open placements are implemented. Test IDs are not production monetization.
 
 This audit separates repository evidence from Play Console and AdMob state that the GitHub connection cannot inspect. Do not submit an AAB while a blocking row in Block 9 is FAIL or UNKNOWN.
 
@@ -57,7 +57,7 @@ Review video: record a continuous 45–90 second demonstration. Show first launc
 
 ## Block 3 — Data Safety answers
 
-The production release workflow deliberately leaves SENTRY_DSN_RELEASE blank, so the production binary produced by that workflow does not initialize Sentry. No AdMob SDK or ad unit is present.
+The app includes Google Mobile Ads SDK 25.5.0 and UMP and uses Google's official test app and rewarded-ad identifiers. The SDK can collect and share IP-derived approximate location, app interactions, diagnostics and device/account identifiers when initialized and permitted to request ads. The release workflow passes SENTRY_DSN_RELEASE from GitHub Actions variables; Sentry remains disabled unless a DSN is configured and the user enables the in-app diagnostics switch.
 
 | Data type | Collected / shared | Purpose | Optional / required | Encrypted in transit | Deletion |
 |---|---|---|---|---|---|
@@ -97,7 +97,7 @@ Future monetization decision: do not add ads until a non-essential reward exists
 
 ## Block 6 — app-ads.txt
 
-Not applicable to the present no-ad build. When an AdMob account and production ad units exist, publish this exact template at the root of the same developer website entered in the Play listing:
+The source currently uses Google sample test IDs, not a production publisher ID, and does not earn publisher revenue. app-ads.txt becomes relevant when real publisher inventory is configured. When a production AdMob publisher ID and ad units exist, publish this exact template at the root of the same developer website entered in the Play listing:
 
     google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0
 
@@ -159,7 +159,7 @@ IMPORTANT
 Android asks for permission before each screen-recording session. Microphone audio and floating controls are optional and require their respective Android permissions. Some apps and secure surfaces block screen capture. Export time and available quality depend on your device and storage. You are responsible for obtaining any consent required by local law and respecting copyright when recording and sharing content.
 
 Content-rating answers for app-supplied content:
-- Contains ads: No, for the present no-ad binary.
+- Contains ads: Yes for this source configuration because it can display an optional Google rewarded test ad; confirm against the exact binary submitted to Play.
 - Sexual content / nudity: No app-supplied content.
 - Violence / gore: No app-supplied content.
 - Gambling: No.
@@ -168,7 +168,7 @@ Content-rating answers for app-supplied content:
 - User-to-user interaction: No.
 - In-app user posts / community content: No. Sharing invokes Android Sharesheet; there is no hosted feed or social community.
 - Screen recording: Yes, this is the utility function; it is not itself an age-rating category.
-- Data collection: no AdMob; no account; videos stay local; release Sentry DSN is intentionally unset.
+- Data collection: Google Mobile Ads SDK data categories must be included; no account; recordings remain local; Sentry is optional, DSN-configured and consent-gated.
 
 Complete the actual IARC form and use the rating it assigns; do not guess the final rating. The app is not designed for children. Select target audience groups that match actual marketing and users.
 
@@ -215,6 +215,6 @@ Submission is blocked until every applicable UNKNOWN / FAIL row is resolved.
 
 ## Current implementation addendum — 27 November 2026
 
-The authoritative Play Console copy and full nine-block submission gate are now in `docs/PLAY_CONSOLE_SUBMISSION_PACK.md`. That pack includes the three foreground-service types currently in the manifest, the first-run floating-button disclosure, the no-AdMob/no-ads state, the closed-testing conditions, store listing copy, screenshot plan, and the combined submission gate.
+The authoritative Play Console copy and full nine-block submission gate are now in `docs/PLAY_CONSOLE_SUBMISSION_PACK.md`. That pack includes the three foreground-service types currently in the manifest, the first-run floating-button disclosure, the current test-only rewarded-ad placement and SDK Data Safety disclosures, the closed-testing conditions, store listing copy, screenshot plan, and the combined submission gate.
 
-Current binary policy state: no AdMob SDK or active ad unit; declare **No** under Play Console Ads until a later build actually integrates an ads SDK. The current release workflow intentionally builds with an empty Sentry DSN. Public HTTPS privacy-policy and terms URLs remain blocking because the repository itself is private.
+Current source policy state: Google Mobile Ads SDK + UMP are integrated with official test IDs and one optional rewarded 1440p export placement; no banner, interstitial or app-open ads are implemented. Answer the Play Console Ads declaration for the exact binary (Yes while this rewarded placement is present). The release workflow passes SENTRY_DSN_RELEASE from Actions variables; reports are off unless a DSN is configured and the user opts in. Public HTTPS privacy-policy and terms URLs remain blocking because the repository itself is private.
