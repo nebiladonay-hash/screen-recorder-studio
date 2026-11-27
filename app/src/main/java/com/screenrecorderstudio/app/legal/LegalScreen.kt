@@ -109,7 +109,7 @@ fun LegalScreen(
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("TL;DR", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
                         Text(
-                            "Your recordings are processed locally. Nothing is uploaded. Please respect local laws.",
+                            "Your recordings stay on this device. Ads and optional diagnostics may send limited technical data. Please respect local laws.",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer

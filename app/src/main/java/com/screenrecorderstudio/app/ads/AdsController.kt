@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.RequestConfiguration
 import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
@@ -60,6 +61,11 @@ object AdsController {
     }
 
     private fun initializeAndLoad(activity: Activity) {
+        MobileAds.setRequestConfiguration(
+            RequestConfiguration.Builder()
+                .setMaxAdContentRating(RequestConfiguration.MAX_AD_CONTENT_RATING_G)
+                .build()
+        )
         if (sdkInitialized.compareAndSet(false, true)) {
             MobileAds.initialize(activity) {
                 loadRewardedAd(activity)

@@ -628,9 +628,9 @@ private fun RecorderHome(
     var trimStartMs by remember { mutableStateOf(0f) }
     var trimEndMs by remember { mutableStateOf(0f) }
     val context = LocalContext.current
-    val secureScreen = showLegal || trimRecording != null || !recordingNoticeAccepted
+    val secureScreen = showLegal || showSettings || trimRecording != null || pendingDelete != null || !recordingNoticeAccepted
     DisposableEffect(secureScreen) {
-        val activityWindow = (context as? Activity)?.window
+        val activityWindow = context.findActivity()?.window
         val wasSecure = activityWindow?.attributes?.flags
             ?.and(WindowManager.LayoutParams.FLAG_SECURE) == WindowManager.LayoutParams.FLAG_SECURE
         if (secureScreen) activityWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
