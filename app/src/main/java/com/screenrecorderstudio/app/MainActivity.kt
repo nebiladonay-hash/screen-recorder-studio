@@ -613,7 +613,7 @@ private fun RecorderHome(
     DisposableEffect(secureScreen) {
         val activityWindow = (context as? Activity)?.window
         val wasSecure = activityWindow?.attributes?.flags
-            ?.and(WindowManager.LayoutParams.FLAG_SECURE) != 0
+            ?.and(WindowManager.LayoutParams.FLAG_SECURE) == WindowManager.LayoutParams.FLAG_SECURE
         if (secureScreen) activityWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         onDispose {
             if (!wasSecure) activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
