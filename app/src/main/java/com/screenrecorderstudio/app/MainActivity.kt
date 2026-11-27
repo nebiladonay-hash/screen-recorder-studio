@@ -118,7 +118,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val Accent = Color(0xFFE53935)
-private const val RECORDING_NOTICE_VERSION = 2
+private const val RECORDING_NOTICE_VERSION = 3
 
 private fun Context.findActivity(): Activity? {
     var current: Context = this
@@ -457,6 +457,7 @@ class MainActivity : ComponentActivity() {
                         getSharedPreferences("privacy", MODE_PRIVATE).edit()
                             .putBoolean("recording_notice_accepted", true)
                             .putInt("recording_notice_version", RECORDING_NOTICE_VERSION)
+                            .putInt("terms_of_use_accepted_version", 1)
                             .apply()
                         recordingNoticeAccepted.value = true
                         val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
@@ -838,15 +839,18 @@ private fun RecorderHome(
             }
         )
     }
-    if (!recordingNoticeAccepted) {
+    if (!recordingNoticeAccepted && !showLegal) {
         AlertDialog(
             onDismissRequest = { },
             title = { Text("Before you record") },
             text = {
-                Text("Screen recording may capture private information, conversations, and copyrighted material.\n\nOnly record people when you have the consent required by applicable law. Some jurisdictions require every participant's consent before recording conversations.\n\nYou are responsible for having permission to record, use, and distribute the content you capture. Protected content may not be recordable.\n\nRecord transparently. Respect other people's privacy and intellectual property.")
+                Text("Screen recording may capture private information, conversations, and copyrighted material.\n\nOnly record people when you have the consent required by applicable law. Some jurisdictions require every participant's consent before recording conversations.\n\nYou are responsible for having permission to record, use, and distribute the content you capture. Protected content may not be recordable.\n\nBy choosing I Agree, you also accept the Terms of Use. Read them before continuing if you need the full conditions.")
             },
             confirmButton = {
                 TextButton(onClick = onAcceptRecordingNotice) { Text("I Agree") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLegal = true }) { Text("Read Terms") }
             }
         )
     }
