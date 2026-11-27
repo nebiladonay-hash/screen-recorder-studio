@@ -296,6 +296,29 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
+        val permissionPrompted = preferences.getBoolean("floating_controls_permission_prompted", false)
+
+        if (floatingControlsEnabled.value && !Settings.canDrawOverlays(this) && !permissionPrompted) {
+            preferences.edit().putBoolean("floating_controls_permission_prompted", true).apply()
+            hideIdleFloatingControls()
+            runCatching {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            }.onFailure {
+                Toast.makeText(
+                    this,
+                    "Enable Display over other apps to show the floating record button.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            return
+        }
+
         if (!Settings.canDrawOverlays(this)) {
             hideIdleFloatingControls()
         } else if (
