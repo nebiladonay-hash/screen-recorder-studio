@@ -1137,27 +1137,6 @@ private fun SettingsGroup(
         }
     }
 
-    if (showOverlayPermissionDisclosure) {
-        AlertDialog(
-            onDismissRequest = onDismissOverlayPermissionDisclosure,
-            title = { Text("Floating record button") },
-            text = {
-                Text(
-                    "Show a small draggable record button over other apps. It appears when Screen Recorder Studio opens and can be removed at any time. Tapping it only opens the recording flow; Android will still ask you to approve each screen-recording session. You can skip this and record from the app instead."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = onEnableOverlayPermission) {
-                    Text("Enable floating button")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissOverlayPermissionDisclosure) {
-                    Text("Not now")
-                }
-            }
-        )
-    }
 }
 
 @Composable
