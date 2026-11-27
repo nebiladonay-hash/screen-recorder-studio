@@ -35,6 +35,7 @@ class VerticalExportService : Service() {
                 intent.getStringExtra(EXTRA_SOURCE_URI),
                 intent.getLongExtra(EXTRA_TRIM_START_MS, 0L),
                 intent.getLongExtra(EXTRA_TRIM_END_MS, 0L),
+                intent.getBooleanExtra(EXTRA_HIGH_RESOLUTION, false),
                 startId
             )
             ACTION_CANCEL -> cancelExport(startId)
@@ -46,7 +47,7 @@ class VerticalExportService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun startExport(source: String?, startMs: Long, endMs: Long, startId: Int) {
+    private fun startExport(source: String?, startMs: Long, endMs: Long, highResolution: Boolean, startId: Int) {
         if (exportManager != null) return
         val sourceUri = runCatching { Uri.parse(source ?: error("No source video was supplied")) }
             .getOrElse {
@@ -104,7 +105,7 @@ class VerticalExportService : Service() {
             }
         )
         exportManager = manager
-        if (!manager.export(sourceUri, startMs, endMs) && exportManager === manager) {
+        if (!manager.export(sourceUri, startMs, endMs, highResolution) && exportManager === manager) {
             exportManager = null
             finished = true
             publishState(false, lastProgress)
@@ -216,6 +217,7 @@ class VerticalExportService : Service() {
         const val EXTRA_SOURCE_URI = "source_uri"
         const val EXTRA_TRIM_START_MS = "trim_start_ms"
         const val EXTRA_TRIM_END_MS = "trim_end_ms"
+        const val EXTRA_HIGH_RESOLUTION = "high_resolution_export"
         const val EXTRA_OUTPUT_URI = "output_uri"
         const val EXTRA_PROGRESS = "progress"
         const val EXTRA_ACTIVE = "active"
