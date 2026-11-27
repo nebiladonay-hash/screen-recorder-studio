@@ -437,7 +437,7 @@ class ScreenCaptureService : Service() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val manager = context.getSystemService(NotificationManager::class.java)
                 val channel = manager.getNotificationChannel(CHANNEL_ID)
-                if (channel == null || channel.importance == NotificationManager.IMPORTANCE_NONE) return false
+                if (channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE) return false
             }
             return true
         }
