@@ -3,18 +3,20 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Camera artwork stays inside the 72 x 72 dp adaptive-icon safe zone.
+         Transparent canvas margin: at least 18 dp on every edge. -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#E53935"
-        android:strokeWidth="7"
+        android:strokeWidth="5.5"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M35,29 H56 C62,29 66,33 66,39 V69 C66,75 62,79 56,79 H35 C29,79 25,75 25,69 V39 C25,33 29,29 35,29 Z" />
+        android:pathData="M34,30 H55 C61,30 65,34 65,40 V68 C65,74 61,78 55,78 H34 C28,78 24,74 24,68 V40 C24,34 28,30 34,30 Z" />
     <path
         android:fillColor="#00000000"
         android:strokeColor="#E53935"
-        android:strokeWidth="7"
+        android:strokeWidth="5.5"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M67,43 L78,36 C82,33 86,36 86,41 V67 C86,72 82,75 78,72 L67,65" />
+        android:pathData="M66,42 L77,35 C81,33 84,36 84,41 V67 C84,72 81,75 77,73 L66,66" />
 </vector>
