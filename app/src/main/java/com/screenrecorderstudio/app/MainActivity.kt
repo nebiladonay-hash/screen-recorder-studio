@@ -118,6 +118,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val Accent = Color(0xFFE53935)
+private const val RECORDING_NOTICE_VERSION = 2
 
 private fun Context.findActivity(): Activity? {
     var current: Context = this
@@ -313,7 +314,7 @@ class MainActivity : ComponentActivity() {
                 startActivity(launchIntent)
             },
             onError = { message, error ->
-                if (error != null) android.util.Log.e("MainActivity", message, error)
+                if (error != null) android.util.Log.e("MainActivity", "Capture service request failed (${error.javaClass.simpleName})")
                 Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             },
             onDismiss = {
@@ -353,8 +354,11 @@ class MainActivity : ComponentActivity() {
         val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         startCaptureRequested.value = intent?.getBooleanExtra(EXTRA_START_CAPTURE_FROM_OVERLAY, false) == true
         darkTheme.value = getSharedPreferences("recorder_settings", MODE_PRIVATE).getBoolean("dark_theme", true)
-        recordingNoticeAccepted.value = getSharedPreferences("privacy", MODE_PRIVATE)
-            .getBoolean("recording_notice_accepted", false)
+        val privacyPreferences = getSharedPreferences("privacy", MODE_PRIVATE)
+        recordingNoticeAccepted.value = privacyPreferences.getInt(
+            "recording_notice_version",
+            if (privacyPreferences.getBoolean("recording_notice_accepted", false)) 1 else 0
+        ) >= RECORDING_NOTICE_VERSION
         diagnosticsEnabled.value = DiagnosticsReporter.isEnabled(this)
         DiagnosticsReporter.initializeIfConsented(this)
         val recorderPreferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
@@ -451,7 +455,9 @@ class MainActivity : ComponentActivity() {
                     recordingNoticeAccepted = recordingNoticeAccepted.value,
                     onAcceptRecordingNotice = {
                         getSharedPreferences("privacy", MODE_PRIVATE).edit()
-                            .putBoolean("recording_notice_accepted", true).apply()
+                            .putBoolean("recording_notice_accepted", true)
+                            .putInt("recording_notice_version", RECORDING_NOTICE_VERSION)
+                            .apply()
                         recordingNoticeAccepted.value = true
                         val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
                         overlayPermissionDisclosure.value =

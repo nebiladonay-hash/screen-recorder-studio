@@ -43,7 +43,7 @@ object AdsController {
             {
                 UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { formError ->
                     if (formError != null) {
-                        Log.w(TAG, "Consent form was not shown: ${formError.message}")
+                        Log.w(TAG, "Consent form was not shown (code ${formError.errorCode})")
                     }
                     privacyOptionsRequired = consentInformation.privacyOptionsRequirementStatus == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
                     consentReady = consentInformation.canRequestAds()
@@ -51,7 +51,7 @@ object AdsController {
                 }
             },
             { requestError ->
-                Log.w(TAG, "Consent information update failed: ${requestError.message}")
+                Log.w(TAG, "Consent information update failed (code ${requestError.errorCode})")
                 privacyOptionsRequired = consentInformation.privacyOptionsRequirementStatus == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
                 consentReady = consentInformation.canRequestAds()
                 if (consentReady) initializeAndLoad(activity)
@@ -133,7 +133,7 @@ object AdsController {
 
     fun showPrivacyOptions(activity: Activity, onComplete: () -> Unit) {
         UserMessagingPlatform.showPrivacyOptionsForm(activity) { formError ->
-            if (formError != null) Log.w(TAG, "Privacy options form error: ${formError.message}")
+            if (formError != null) Log.w(TAG, "Privacy options form failed (code ${formError.errorCode})")
             val info = UserMessagingPlatform.getConsentInformation(activity)
             privacyOptionsRequired = info.privacyOptionsRequirementStatus == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
             consentReady = info.canRequestAds()

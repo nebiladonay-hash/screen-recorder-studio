@@ -45,7 +45,15 @@ object DiagnosticsReporter {
             options.beforeSend = SentryOptions.BeforeSendCallback { event, _ ->
                 event.user = null
                 event.request = null
+                event.message = null
+                event.throwable = null
                 event.breadcrumbs?.clear()
+                event.tags = emptyMap()
+                event.extras = emptyMap()
+                event.contexts.clear()
+                event.exceptions?.forEach { exception ->
+                    exception.value = "redacted"
+                }
                 event
             }
         }

@@ -127,7 +127,7 @@ class FloatingControlsController(
             true
         } catch (error: Exception) {
             owner.destroy()
-            Log.e(TAG, "Unable to attach floating recording controls", error)
+            Log.e(TAG, "Unable to attach floating recording controls (${error.javaClass.simpleName})")
             window = null
             params = null
             lifecycleOwner = null
@@ -188,7 +188,7 @@ class FloatingControlsController(
             windowManager.addView(target, targetLayout)
             dismissTarget = target
             dismissTargetParams = targetLayout
-        }.onFailure { Log.w(TAG, "Unable to show overlay removal target", it) }
+        }.onFailure { Log.w(TAG, "Unable to show overlay removal target (${it.javaClass.simpleName})") }
     }
 
     private fun finishDrag() {
@@ -226,7 +226,7 @@ class FloatingControlsController(
         layout.x = (layout.x + deltaX).coerceIn(margin, maxX)
         layout.y = (layout.y + deltaY).coerceIn(margin, maxY)
         runCatching { windowManager.updateViewLayout(current, layout) }
-            .onFailure { Log.w(TAG, "Unable to reposition floating controls", it) }
+            .onFailure { Log.w(TAG, "Unable to reposition floating controls (${it.javaClass.simpleName})") }
     }
 
     private fun dp(value: Int): Int =

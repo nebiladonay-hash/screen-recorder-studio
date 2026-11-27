@@ -150,7 +150,7 @@ class ScreenCaptureService : Service() {
                 foregroundType
             )
         } catch (error: Exception) {
-            Log.e(TAG, "Unable to enter foreground capture state", error)
+            Log.e(TAG, "Unable to enter foreground capture state (${error.javaClass.simpleName})")
             sendCaptureError(error.message ?: "Screen recording could not start")
             sendCaptureState(false, false)
             stopSelf()
@@ -181,7 +181,7 @@ class ScreenCaptureService : Service() {
             mainHandler.postDelayed(elapsedTicker, 1_000L)
         } catch (error: Exception) {
             captureInitializing = false
-            Log.e(TAG, "Unable to start screen capture", error)
+            Log.e(TAG, "Unable to start screen capture (${error.javaClass.simpleName})")
             sendCaptureError("Screen recording could not start: ${error.message ?: error.javaClass.simpleName}")
             stopCapture()
         }
@@ -208,14 +208,14 @@ class ScreenCaptureService : Service() {
                 activeEngine?.stop()
                 saveMarkers(activeEngine?.outputUri())
             } catch (error: Exception) {
-                Log.e(TAG, "Capture shutdown failed", error)
+                Log.e(TAG, "Capture shutdown failed (${error.javaClass.simpleName})")
                 sendCaptureError(error.message ?: "The recording could not be finalized")
             }
             if (!fromProjectionCallback) {
                 try {
                     activeProjection?.stop()
                 } catch (error: Exception) {
-                    Log.w(TAG, "Projection stop failed", error)
+                    Log.w(TAG, "Projection stop failed (${error.javaClass.simpleName})")
                 }
             }
             sendCaptureState(false, false)
@@ -237,7 +237,7 @@ class ScreenCaptureService : Service() {
             sendCaptureState(true, true)
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
         } catch (error: Exception) {
-            Log.e(TAG, "Unable to pause capture", error)
+            Log.e(TAG, "Unable to pause capture (${error.javaClass.simpleName})")
             stopCapture()
         }
     }
@@ -255,7 +255,7 @@ class ScreenCaptureService : Service() {
             sendCaptureState(true, false)
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
         } catch (error: Exception) {
-            Log.e(TAG, "Unable to resume capture", error)
+            Log.e(TAG, "Unable to resume capture (${error.javaClass.simpleName})")
             stopCapture()
         }
     }
@@ -285,7 +285,7 @@ class ScreenCaptureService : Service() {
             onMark = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_MARK)) },
             onStop = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP)) },
             onError = { message, error ->
-                if (error != null) Log.e(TAG, message, error)
+                if (error != null) Log.e(TAG, "Overlay operation failed (${error.javaClass.simpleName})")
                 sendCaptureError(message)
             },
             onDismiss = {
