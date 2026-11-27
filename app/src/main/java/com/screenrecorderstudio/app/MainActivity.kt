@@ -304,7 +304,7 @@ class MainActivity : ComponentActivity() {
         diagnosticsEnabled.value = DiagnosticsReporter.isEnabled(this)
         DiagnosticsReporter.initializeIfConsented(this)
         floatingControlsEnabled.value = getSharedPreferences("recorder_settings", MODE_PRIVATE)
-            .getBoolean("floating_controls_enabled", false)
+            .getBoolean("floating_controls_enabled", true)
         microphoneEnabled.value = getSharedPreferences("recorder_settings", MODE_PRIVATE)
             .getBoolean("microphone_enabled", false)
         captureQualityMode.value = getSharedPreferences("recorder_settings", MODE_PRIVATE)
@@ -504,7 +504,28 @@ private fun RecorderHome(
     val overlayPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
-        if (Settings.canDrawOverlays(context)) onEnableFloatingControls()
+        if (Settings.canDrawOverlays(context)) {
+            onEnableFloatingControls()
+        } else {
+            Toast.makeText(
+                context,
+                "Allow display over other apps to show the floating record button.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+    LaunchedEffect(floatingControlsEnabled) {
+        val preferences = context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE)
+        val permissionPrompted = preferences.getBoolean("floating_controls_permission_prompted", false)
+        if (floatingControlsEnabled && !Settings.canDrawOverlays(context) && !permissionPrompted) {
+            preferences.edit().putBoolean("floating_controls_permission_prompted", true).apply()
+            overlayPermissionLauncher.launch(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + context.packageName)
+                )
+            )
+        }
     }
     val captureLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
