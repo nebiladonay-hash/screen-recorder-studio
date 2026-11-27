@@ -310,9 +310,11 @@ class MainActivity : ComponentActivity() {
                     )
                 )
             }.onFailure {
+                preferences.edit().putBoolean("floating_controls_enabled", false).apply()
+                floatingControlsEnabled.value = false
                 Toast.makeText(
                     this,
-                    "Enable Display over other apps to show the floating record button.",
+                    "Enable Display over other apps from Settings to show the floating record button.",
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -321,6 +323,10 @@ class MainActivity : ComponentActivity() {
 
         if (!Settings.canDrawOverlays(this)) {
             hideIdleFloatingControls()
+            if (floatingControlsEnabled.value && permissionPrompted) {
+                preferences.edit().putBoolean("floating_controls_enabled", false).apply()
+                floatingControlsEnabled.value = false
+            }
         } else if (
             floatingControlsEnabled.value &&
             !captureActive.value &&
