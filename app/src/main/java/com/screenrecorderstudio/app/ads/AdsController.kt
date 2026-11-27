@@ -12,6 +12,7 @@ import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import com.google.android.ump.ConsentRequestParameters
+import com.google.android.ump.ConsentInformation
 import com.google.android.ump.UserMessagingPlatform
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -30,6 +31,9 @@ object AdsController {
     var consentReady by mutableStateOf(false)
         private set
 
+    var privacyOptionsRequired by mutableStateOf(false)
+        private set
+
     fun requestConsentAndInitialize(activity: Activity) {
         val consentInformation = UserMessagingPlatform.getConsentInformation(activity)
         val parameters = ConsentRequestParameters.Builder().build()
@@ -41,12 +45,14 @@ object AdsController {
                     if (formError != null) {
                         Log.w(TAG, "Consent form was not shown: ${formError.message}")
                     }
+                    privacyOptionsRequired = consentInformation.privacyOptionsRequirementStatus == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
                     consentReady = consentInformation.canRequestAds()
                     if (consentReady) initializeAndLoad(activity)
                 }
             },
             { requestError ->
                 Log.w(TAG, "Consent information update failed: ${requestError.message}")
+                privacyOptionsRequired = consentInformation.privacyOptionsRequirementStatus == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
                 consentReady = consentInformation.canRequestAds()
                 if (consentReady) initializeAndLoad(activity)
             }
@@ -125,8 +131,23 @@ object AdsController {
         }
     }
 
+    fun showPrivacyOptions(activity: Activity, onComplete: () -> Unit) {
+        UserMessagingPlatform.showPrivacyOptionsForm(activity) { formError ->
+            if (formError != null) Log.w(TAG, "Privacy options form error: ${formError.message}")
+            val info = UserMessagingPlatform.getConsentInformation(activity)
+            privacyOptionsRequired = info.privacyOptionsRequirementStatus == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
+            consentReady = info.canRequestAds()
+            if (consentReady) initializeAndLoad(activity) else {
+                rewardedAd = null
+                rewardedAdReady = false
+            }
+            onComplete()
+        }
+    }
+
     fun refresh(activity: Activity) {
         val consentInformation = UserMessagingPlatform.getConsentInformation(activity)
+        privacyOptionsRequired = consentInformation.privacyOptionsRequirementStatus == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
         consentReady = consentInformation.canRequestAds()
         if (consentReady) {
             initializeAndLoad(activity)
