@@ -1,8 +1,6 @@
 package com.screenrecorderstudio.app.capture
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
@@ -14,8 +12,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
@@ -70,13 +66,11 @@ fun FloatingRadialMenu(
     var expanded by remember { mutableStateOf(false) }
     val progress by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = 160,
+            easing = androidx.compose.animation.core.FastOutSlowInEasing
+        ),
         label = "radialMenuProgress"
-    )
-    val mainRotation by animateFloatAsState(
-        targetValue = if (expanded) 45f else 0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
-        label = "radialMainRotation"
     )
 
     val dragModifier = Modifier.pointerInput(recording) {
@@ -120,22 +114,6 @@ fun FloatingRadialMenu(
                 onStop()
             }
             RadialAction(
-                offsetX = 0.dp,
-                offsetY = 56.dp,
-                progress = progress,
-                description = when {
-                    !microphoneAvailable -> "Microphone unavailable"
-                    microphoneMuted -> "Unmute microphone"
-                    else -> "Mute microphone"
-                },
-                icon = if (!microphoneAvailable || microphoneMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
-                background = ActionSurface,
-                enabled = microphoneAvailable
-            ) {
-                onMicrophoneToggle()
-                expanded = false
-            }
-            RadialAction(
                 offsetX = (-56).dp,
                 offsetY = 0.dp,
                 progress = progress,
@@ -170,17 +148,6 @@ fun FloatingRadialMenu(
                 onStartRecording()
             }
             RadialAction(
-                offsetX = 56.dp,
-                offsetY = 0.dp,
-                progress = progress,
-                description = if (microphoneMuted) "Enable microphone for recording" else "Disable microphone for recording",
-                icon = if (microphoneMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
-                background = ActionSurface
-            ) {
-                onMicrophoneToggle()
-                expanded = false
-            }
-            RadialAction(
                 offsetX = 0.dp,
                 offsetY = 56.dp,
                 progress = progress,
@@ -190,17 +157,6 @@ fun FloatingRadialMenu(
             ) {
                 expanded = false
                 onOpenApp()
-            }
-            RadialAction(
-                offsetX = (-56).dp,
-                offsetY = 0.dp,
-                progress = progress,
-                description = "Start recording with microphone",
-                icon = Icons.Filled.Mic,
-                background = ActionSurface
-            ) {
-                expanded = false
-                onStartRecordingWithMicrophone()
             }
         }
 
@@ -231,7 +187,7 @@ fun FloatingRadialMenu(
                         imageVector = if (expanded) Icons.Filled.Close else Icons.Filled.Videocam,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(23.dp).rotate(mainRotation)
+                        modifier = Modifier.size(23.dp)
                     )
                 }
             }
@@ -259,7 +215,6 @@ private fun BoxScope.RadialAction(
                 scaleX = progress
                 scaleY = progress
             }
-            .rotate((1f - progress) * -110f)
             .size(40.dp)
             .clickable(enabled = enabled && progress > 0.92f, onClick = onClick)
             .semantics { contentDescription = description },
