@@ -53,7 +53,7 @@ Declare microphone separately because the capture service uses it only when the 
 
 Notification accuracy: the current notification uses setOngoing(true), so it is intended to remain ongoing and is not swipe-dismissible. Do not tell Play reviewers that swiping it away stops recording. The explicit Stop action ends the session. A MediaProjection revocation also ends the session.
 
-Review video: record a continuous 45–90 second demonstration. Show launch, user tapping Record Screen, Android MediaProjection approval, the ongoing notification, switching to another normal app, Pause and Resume, Stop, returning to Screen Recorder Studio, and opening the saved local MP4 from Recent recordings. Include optional floating controls only if they are enabled in the submitted build. Host the video on an unlisted YouTube URL or an accessible MP4 link and paste it into the Play declaration. This video is not yet available.
+Review video: record a continuous 45–90 second demonstration. Show first launch and the in-app floating-button disclosure; choose Enable floating button and grant Android Display over other apps access; show the idle bubble; tap it; show Android MediaProjection approval; record a normal app with the ongoing notification; Pause and Resume; Stop; return to Screen Recorder Studio; and open the saved local MP4 from Recent recordings. Also show Not now on a second fresh install/reset if the reviewer needs evidence that overlay access is optional. Include optional floating controls only if they are enabled in the submitted build. Host the video on an unlisted YouTube URL or an accessible MP4 link and paste it into the Play declaration. This video is not yet available.
 
 ## Block 3 — Data Safety answers
 
@@ -148,7 +148,7 @@ FEATURES
 • User-approved Android screen recording.
 • Persistent recording notification with Pause and Stop controls.
 • Optional microphone audio for spoken tutorials.
-• Draggable floating quick-start bubble and active recording controls, which can be disabled in Settings.
+• Draggable floating quick-start bubble and active recording controls, introduced by an in-app explanation and Android's separate overlay permission; can be disabled in Settings.
 • Pause, resume and add recording markers.
 • Auto, 720p and 1080p capture quality options, subject to device capability.
 • Trim recordings and export vertical 9:16 videos.
