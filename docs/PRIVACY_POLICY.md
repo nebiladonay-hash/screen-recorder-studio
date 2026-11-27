@@ -23,6 +23,7 @@ When the user chooses Share, Android hands the selected local video URI to the d
 - **Microphone / RECORD_AUDIO:** optional; used only when enabled by the user and permitted by Android.
 - **Display over other apps:** enabled by default on first install but requires a separate Android special-access grant. On first launch, an in-app disclosure explains the floating quick-start bubble and offers Enable floating button / Not now. If enabled, Android opens its Display over other apps settings. The permission is used for the idle quick-start bubble and active recording controls. The user can decline or disable it in Settings at any time; ordinary in-app recording remains available.
 - **Notifications:** used to show an active foreground recording and provide Pause and Stop actions.
+- **Android 13 and later notification access:** required before a screen-recording session starts, so the ongoing foreground-service notification can be shown. If notification permission is denied, the app does not start capture.
 - The current app does not request camera, contacts, location or SMS permissions.
 
 ## Diagnostics
