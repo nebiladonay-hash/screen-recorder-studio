@@ -46,7 +46,7 @@ class ScreenCaptureService : Service() {
         override fun run() {
             val activeEngine = engine
             if (activeEngine != null && !shuttingDown) {
-                if (!canShowPersistentNotification()) {
+                if (!hasPersistentCaptureNotification()) {
                     sendCaptureError("The recording notification was disabled. The recording is being finalized and stopped.")
                     stopCapture()
                     return
@@ -348,6 +348,15 @@ class ScreenCaptureService : Service() {
     }
 
     private fun canShowPersistentNotification(): Boolean = canShowPersistentNotification(this)
+
+    private fun hasPersistentCaptureNotification(): Boolean {
+        if (!canShowPersistentNotification()) return false
+        return runCatching {
+            getSystemService(NotificationManager::class.java)
+                .activeNotifications
+                .any { it.id == NOTIFICATION_ID }
+        }.getOrDefault(false)
+    }
 
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
