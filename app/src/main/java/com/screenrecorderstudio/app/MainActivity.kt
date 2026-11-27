@@ -791,10 +791,12 @@ private fun RecorderHome(
                         onExportVertical(selected.uri, trimStartMs.toLong(), trimEndMs.toLong())
                         trimRecording = null
                     }
-                ) { Text("Export vertical") }            },
+                ) { Text("Export vertical") }
+            },
             dismissButton = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { trimRecording = null }) { Text("Cancel") }                    if (canExport1440p) {
+                    TextButton(onClick = { trimRecording = null }) { Text("Cancel") }
+                    if (canExport1440p) {
                         TextButton(
                             enabled = rewardedAdReady && !exportInProgress,
                             onClick = {
@@ -989,11 +991,13 @@ private fun RecorderHome(
                                 Text(
                                     when {
                                         recordingStopping -> "Saving…"
-                                        recording -> "Stop recording"                                        else -> "Record screen"
+                                        recording -> "Stop recording"
+                                        else -> "Record screen"
                                     },
                                     style = MaterialTheme.typography.titleMedium
                                 )
-                            }                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 FilterChip(
                                     selected = microphoneEnabled,
                                     onClick = { if (!recording) onMicrophoneEnabledChanged(!microphoneEnabled) },
