@@ -100,8 +100,9 @@ jobs:
           grep -Fq 'android:foregroundServiceType="mediaProcessing"' "$MANIFEST"
           grep -Fq 'ca-app-pub-3940256099942544~3347511713' "$MANIFEST"
           grep -Fq 'ca-app-pub-3940256099942544/5224354917' "$ADS"
-          if grep -R -n -E 'InterstitialAd|InterstitialAdLoadCallback' app/src/main/java; then
-            echo "Interstitial ads are not permitted in this release configuration." >&2
+          grep -Fq 'ca-app-pub-3940256099942544/1033173712' "$ADS"
+          if grep -R -n -E 'ca-app-pub-[0-9]{16,}' app/src/main | grep -vF 'ca-app-pub-3940256099942544'; then
+            echo "Only Google sample test ad IDs are permitted in this build." >&2
             exit 1
           fi
       - name: Build signed Android App Bundle
