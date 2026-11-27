@@ -566,6 +566,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 private fun RecorderHome(
     darkTheme: Boolean,
