@@ -29,9 +29,9 @@ gradle :app:bundleRelease
 
 A release built without signing secrets is suitable only to validate R8/shrinking. It is not a Play-uploadable release. Release signing is **OPEN** until a production keystore is created, backed up, placed in CI secrets, and the signed AAB is verified.
 
-Variant BuildConfig values are separated: `ENVIRONMENT`, `SENTRY_DSN`, `ADMOB_APP_ID`, `ADMOB_REWARDED_UNIT_ID`, and `STRIPE_PUBLISHABLE_KEY`. Values must use matching suffixes: `*_DEBUG`, `*_STAGING`, and `*_RELEASE`. Stripe publishable keys are public client identifiers; **Stripe secret keys and Chapa secrets must remain server-side and must never enter BuildConfig, resources, logs, or the APK**. AdMob fields are currently placeholders; no AdMob SDK or ad unit is active in this build.
+Variant BuildConfig values are separated: `ENVIRONMENT`, `PRIVACY_POLICY_URL`, `TERMS_OF_USE_URL`, `SENTRY_DSN`, and `STRIPE_PUBLISHABLE_KEY`. Privacy, terms, Sentry and Stripe values use their matching `*_DEBUG`, `*_STAGING`, and `*_RELEASE` environment variables. Stripe publishable keys are public client identifiers; **Stripe secret keys and Chapa secrets must remain server-side and must never enter BuildConfig, resources, logs, or the APK**. Google Mobile Ads app ID and rewarded test-unit ID are currently declared as test constants in the manifest and `AdsController`, not BuildConfig fields.
 
-R8 keeps manifest-created foreground services and metadata needed by reflection. MediaProjection, MediaCodec and MediaMuxer are Android framework APIs; they are not app classes to preserve with broad keep rules. Media3 and Sentry supply their own consumer rules. Room and AdMob keep rules are conditional placeholders only; neither dependency is currently enabled.
+R8 keeps manifest-created foreground services, the app-side capture engine and metadata used by reflection. MediaProjection, MediaCodec and MediaMuxer are Android framework APIs; they are not app classes to preserve with broad keep rules. Media3, Sentry, Google Mobile Ads and UMP supply consumer rules. Room keep rules remain conditional because Room is not currently a dependency.
 
 ### Crash and ANR diagnostics
 
@@ -88,7 +88,7 @@ Apply the following order; do not silently produce corrupted or stretched video:
 | Export preflight / Transformer / publish error | Export error dialog and no success toast | Delete temporary/pending destination; retain source; allow retry after space or source fix. |
 | Android mediaProcessing timeout | Notification and in-app export failure | Cancel export, remove temp output, keep source; user can restart while app is open. |
 | ANR / process crash | Android/Play Vitals; optional Sentry only after opt-in | Restart into library; abandoned pending items older than 24h are cleaned. Test whether recent exports recover. |
-| Ad fill failure | Not applicable | No ad SDK or ad request exists in MVP. If ads are added later, failure must be non-blocking and must never affect capture/export. |
+| Ad fill failure | Standard export remains available | The rewarded placement is optional; no-fill or show failure must never block recording, saving, trimming or standard export. |
 
 The current code sends foreground-service capture errors to the activity and export errors through a package-scoped broadcast. Remote event upload for operational failures is not implemented; Sentry captures consented crash/ANR reports only. Do not log screen contents, microphone audio, file names, source URI, account identifiers, or raw exception extras to a remote backend.
 
@@ -131,7 +131,7 @@ Priority language set for the Ethiopia-first launch: **English, Amharic, Afaan O
 
 ### Data Safety and declarations
 
-These are the correct answers for the current implementation state **only if the released APK has no additional SDKs or data flows**:
+These are the repository-level facts to use as a starting point; complete the final Data Safety form against the exact signed AAB, merged manifest and SDK versions:
 
 - Account creation: no. No account system exists. Therefore no account deletion flow is applicable. Local recordings can be deleted in the library or via Android media apps; app-private preferences are removed on uninstall.
 - Screen video and optional microphone audio are processed and stored locally. The app itself does not upload or share them. A user-initiated Android Share action can transfer a file to the selected third-party app; explain this in the privacy policy and the Play Data Safety responses if the form asks about user-directed sharing.
@@ -143,7 +143,7 @@ These are the correct answers for the current implementation state **only if the
 - Terms URL: host the full terms on the same developer-controlled domain and add an in-app openable link. Jurisdiction-specific legal review remains outstanding.
 - Target audience: general productivity/creator tool; not designed or marketed for children. Choose the actual intended adult/teen age bands in Play Console and complete Families/child-directed declarations truthfully; do not select a child audience to increase reach.
 - Content rating: complete the IARC questionnaire against the actual binary. Expected answers for app-supplied content: no violence, sexual content, gambling, controlled substances or user-to-user interaction; the app lets users capture arbitrary third-party content, so answer any user-generated-content question according to the exact wording and actual functionality. IARC, not the developer, assigns the final rating. Re-run if ads or new features change the content profile.
-- Ads declaration: No for MVP. Since no ads are served, no app-ads.txt file is currently applicable.
+- Ads declaration: answer Yes for a submitted binary that retains the optional rewarded test-ad placement; confirm against the exact uploaded variant. The source uses Google's official test IDs and does not earn publisher revenue. app-ads.txt becomes relevant when real publisher inventory is configured.
 - Foreground service declarations: include mediaProjection, mediaProcessing and microphone only if those features ship; complete each use case, user impact and demonstration video field accurately. Do not declare camera.
 
 ### app-ads.txt when advertising is introduced
@@ -336,7 +336,7 @@ Do not create hidden per-user telemetry. If app counters are introduced, aggrega
 | Localization | 5 languages human-reviewed; all strings resources | Translator sign-off + locale tests | OPEN |
 | Play policy | privacy URL live; Data Safety/IARC/FGS forms match binary | Play Console review packet | OPEN |
 | Signing | signed release AAB and verified upload key backup | CI artifact + offline recovery proof | OPEN |
-| Ads | none in MVP; if enabled, fill ≥80% and no recording/export interruptions | AdMob test track + interruption suite | N/A in MVP |
+| Ads | One optional rewarded test placement only; no banner/interstitial/app-open | AdMob test track + no-fill/interruption suite | OPEN |
 
 Any OPEN numeric gate blocks production rollout. An unmeasured target is not a pass.
 
@@ -351,7 +351,7 @@ Any OPEN numeric gate blocks production rollout. An unmeasured target is not a p
 - **DL-14.1:** Set conservative performance budgets as thresholds pending hardware measurement; do not publish them as achieved metrics.
 - **DL-14.2:** Use 256MiB as emergency free-storage reserve; stop and finalize through the existing encoder drain path.
 - **DL-14.3:** Keep degradation ladder in the order 1080p→720p, 30→24fps, facecam off, auto-polish off; do not claim unimplemented dynamic FPS/facecam controls.
-- **DL-14.4:** Treat ads failure as out-of-scope until AdMob is integrated; ads cannot block capture or export.
+- **DL-14.4:** The optional rewarded placement must remain non-blocking; ads cannot block capture or standard export and no-fill must leave the standard workflow available.
 - **DL-15.1:** Prioritize English, Amharic, Afaan Oromo, Somali and Tigrinya for Ethiopia-first distribution; machine drafts require fluent human review.
 - **DL-15.2:** Use 48dp touch targets, WCAG AA contrast and 200% font scaling as release criteria. Keep brand red for decorative use where contrast is insufficient.
 - **DL-15.3:** Do not advertise localization as complete while strings remain hard-coded.
