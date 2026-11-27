@@ -663,17 +663,28 @@ private fun RecorderHome(
             captureLauncher.launch(createProjectionIntent())
         }
     }
+    fun openNotificationSettings() {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra("android.provider.extra.APP_PACKAGE", context.packageName)
+            )
+        }.onFailure {
+            Toast.makeText(context, "Enable Screen Recorder Studio notifications in Android Settings.", Toast.LENGTH_LONG).show()
+        }
+    }
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) {
+        if (granted && ScreenCaptureService.canShowPersistentNotification(context)) {
             requestCapturePermission()
         } else {
             Toast.makeText(
                 context,
-                "Allow notifications to start recording. Screen Recorder Studio keeps the recording notification visible so you can see and stop an active session.",
+                "Allow Screen Recorder Studio notifications and enable its Screen recording channel before recording.",
                 Toast.LENGTH_LONG
             ).show()
+            if (granted) openNotificationSettings()
         }
     }
     fun beginCapture() {
@@ -688,9 +699,18 @@ private fun RecorderHome(
         }
         if (Build.VERSION.SDK_INT >= 33 && !hasNotificationPermission()) {
             notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            requestCapturePermission()
+            return
         }
+        if (!ScreenCaptureService.canShowPersistentNotification(context)) {
+            Toast.makeText(
+                context,
+                "Enable notifications and the Screen recording notification channel before starting. Recording will not run without its persistent notification.",
+                Toast.LENGTH_LONG
+            ).show()
+            openNotificationSettings()
+            return
+        }
+        requestCapturePermission()
     }
     LaunchedEffect(startCaptureRequest) {
         if (startCaptureRequest) {
