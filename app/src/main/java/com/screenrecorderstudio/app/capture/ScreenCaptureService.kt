@@ -9,6 +9,7 @@ import android.app.Service
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.Intent
+import android.content.Context
 import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -20,6 +21,7 @@ import org.json.JSONObject
 import java.io.File
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import com.screenrecorderstudio.app.MainActivity
@@ -341,14 +343,7 @@ class ScreenCaptureService : Service() {
         )
     }
 
-    private fun canShowPersistentNotification(): Boolean {
-        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL_ID)
-            if (channel == null || channel.importance == NotificationManager.IMPORTANCE_NONE) return false
-        }
-        return true
-    }
+    private fun canShowPersistentNotification(): Boolean = canShowPersistentNotification(this)
 
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
@@ -437,6 +432,15 @@ class ScreenCaptureService : Service() {
     }
 
     companion object {
+        fun canShowPersistentNotification(context: Context): Boolean {
+            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val manager = context.getSystemService(NotificationManager::class.java)
+                val channel = manager.getNotificationChannel(CHANNEL_ID)
+                if (channel == null || channel.importance == NotificationManager.IMPORTANCE_NONE) return false
+            }
+            return true
+        }
         const val ACTION_START = "com.screenrecorderstudio.app.capture.START"
         const val ACTION_QUERY_STATE = "com.screenrecorderstudio.app.capture.QUERY_STATE"
         const val ACTION_STOP = "com.screenrecorderstudio.app.capture.STOP"
