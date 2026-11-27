@@ -137,7 +137,7 @@ private fun formatDuration(durationMs: Long): String {
     return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
 }
 
-@OptIn(UnstableApi::class)
+@UnstableApi
 class MainActivity : ComponentActivity() {
     private val EXTRA_START_CAPTURE_FROM_OVERLAY = "start_capture_from_overlay"
     private val captureActive = mutableStateOf(false)
@@ -197,8 +197,7 @@ class MainActivity : ComponentActivity() {
             }
             if (captureActive.value) {
                 captureError.value = null
-                hideIdleFloatingControls()
-            } else {
+                hideIdleFloatingControls()            } else {
                 if (!captureStopping.value && floatingControlsEnabled.value) showIdleFloatingControls()
                 refreshRecordings()
             }
@@ -397,8 +396,7 @@ class MainActivity : ComponentActivity() {
                         overlayPermissionDisclosure.value = false
                         runCatching {
                             startActivity(
-                                Intent(
-                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Intent(                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                                     Uri.parse("package:$packageName")
                                 )
                             )
@@ -597,8 +595,7 @@ private fun RecorderHome(
     exportProgress: Int,
     exportError: String?,
     onDismissExportError: () -> Unit,
-    onCancelExport: () -> Unit,
-    rewardedAdReady: Boolean,
+    onCancelExport: () -> Unit,    rewardedAdReady: Boolean,
     canExport1440p: Boolean,
     onRewarded1440pRequest: (Uri, Long, Long) -> Unit,
     onExportVertical: (Uri, Long, Long) -> Unit,
@@ -797,8 +794,7 @@ private fun RecorderHome(
                         onExportVertical(selected.uri, trimStartMs.toLong(), trimEndMs.toLong())
                         trimRecording = null
                     }
-                ) { Text("Export vertical") }
-            },
+                ) { Text("Export vertical") }            },
             dismissButton = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { trimRecording = null }) { Text("Cancel") }
@@ -997,8 +993,7 @@ private fun RecorderHome(
                                 Text(
                                     when {
                                         recordingStopping -> "Saving…"
-                                        recording -> "Stop recording"
-                                        else -> "Record screen"
+                                        recording -> "Stop recording"                                        else -> "Record screen"
                                     },
                                     style = MaterialTheme.typography.titleMedium
                                 )
@@ -1198,100 +1193,3 @@ private fun RecorderSettingsScreen(
                 Text("Settings", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                SettingsGroup("Video quality", videoExpanded, { videoExpanded = !videoExpanded }) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Resolution", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        Box {
-                            TextButton(onClick = { qualityMenu = true }, enabled = !recording) {
-                                Text(when (captureQualityMode) { "720" -> "720p"; "1080" -> "1080p"; else -> "Auto" })
-                            }
-                            DropdownMenu(expanded = qualityMenu, onDismissRequest = { qualityMenu = false }) {
-                                DropdownMenuItem(text = { Text("Auto") }, onClick = { onCaptureQualityChanged("auto"); qualityMenu = false })
-                                DropdownMenuItem(text = { Text("720p") }, onClick = { onCaptureQualityChanged("720"); qualityMenu = false })
-                                DropdownMenuItem(text = { Text("1080p") }, onClick = { onCaptureQualityChanged("1080"); qualityMenu = false })
-                            }
-                        }
-                    }
-                }
-                SettingsGroup("Audio sources", audioExpanded, { audioExpanded = !audioExpanded }) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Microphone", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        Switch(checked = microphoneEnabled, onCheckedChange = onMicrophoneEnabledChanged, enabled = !recording)
-                    }
-                }
-                SettingsGroup("Floating controls", controlsExpanded, { controlsExpanded = !controlsExpanded }) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Show floating controls", style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                "Appears over other apps while recording",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant
-                            )
-                        }
-                        Switch(checked = floatingControlsEnabled, onCheckedChange = onFloatingControlsChanged, enabled = !recording)
-                    }
-                }
-                HorizontalDivider(color = colors.outlineVariant)
-                TextButton(onClick = onOpenPrivacy) { Text("Privacy & terms") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsGroup(
-    title: String,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    content: @Composable () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = colors.surface)
-    ) {
-        Column {
-            Row(
-                Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = if (expanded) "Collapse $title" else "Expand $title")
-            }
-            if (expanded) content()
-        }
-    }
-
-}
-
-@Composable
-private fun RecordingThumbnail(uri: Uri) {
-    val colors = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    val bitmap by produceState<android.graphics.Bitmap?>(initialValue = null, key1 = uri) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                context.contentResolver.loadThumbnail(uri, Size(144, 96), null)
-            }.getOrNull()
-        }
-    }
-    if (bitmap != null) {
-        Image(
-            bitmap = bitmap!!.asImageBitmap(),
-            contentDescription = "Video thumbnail",
-            modifier = Modifier.size(width = 88.dp, height = 56.dp)
-        )
-    } else {
-        Box(
-            modifier = Modifier.size(width = 88.dp, height = 56.dp).background(colors.surfaceVariant, RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Filled.VideoLibrary, contentDescription = null, tint = colors.onSurfaceVariant)
-        }
-    }
-}
