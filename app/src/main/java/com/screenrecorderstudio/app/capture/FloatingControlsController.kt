@@ -60,6 +60,7 @@ class FloatingControlsController(
     private val onError: (String, Throwable?) -> Unit = { _, _ -> },
     private val recording: Boolean = true,
     private val onStartRecording: () -> Unit = {},
+    private val onStartRecordingWithMicrophone: () -> Unit = onStartRecording,
     private val onOpenApp: () -> Unit = {},
     private val onDismiss: () -> Unit = {}
 ) {
@@ -101,6 +102,7 @@ class FloatingControlsController(
                     onMicrophoneToggle = onMicrophoneToggle,
                     onMarker = onMark,
                     onStartRecording = onStartRecording,
+                    onStartRecordingWithMicrophone = onStartRecordingWithMicrophone,
                     onOpenApp = onOpenApp,
                     onDragWindow = ::moveWindow,
                     onDragStart = {},
