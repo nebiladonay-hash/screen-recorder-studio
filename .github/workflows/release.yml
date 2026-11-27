@@ -71,6 +71,16 @@ jobs:
           echo "ANDROID_RELEASE_STORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
           echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
           echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+      - name: Require public privacy and terms pages
+        env:
+          PRIVACY_POLICY_URL_RELEASE: ${{ vars.PRIVACY_POLICY_URL_RELEASE }}
+          TERMS_OF_USE_URL_RELEASE: ${{ vars.TERMS_OF_USE_URL_RELEASE }}
+        run: |
+          set -euo pipefail
+          [[ "$PRIVACY_POLICY_URL_RELEASE" == https://* ]]
+          [[ "$TERMS_OF_USE_URL_RELEASE" == https://* ]]
+          curl --fail --silent --show-error --location --max-time 20 "$PRIVACY_POLICY_URL_RELEASE" -o /dev/null
+          curl --fail --silent --show-error --location --max-time 20 "$TERMS_OF_USE_URL_RELEASE" -o /dev/null
       - name: Build signed Android App Bundle
         env:
           ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
