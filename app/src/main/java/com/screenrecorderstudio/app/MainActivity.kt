@@ -290,8 +290,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun launchCaptureFromOverlay() {
+        hideIdleFloatingControls()
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(EXTRA_START_CAPTURE_FROM_OVERLAY, true)
+        }
+        startActivity(launchIntent)
+    }
+
     private fun showIdleFloatingControls() {
         if (!floatingControlsEnabled.value || captureActive.value || captureStopping.value ||
+            getSharedPreferences("recorder_settings", MODE_PRIVATE)
+                .getBoolean("floating_controls_hidden_for_session", false) ||
             !Settings.canDrawOverlays(this) || idleFloatingControls != null
         ) return
 
@@ -311,13 +322,14 @@ class MainActivity : ComponentActivity() {
             onMark = {},
             onStop = {},
             recording = false,
-            onStartRecording = {
-                hideIdleFloatingControls()
-                val launchIntent = Intent(this, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    putExtra(EXTRA_START_CAPTURE_FROM_OVERLAY, true)
-                }
-                startActivity(launchIntent)
+            onStartRecording = ::launchCaptureFromOverlay,
+            onStartRecordingWithMicrophone = {
+                getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
+                    .putBoolean("microphone_enabled", true)
+                    .apply()
+                microphoneEnabled.value = true
+                idleFloatingControls?.setMicrophoneMuted(false)
+                launchCaptureFromOverlay()
             },
             onOpenApp = {
                 startActivity(
@@ -334,10 +346,10 @@ class MainActivity : ComponentActivity() {
             },
             onDismiss = {
                 idleFloatingControls = null
+                // Hide only until this app process is relaunched; keep the OS overlay grant and setting.
                 getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
-                    .putBoolean("floating_controls_enabled", false)
+                    .putBoolean("floating_controls_hidden_for_session", true)
                     .apply()
-                floatingControlsEnabled.value = false
             }
         )
         controller.setMicrophoneMuted(!microphoneEnabled.value)
@@ -384,6 +396,8 @@ class MainActivity : ComponentActivity() {
         DiagnosticsReporter.initializeIfConsented(this)
         val recorderPreferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
         floatingControlsEnabled.value = recorderPreferences.getBoolean("floating_controls_enabled", true)
+        // A user dismissal is temporary; restore the bubble on the next app launch.
+        recorderPreferences.edit().putBoolean("floating_controls_hidden_for_session", false).apply()
         overlayPermissionDisclosure.value =
             recordingNoticeAccepted.value &&
             floatingControlsEnabled.value &&
