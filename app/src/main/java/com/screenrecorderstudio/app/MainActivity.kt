@@ -697,8 +697,8 @@ private fun RecorderHome(
     var trimStartMs by remember { mutableStateOf(0f) }
     var trimEndMs by remember { mutableStateOf(0f) }
     var showRewarded4kIntro by remember { mutableStateOf(false) }
-    LaunchedEffect(showLegal, showSettings, trimRecording) {
-        onLibraryVisibilityChanged(!showLegal && !showSettings && trimRecording == null)
+    LaunchedEffect(showLegal, showSettings, trimRecording, pendingDelete) {
+        onLibraryVisibilityChanged(!showLegal && !showSettings && trimRecording == null && pendingDelete == null)
     }
     LaunchedEffect(exportInProgress) {
         if (exportInProgress) {
