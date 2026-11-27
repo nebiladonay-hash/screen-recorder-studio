@@ -19,3 +19,8 @@
 
 # Preserve runtime-visible annotations used by Room and common reflection APIs.
 -keepattributes RuntimeVisibleAnnotations,RuntimeInvisibleAnnotations,AnnotationDefault
+
+# Google Mobile Ads and UMP ship their own consumer rules; retain only their public
+# SDK entry points used from app code and do not strip consent callback metadata.
+-keep class com.google.android.gms.ads.** { *; }
+-keep class com.google.android.ump.** { *; }
