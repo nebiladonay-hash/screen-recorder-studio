@@ -148,7 +148,7 @@ FEATURES
 • User-approved Android screen recording.
 • Persistent recording notification with Pause and Stop controls.
 • Optional microphone audio for spoken tutorials.
-• Optional draggable floating recording controls.
+• Draggable floating quick-start bubble and active recording controls, which can be disabled in Settings.
 • Pause, resume and add recording markers.
 • Auto, 720p and 1080p capture quality options, subject to device capability.
 • Trim recordings and export vertical 9:16 videos.
