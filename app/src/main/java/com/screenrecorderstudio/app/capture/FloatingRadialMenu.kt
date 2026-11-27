@@ -25,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -88,11 +87,6 @@ fun FloatingRadialMenu(
             change.consume()
             onDragWindow(amount.x.toInt(), amount.y.toInt())
         }
-    }
-
-    LaunchedEffect(expanded) {
-        onWindowSizeChanged(if (expanded) 164.dp.roundToPx() else 56.dp.roundToPx(),
-            if (expanded) 164.dp.roundToPx() else 56.dp.roundToPx())
     }
 
     Box(
