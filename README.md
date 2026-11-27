@@ -1,19 +1,23 @@
 # Screen Recorder Studio
 
-Native Android screen recorder built with Kotlin and Jetpack Compose.
+Native Android screen recorder for tutorial creators, built with Kotlin and Jetpack Compose.
 
 ## Current product behavior
 
-- Home dashboard with a compact Record Screen action, microphone and resolution quick settings, and a local recent-recordings list.
-- Android MediaProjection consent is required for every new recording session.
-- Recording is encoded locally as MP4 and saved through MediaStore under Movies/Screen Recorder Studio.
-- A foreground recording service owns the capture session and displays an ongoing notification with Pause/Resume and Stop controls.
-- Optional microphone capture is user-enabled and requires Android RECORD_AUDIO permission.
-- Floating Controls is enabled by default on a fresh install. The first launch shows a short disclosure and opens Android's Display over other apps settings only after the user selects Enable floating button. Once granted, the idle floating record button appears automatically whenever the app opens. The Settings switch remains available to turn it off or on.
-- The floating pill can be dragged; dismissing it removes only the overlay, not an active recording. During recording, the notification offers a Show controls action.
-- Recording list supports open, share, delete, trim and vertical 9:16 export.
-- No account system, no developer-operated recording upload, no AdMob SDK, and no active advertising units in the current release source.
+- Compact dashboard with Record Screen, Microphone and Resolution controls, plus a local Recent recordings list.
+- Screen capture starts only after the user requests it and approves Android's MediaProjection system dialog for that session.
+- Recordings are encoded locally as MP4 and saved through MediaStore under Movies/Screen Recorder Studio.
+- A foreground capture service owns the recording session and displays an ongoing notification with Pause/Resume and Stop controls.
+- Android 13+ notification permission is required before capture starts so the ongoing recording notification can be shown. If permission is denied, the app does not start a recording session.
+- Optional microphone audio is user-enabled and requires Android RECORD_AUDIO permission.
+- Floating Controls is enabled by default on a fresh install. A short in-app disclosure precedes the Android Display over other apps special-access setting. Once access is granted, the idle floating record button appears automatically when Screen Recorder Studio opens. The Settings switch remains available to disable or re-enable it.
+- The idle button starts the in-app recording flow; Android still requests MediaProjection approval for each session.
+- The active recording pill has a live timer, Pause/Resume, Stop, Microphone and Marker controls. Dragging it to the bottom remove target hides only the overlay; it does not stop capture. The active recording notification offers Show controls to restore it.
+- The local library supports open, share, delete, trim and vertical 9:16 export.
+- No user accounts, developer-operated recording upload, Google Mobile Ads SDK, or active ad units are present in the current release source.
 - Sentry is a dependency for optional, consent-gated development diagnostics. The signed Play release workflow deliberately builds with an empty SENTRY_DSN_RELEASE, so Sentry does not transmit diagnostics in that production bundle.
+- Internal playback audio capture is not implemented.
+- 1440p export is not implemented. The app's current capture presets are Auto, 720p and 1080p.
 
 ## Android baseline
 
@@ -30,7 +34,7 @@ Native Android screen recorder built with Kotlin and Jetpack Compose.
 
 The `implementation` branch runs `.github/workflows/android.yml`. It assembles debug and staging APKs, builds and validates a debug AAB, assembles a minified release APK for R8 validation, runs JVM unit tests and Android lint, then uploads the verified debug APK and debug AAB as separate artifacts.
 
-To download the installable test APK:
+To download the installable debug APK:
 1. Open the repository's Actions tab.
 2. Open the latest successful **Android build** run for the `implementation` branch.
 3. Under Artifacts, download `screen-recorder-studio-debug`.
@@ -47,27 +51,23 @@ The manual workflow is `.github/workflows/release.yml`. It produces `app-release
 - `ANDROID_RELEASE_KEY_ALIAS`
 - `ANDROID_RELEASE_KEY_PASSWORD`
 
-It also requires valid public HTTPS repository variables:
+It also requires public HTTPS repository variables:
+
 - `PRIVACY_POLICY_URL_RELEASE`
 - `TERMS_OF_USE_URL_RELEASE`
 
-Dispatch the workflow from Actions → Signed Play release bundle → Run workflow. Enter a versionCode higher than the last version uploaded to Play Console, and the corresponding versionName. The first upload may use versionCode 1 only if no version has previously been uploaded for this package.
+Dispatch the workflow from Actions → Signed Play release bundle → Run workflow. Enter a versionCode higher than the highest version already uploaded to Play Console, and the corresponding versionName. The first upload may use versionCode 1 only if no version has previously been uploaded for this package.
 
 The upload keystore must remain outside Git. Google Play App Signing must be enabled in Play Console; the upload key used by GitHub Actions must remain separate from Google's app-signing key. The GitHub workflow cannot verify the Play Console enrollment state.
 
-## Privacy and publication gates
+## Publication blockers
 
-- The current binary is ad-free. In Play Console, declare **No** under Ads for this binary.
-- No AdMob SDK or ad unit is integrated. Do not publish the app-ads.txt template with its placeholder publisher ID.
-- `docs/PRIVACY_POLICY.md` and `docs/TERMS_OF_USE.md` are drafts in this private repository, not public policy URLs. Publish them at public HTTPS addresses before running the signed release workflow.
-- Complete the MediaProjection, microphone and mediaProcessing foreground-service declarations in Play Console and provide demonstration video links.
-- Complete the Data Safety and IARC forms against the exact release binary.
-- If the Play developer account is a personal account created after 13 November 2023, complete the required closed test with at least 12 opted-in testers for 14 continuous days before applying for production access.
-- Complete real-device tests for screen capture, pause/resume, microphone synchronization, floating overlay, notification controls, storage exhaustion and vertical export before production rollout.
+- The repository is private. `docs/PRIVACY_POLICY.md` and `docs/TERMS_OF_USE.md` are not public URLs. Publish both at public HTTPS addresses and configure the release workflow variables before creating a signed release AAB.
+- Complete Play Console foreground-service declarations for mediaProjection, microphone and mediaProcessing, with reviewer demonstration video links.
+- Complete Data Safety, Ads, target-audience and IARC declarations against the exact signed release binary.
+- The current release is ad-free and not monetized. Play Console Ads declaration must be **No** for this binary. Do not publish `docs/app-ads.txt.template` with its placeholder publisher ID.
+- Configure the four upload-key secrets, enroll in Play App Signing and verify the upload-key / app-signing-key separation.
+- If the personal developer account was created after 13 November 2023, complete the closed-test requirement of at least 12 testers continuously opted in for at least 14 days before applying for production access.
+- Complete real-device testing for capture, pause/resume, microphone synchronization, automatic idle bubble, drag-to-remove, notification controls, low storage, and vertical export.
 
-## Known product limitations
-
-- Internal playback audio capture is not implemented.
-- The 1440p rewarded-export incentive is not implemented; the app currently supports Auto, 720p and 1080p capture/export.
-- AdMob and UMP consent are not integrated. This build is not monetized.
-- Real-device acceptance testing and legal review remain required.
+See `docs/PLAY_CONSOLE_SUBMISSION_PACK.md` for the nine-block declarations, reviewer copy, store listing, screenshot plan and final submission gate.
