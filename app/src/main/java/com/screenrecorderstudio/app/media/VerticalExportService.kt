@@ -16,7 +16,7 @@ import androidx.core.app.ServiceCompat
 import com.screenrecorderstudio.app.MainActivity
 import com.screenrecorderstudio.app.R
 
-@UnstableApi
+@androidx.annotation.OptIn(UnstableApi::class)
 class VerticalExportService : Service() {
     private var exportManager: VerticalExportManager? = null
     private var finished = false
