@@ -817,6 +817,10 @@ private fun RecorderHome(
             diagnosticsAvailable = diagnosticsAvailable,
             diagnosticsEnabled = diagnosticsEnabled,
             onDiagnosticsChanged = onDiagnosticsChanged,
+            privacyOptionsRequired = AdsController.privacyOptionsRequired,
+            onShowPrivacyOptions = {
+                AdsController.showPrivacyOptions(context) {}
+            },
             privacyPolicyUrl = privacyPolicyUrl,
             termsOfUseUrl = termsOfUseUrl
         )
