@@ -1,0 +1,213 @@
+# Screen Recorder Studio — Play Publication & AdMob Readiness
+
+Audit date: 27 November 2026  
+Branch: implementation  
+Application ID: com.screenrecorderstudio.app  
+Target / compile SDK: 36 / 36  
+Monetization in current source: no Google Mobile Ads SDK and no active ad units.
+
+This audit separates repository evidence from Play Console and AdMob state that the GitHub connection cannot inspect. Do not submit an AAB while a blocking row in Block 9 is FAIL or UNKNOWN.
+
+## Block 1 — Eligibility hard gates
+
+| Gate | Evidence / decision | Result |
+|---|---|---|
+| targetSdk | app/build.gradle.kts: targetSdk = 36, compileSdk = 36 | PASS |
+| minSdk | app/build.gradle.kts: minSdk = 29 | PASS |
+| 64-bit ABI | No app-authored native code or ABI exclusions. Prior APK inspected had no packaged .so files. Final signed AAB still requires bundletool and Play pre-launch verification. | UNKNOWN until AAB validation |
+| Production AAB | .github/workflows/release.yml builds :app:bundleRelease and uploads app-release.aab | PASS workflow; artifact pending signed build |
+| Play App Signing | Must enroll in Play App Signing. Google app-signing key must be separate from the upload key. Console state is not accessible. | UNKNOWN |
+| Keystore hygiene | Workflow decodes upload keystore from ANDROID_RELEASE_KEYSTORE_BASE64 to runner temp only. No keystore is committed. | PASS at current tree; keep checking future commits |
+| Package | com.screenrecorderstudio.app | PASS |
+| Version | Initial Play release versionCode 1 / versionName 1.0.0. Gradle now accepts VERSION_CODE and VERSION_NAME. Increment code by 1 for every subsequent Play upload. | PASS |
+
+Release workflow is manual. Required GitHub Actions secrets: ANDROID_RELEASE_KEYSTORE_BASE64, ANDROID_RELEASE_STORE_PASSWORD, ANDROID_RELEASE_KEY_ALIAS, ANDROID_RELEASE_KEY_PASSWORD. Missing secrets intentionally fail the release job. The workflow accepts a versionCode input and signs the AAB with the upload key. Do not commit the keystore or passwords.
+
+## Block 2 — Foreground service declaration
+
+Play Console path: Monitor and improve → Policy and programs → App content → Foreground service permissions. The exact card label can vary as Play Console UI changes.
+
+MediaProjection declaration text:
+
+> Screen Recorder Studio is a user-initiated screen-recording utility. Recording starts only after the user taps Record Screen (or the optional idle floating record control) and approves Android's system MediaProjection consent dialog for that session. The app then runs ScreenCaptureService as a mediaProjection foreground service for the active recording, creates a virtual display and encodes the visible screen to a local MP4 in Movies/Screen Recorder Studio. A persistent foreground-service notification remains visible throughout recording and provides an explicit Stop action; the user can also stop from the app or floating controls. Recording ends when the user selects Stop, revokes the Android projection session, or Android terminates the service. The app has no boot-triggered, hidden or unattended screen capture path. Screen content is processed and stored locally and is not uploaded to a developer server.
+
+Manifest declarations that must match:
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+
+    <service
+        android:name=".capture.ScreenCaptureService"
+        android:exported="false"
+        android:foregroundServiceType="mediaProjection|microphone" />
+
+    <service
+        android:name=".media.VerticalExportService"
+        android:exported="false"
+        android:foregroundServiceType="mediaProcessing" />
+
+Declare microphone separately because the capture service uses it only when the user enables microphone audio and grants RECORD_AUDIO. Declare mediaProcessing because vertical export runs in its own foreground media-processing service. Do not declare camera; no camera permission or facecam feature is in the current app.
+
+Notification accuracy: the current notification uses setOngoing(true), so it is intended to remain ongoing and is not swipe-dismissible. Do not tell Play reviewers that swiping it away stops recording. The explicit Stop action ends the session. A MediaProjection revocation also ends the session.
+
+Review video: record a continuous 45–90 second demonstration. Show launch, user tapping Record Screen, Android MediaProjection approval, the ongoing notification, switching to another normal app, Pause and Resume, Stop, returning to Screen Recorder Studio, and opening the saved local MP4 from Recent recordings. Include optional floating controls only if they are enabled in the submitted build. Host the video on an unlisted YouTube URL or an accessible MP4 link and paste it into the Play declaration. This video is not yet available.
+
+## Block 3 — Data Safety answers
+
+The production release workflow deliberately leaves SENTRY_DSN_RELEASE blank, so the production binary produced by that workflow does not initialize Sentry. No AdMob SDK or ad unit is present.
+
+| Data type | Collected / shared | Purpose | Optional / required | Encrypted in transit | Deletion |
+|---|---|---|---|---|---|
+| Screen recordings / screen content | Not collected by developer or uploaded. Saved locally in Android MediaStore. A user can explicitly share a selected URI to a destination app using Android Sharesheet. | Core recording function | Recording is user-initiated | N/A for local storage; selected destination controls its own transfer | Delete in Recent recordings or any Android media app |
+| Microphone audio | Not collected by developer or uploaded. Written only into a local MP4 when enabled. | Optional narration | Optional; Android permission required | N/A for local storage | Delete the associated local MP4 |
+| Advertising ID / AAID | No; no AdMob SDK or AD_ID permission in current source | None | N/A | N/A | N/A |
+| IP / approximate location for advertising | No ad requests; no location permission declared | None | N/A | N/A | N/A |
+| Ad interactions / ad diagnostics | No ad SDK or ad units | None | N/A | N/A | N/A |
+| Crash / ANR diagnostics (Sentry) | Release workflow deliberately does not pass SENTRY_DSN_RELEASE; no Sentry initialization or transmission in that release | None in current production build | Disabled in release | No transfer in current release | No remote event exists; if Sentry is enabled in a future build, disclose the actual event schema and retention |
+| Accounts / account identifiers | No account service or login | None | N/A | N/A | No account deletion flow applies |
+| Payment / financial data | None | None | N/A | N/A | N/A |
+| Location, contacts, messages, camera | Not requested in current manifest or used in current app | None | N/A | N/A | N/A |
+
+The app’s Android Share action can hand the selected local video to the destination the user chooses. That transfer is user-directed and handled by the selected destination app; it is not a developer cloud upload.
+
+Privacy policy URL: NOT LIVE. Proposed URL after the GitHub Pages site is enabled and the policy placeholders are completed: https://nebiladonay-hash.github.io/screen-recorder-studio/privacy-policy.html. Do not enter the proposed URL in Play Console until it loads publicly over HTTPS, contains the real developer identity and monitored privacy contact, and has no placeholders.
+
+Account deletion statement: no accounts can be created in the current app, so there is no account deletion flow. Local recordings can be deleted from the app library or any Android media app. App-private preferences and cache are removed on uninstall; shared MediaStore videos remain until the user deletes them.
+
+## Block 4 — MediaProjection justification
+
+> Screen Recorder Studio's core function is screen recording. Recording is always initiated by the user through the Record Screen control or optional floating record control and cannot begin until the user approves Android's system MediaProjection consent dialog for that session. A persistent foreground-service notification is shown for the entire recording session and contains an explicit Stop action. The user can stop recording from the app, the floating controls or the notification; Android can also revoke the projection session, which ends capture. The app has no boot-triggered, hidden or unattended screen recording capability. Recorded video and optional microphone audio are saved locally, and no recording content is uploaded to a server; a user may separately choose an Android Share destination.
+
+## Block 5 — AdMob placement audit
+
+Current binary: no AdMob SDK, no active ad units, no banners, no interstitials and no rewarded ads. Play Console Ads declaration for this binary must be No.
+
+| Format | Placement | Trigger | Closeable within 15s? | Accidental-click protection |
+|---|---|---|---|---|
+| Banner | None implemented | None | N/A | No active ad |
+| Interstitial | None implemented | None | N/A | No active ad |
+| Rewarded | None implemented | None | N/A | No active ad |
+
+Hard-rule audit: no pre-splash interstitial, no mid-task interstitial, no ad over content, no fake close control, no custom refresh and no outside-app ads. These are N/A because no ads are served.
+
+Future monetization decision: do not add ads until a non-essential reward exists. First proposed format is opt-in rewarded video for one 1440p export, only after 1440p is implemented; standard 1080p recording/export remains unrestricted. The reward is granted only after completed playback, never for clicking. No interstitial is planned for MVP. If an ad fails to fill, recording, saving, trimming and export must continue unchanged.
+
+## Block 6 — app-ads.txt
+
+Not applicable to the present no-ad build. When an AdMob account and production ad units exist, publish this exact template at the root of the same developer website entered in the Play listing:
+
+    google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0
+
+Replace pub-XXXXXXXXXXXXXXXX with the real publisher ID shown in AdMob → Settings. Never publish the placeholder. Host at https://YOUR_DEVELOPER_DOMAIN/app-ads.txt. If root-domain hosting is unavailable, Google documents Firebase Hosting as an alternative; publish to https://YOUR_PROJECT_ID.web.app/app-ads.txt and use https://YOUR_PROJECT_ID.web.app as the Play developer website. Allow at least 24 hours, then verify the crawler status in AdMob → Apps → app-ads.txt. Google describes app-ads.txt as recommended, not a prerequisite for serving ads.
+
+## Block 7 — Closed testing gate
+
+Condition: personal developer accounts created after 13 November 2023 must complete a closed test with at least 12 testers opted in continuously for at least 14 days before applying for production access. Account creation date and the current Play Console test state cannot be inspected here.
+
+Tester checklist:
+1. Recruit at least 12 real testers with active Google accounts and Android devices compatible with minSdk 29.
+2. Add them to the closed-test track or its Google Group.
+3. Each tester opens the opt-in URL while signed into the Google account they will use to install the test.
+4. Confirm each person appears as opted in; invitations alone do not count.
+5. Keep at least 12 testers opted in continuously for 14 complete consecutive days. Do not remove them or close the track during this interval.
+6. Ask testers to install through Google Play closed testing and use the app throughout the period.
+7. Keep daily records of devices, OS versions, app version, tests run, feedback and defects.
+
+Internal production-promotion thresholds (engineering targets, not Google policy thresholds):
+
+| Metric | Gate |
+|---|---:|
+| Crash-free sessions | ≥99.5% |
+| User-perceived ANR rate | ≤0.30% |
+| Recording finalization success | ≥98.0% |
+| Vertical export success | ≥98.0% |
+| MediaProjection start success after user grants consent | ≥98.0% |
+| Permission denial | Measure and review; denial is a valid user choice, not an automatic release failure |
+| Ad fill | N/A while ads are absent; if ads are introduced, target ≥70% over 7 days while ad failure never blocks core tasks |
+
+Any failed recording/export gate blocks production even if the 14-day period is complete.
+
+## Block 8 — Store listing and content rating
+
+Title: Screen Recorder Studio
+
+Short description: Record screen tutorials, trim clips and export vertical videos on your device.
+
+Full description:
+
+Screen Recorder Studio helps you record mobile app walkthroughs and turn them into vertical 9:16 videos on your phone.
+
+Tap Record Screen, approve Android's screen-capture prompt and switch to the app you want to demonstrate. Keep recording controls available through the ongoing notification or optional floating controls. Pause, resume and add markers while you work.
+
+When your recording is ready, open it from Recent recordings. Trim the beginning or end, create a vertical 9:16 composition and review the result before sharing it.
+
+FEATURES
+• User-approved Android screen recording.
+• Persistent recording notification with Pause and Stop controls.
+• Optional microphone audio for spoken tutorials.
+• Optional draggable floating recording controls.
+• Pause, resume and add recording markers.
+• Auto, 720p and 1080p capture quality options, subject to device capability.
+• Trim recordings and export vertical 9:16 videos.
+• Local recording library with open, share and delete actions.
+• No account required; no cloud recording upload in this version.
+
+IMPORTANT
+Android asks for permission before each screen-recording session. Microphone audio and floating controls are optional and require their respective Android permissions. Some apps and secure surfaces block screen capture. Export time and available quality depend on your device and storage. You are responsible for obtaining any consent required by local law and respecting copyright when recording and sharing content.
+
+Content-rating answers for app-supplied content:
+- Contains ads: No, for the present no-ad binary.
+- Sexual content / nudity: No app-supplied content.
+- Violence / gore: No app-supplied content.
+- Gambling: No.
+- Controlled substances: No.
+- Strong language: No app-supplied content.
+- User-to-user interaction: No.
+- In-app user posts / community content: No. Sharing invokes Android Sharesheet; there is no hosted feed or social community.
+- Screen recording: Yes, this is the utility function; it is not itself an age-rating category.
+- Data collection: no AdMob; no account; videos stay local; release Sentry DSN is intentionally unset.
+
+Complete the actual IARC form and use the rating it assigns; do not guess the final rating. The app is not designed for children. Select target audience groups that match actual marketing and users.
+
+Screenshot plan (capture from the actual submission build):
+1. Home dashboard with compact Record Screen control and Recent recordings.
+2. Android MediaProjection system consent prompt.
+3. Active recording in another app with the ongoing notification visible.
+4. Expanded floating recording pill showing Pause, Stop, Microphone and Marker.
+5. Recent recordings list showing thumbnail, filename, duration, size and menu.
+6. Trim screen with real start/end controls and preview.
+7. Actual completed 9:16 export preview.
+8. Local library with the Share action.
+
+Feature graphic: 1024 × 500 px; charcoal/coral design; one genuine screenshot of a real 9:16 export; headline “Record. Compose. Share.” Do not show unshipped functions, Play badges, invented ratings or misleading screenshots.
+
+## Block 9 — Final pre-submission gate
+
+| Check | State | Required resolution |
+|---|---|---|
+| targetSdk 36 / minSdk 29 | PASS | None |
+| 64-bit verified in signed AAB | UNKNOWN | Inspect final AAB with bundletool and Play pre-launch report |
+| Signed release AAB workflow exists | PASS | Run after four upload-key secrets are configured |
+| Signed production AAB artifact exists | UNKNOWN | Dispatch release workflow and verify artifact |
+| Play App Signing enrollment | UNKNOWN | Confirm in Play Console App integrity |
+| Upload key is separate and backed up | UNKNOWN | Generate, back up securely, configure secrets and test upload |
+| Package name fixed | PASS | Preserve com.screenrecorderstudio.app |
+| VersionCode increment strategy | PASS | Supply higher code on every release dispatch |
+| Manifest FGS types | PASS in source | Inspect merged manifest in final AAB |
+| Play FGS declarations | UNKNOWN | Complete declaration for mediaProjection, microphone and mediaProcessing |
+| FGS demo video | UNKNOWN | Record and provide public video URL |
+| Data Safety saved in Play Console | UNKNOWN | Complete using the exact production binary and SDK set |
+| Public privacy-policy URL | FAIL | Complete developer identity/contact and publish a public HTTPS page |
+| Public Terms URL | FAIL | Complete contact/jurisdiction and publish after legal review |
+| Account deletion | PASS | No account service exists |
+| AdMob / ad units | PASS for no-ad release | Declare No ads |
+| Rewarded monetization | NOT IMPLEMENTED | Requires a real non-essential reward feature and SDK integration |
+| app-ads.txt | N/A for no-ad release | Publish once real AdMob publisher ID and developer site exist |
+| Personal-account 12 / 14-day gate | UNKNOWN | Check account creation date and Play testing Dashboard |
+| IARC rating | UNKNOWN | Complete questionnaire; use assigned rating |
+| Store screenshots | UNKNOWN | Capture 5–8 genuine screenshots from submission build |
+
+Submission is blocked until every applicable UNKNOWN / FAIL row is resolved.
