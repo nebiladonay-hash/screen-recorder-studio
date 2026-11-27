@@ -700,6 +700,12 @@ private fun RecorderHome(
     LaunchedEffect(showLegal, showSettings, trimRecording) {
         onLibraryVisibilityChanged(!showLegal && !showSettings && trimRecording == null)
     }
+    LaunchedEffect(exportInProgress) {
+        if (exportInProgress) {
+            showRewarded4kIntro = false
+            trimRecording = null
+        }
+    }
     val context = LocalContext.current
     val secureScreen = showLegal || showSettings || trimRecording != null || pendingDelete != null || !recordingNoticeAccepted
     DisposableEffect(secureScreen) {
@@ -823,7 +829,6 @@ private fun RecorderHome(
                     onClick = {
                         val selected = trimRecording
                         showRewarded4kIntro = false
-                        trimRecording = null
                         if (selected != null) {
                             onRewarded4kRequest(selected.uri, trimStartMs.toLong(), trimEndMs.toLong())
                         }
