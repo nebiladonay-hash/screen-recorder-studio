@@ -17,6 +17,10 @@ concurrency:
 jobs:
   assemble:
     runs-on: ubuntu-latest
+    env:
+      SENTRY_DSN_DEBUG: ${{ vars.SENTRY_DSN_DEBUG }}
+      SENTRY_DSN_STAGING: ${{ vars.SENTRY_DSN_STAGING }}
+      SENTRY_DSN_RELEASE: ${{ vars.SENTRY_DSN_RELEASE }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
