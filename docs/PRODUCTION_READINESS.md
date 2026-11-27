@@ -135,10 +135,10 @@ These are the repository-level facts to use as a starting point; complete the fi
 
 - Account creation: no. No account system exists. Therefore no account deletion flow is applicable. Local recordings can be deleted in the library or via Android media apps; app-private preferences are removed on uninstall.
 - Screen video and optional microphone audio are processed and stored locally. The app itself does not upload or share them. A user-initiated Android Share action can transfer a file to the selected third-party app; explain this in the privacy policy and the Play Data Safety responses if the form asks about user-directed sharing.
-- Advertising: **No** in this MVP. No AdMob dependency/request exists. Do not mark “contains ads” until ad delivery is actually integrated.
-- Analytics: no analytics SDK. Optional Sentry diagnostics are user opt-in and variant-dependent. When a DSN is configured and a user opts in, disclose crash reports, ANR/app-performance diagnostics and relevant device/app metadata as collected/shared by the final SDK configuration. The actual Play form must be completed from a final SDK network audit, not this template.
-- Location, contacts, messages, photos outside user-selected MediaStore items, camera, payment information and account identifiers are not requested or collected by the current app.
-- Data is not sold. No personalized advertising exists in MVP. Re-evaluate before adding any SDK, ad unit or cloud feature.
+- Advertising: Google Mobile Ads SDK 25.5.0 and UMP are integrated with Google's test IDs and one user-triggered rewarded placement for optional 1440p export. No banner, interstitial or app-open ad is implemented. Select Yes for the Play Ads declaration when this placement is present in the submitted binary. The SDK may collect/share IP-derived approximate location, app interactions, diagnostics and device/account identifiers as described in Google's current Play data disclosure.
+- Analytics and diagnostics: Google Mobile Ads SDK data categories must be declared for any build containing that SDK. Optional Sentry diagnostics are user opt-in and variant-dependent. When a DSN is configured and a user opts in, disclose sanitized crash/ANR diagnostics and relevant device/app metadata as collected/shared by the final SDK configuration. Complete the actual Play form against the exact SDKs, merged manifest and final binary.
+- No precise-location, contacts, messages, camera, payment or account-service permission is requested. Google Mobile Ads may infer approximate location from IP and may process device/account identifiers as described above; do not omit these SDK data categories.
+- The current ad unit IDs are Google's test IDs and do not earn publisher revenue. Re-evaluate ad personalization, sharing and SDK processing before replacing them with production publisher IDs or adding another advertising/analytics SDK.
 - Privacy policy URL: **OPEN — no public URL has been configured**. Play requires a public, active privacy-policy link even where an app declares no data collection. Host the complete policy on a stable HTTPS developer-owned website, link it in Play Console and from the in-app Privacy & terms screen. Do not submit a fabricated URL.
 - Terms URL: host the full terms on the same developer-controlled domain and add an in-app openable link. Jurisdiction-specific legal review remains outstanding.
 - Target audience: general productivity/creator tool; not designed or marketed for children. Choose the actual intended adult/teen age bands in Play Console and complete Families/child-directed declarations truthfully; do not select a child audience to increase reach.
@@ -148,7 +148,7 @@ These are the repository-level facts to use as a starting point; complete the fi
 
 ### app-ads.txt when advertising is introduced
 
-No file is needed in the no-ads MVP. Once a Google AdMob account and real ad units are configured, obtain the publisher ID from the AdMob account and host this line at the exact root path of the developer website:
+The current source uses Google's test identifiers and has no production publisher ID or monetized inventory, so do not publish a placeholder. Once real AdMob publisher inventory is configured, obtain the publisher ID from the AdMob account and host this line at the exact root path of the developer website:
 
 ```text
 google.com, pub-<YOUR_ADMOB_PUBLISHER_ID>, DIRECT, f08c47fec0942fa0
