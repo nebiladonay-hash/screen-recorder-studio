@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.widget.Toast
 import android.widget.VideoView
 import android.widget.MediaController
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -572,6 +573,16 @@ private fun RecorderHome(
     var trimStartMs by remember { mutableStateOf(0f) }
     var trimEndMs by remember { mutableStateOf(0f) }
     val context = LocalContext.current
+    val secureScreen = showLegal || trimRecording != null || !recordingNoticeAccepted
+    DisposableEffect(secureScreen) {
+        val activityWindow = (context as? Activity)?.window
+        val wasSecure = activityWindow?.attributes?.flags
+            ?.and(WindowManager.LayoutParams.FLAG_SECURE) != 0
+        if (secureScreen) activityWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose {
+            if (!wasSecure) activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
     val overlayPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
@@ -745,7 +756,7 @@ private fun RecorderHome(
                 Text("Screen recording may capture private information, conversations, and copyrighted material.\n\nOnly record people when you have the consent required by applicable law. Some jurisdictions require every participant's consent before recording conversations.\n\nYou are responsible for having permission to record, use, and distribute the content you capture. Protected content may not be recordable.\n\nRecord transparently. Respect other people's privacy and intellectual property.")
             },
             confirmButton = {
-                TextButton(onClick = onAcceptRecordingNotice) { Text("I understand") }
+                TextButton(onClick = onAcceptRecordingNotice) { Text("I Agree") }
             }
         )
     }
