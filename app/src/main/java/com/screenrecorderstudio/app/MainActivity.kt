@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
@@ -117,6 +118,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val Accent = Color(0xFFE53935)
+
+private fun Context.findActivity(): Activity? {
+    var current: Context = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        val next = current.baseContext
+        if (next === current) break
+        current = next
+    }
+    return current as? Activity
+}
 
 private fun formatDuration(durationMs: Long): String {
     val totalSeconds = durationMs / 1000
@@ -839,7 +851,7 @@ private fun RecorderHome(
             onDiagnosticsChanged = onDiagnosticsChanged,
             privacyOptionsRequired = AdsController.privacyOptionsRequired,
             onShowPrivacyOptions = {
-                AdsController.showPrivacyOptions(context) {}
+                context.findActivity()?.let { activity -> AdsController.showPrivacyOptions(activity) {} }
             },
             privacyPolicyUrl = privacyPolicyUrl,
             termsOfUseUrl = termsOfUseUrl

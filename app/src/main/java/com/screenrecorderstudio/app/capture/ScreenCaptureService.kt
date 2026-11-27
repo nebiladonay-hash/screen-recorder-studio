@@ -22,7 +22,6 @@ import java.io.File
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import com.screenrecorderstudio.app.MainActivity
 import com.screenrecorderstudio.app.R
@@ -47,6 +46,11 @@ class ScreenCaptureService : Service() {
         override fun run() {
             val activeEngine = engine
             if (activeEngine != null && !shuttingDown) {
+                if (!canShowPersistentNotification()) {
+                    sendCaptureError("The recording notification was disabled. The recording is being finalized and stopped.")
+                    stopCapture()
+                    return
+                }
                 if (activeEngine.isStoragePressureCritical()) {
                     sendCaptureError("Storage is critically low. The recording is being finalized now.")
                     stopCapture()
