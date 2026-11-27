@@ -294,6 +294,20 @@ class MainActivity : ComponentActivity() {
         idleFloatingControls = null
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (!Settings.canDrawOverlays(this)) {
+            hideIdleFloatingControls()
+        } else if (
+            floatingControlsEnabled.value &&
+            !captureActive.value &&
+            !captureStopping.value &&
+            !startCaptureRequested.value
+        ) {
+            showIdleFloatingControls()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager

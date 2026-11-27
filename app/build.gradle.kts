@@ -12,6 +12,11 @@ val releaseSigningReady = listOf(
     releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword
 ).all { !it.isNullOrBlank() }
 
+val appVersionCode = providers.gradleProperty("VERSION_CODE").orNull?.toIntOrNull() ?: 1
+val appVersionName = providers.gradleProperty("VERSION_NAME").orNull ?: "1.0.0"
+require(appVersionCode > 0) { "VERSION_CODE must be a positive integer" }
+require(appVersionName.isNotBlank()) { "VERSION_NAME must not be blank" }
+
 fun quotedBuildConfig(value: String): String =
     "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
@@ -23,8 +28,8 @@ android {
         applicationId = "com.screenrecorderstudio.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
