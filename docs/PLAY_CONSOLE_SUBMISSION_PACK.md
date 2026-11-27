@@ -2,7 +2,7 @@
 
 Audit date: 27 November 2026  
 Branch: implementation  
-Current repository head at audit: 9457b412267ba8d924657f1dbd2a23038495682f  
+Audit source: implementation branch as of 27 November 2026; update this date and re-audit after material code or SDK changes.  
 Package: com.screenrecorderstudio.app  
 Current SDK: minSdk 29; targetSdk 36; compileSdk 36
 
@@ -82,7 +82,7 @@ Record one continuous 60–120 second video from the actual submission build. Sh
 
 ## Block 3 — Data Safety form: current production binary
 
-**Current release configuration:** no Google Mobile Ads SDK; no ad units; no AD_ID permission; no account service; no cloud recording upload. The Sentry SDK dependency exists in the source, but the signed Play release workflow sets SENTRY_DSN_RELEASE to an empty value; DiagnosticsReporter does not initialize or transmit without a DSN. Development diagnostics are consent-gated and are not configured in the production workflow.
+**Current source configuration:** Google Mobile Ads SDK 25.5.0 and UMP are included, with Google's official test app ID and test rewarded-ad unit ID. The app can request a rewarded ad only after the user explicitly chooses the optional 1440p export upgrade. The release workflow passes SENTRY_DSN_RELEASE from GitHub Actions variables; Sentry reports are off unless a DSN is configured and the user enables the diagnostics switch.
 
 | Data type | Collected/shared by developer in current release? | Purpose | Optional/required | Encrypted in transit | Deletion route |
 |---|---|---|---|---|---|
@@ -96,7 +96,7 @@ Record one continuous 60–120 second video from the actual submission build. Sh
 | Payment / financial information | No payment processing | None | N/A | N/A | N/A |
 | Location, contacts, messages, camera | Not requested or collected | None | N/A | N/A | N/A |
 
-**Exact current Data Safety declaration:** answer that the app does not collect or share any of the required user data types. Do not declare screen content or microphone media as collected merely because the user records it locally. Android Sharesheet hands a selected URI to a destination app only after the user chooses that destination; that external destination's processing is not a developer cloud upload by Screen Recorder Studio.
+**Data Safety action:** do not submit a blanket 'no data collected' declaration. Include the Google Mobile Ads SDK data categories above for the version that contains the SDK. Confirm the exact SDK version's disclosure and the final merged manifest in the signed AAB. Do not mark screen content or microphone media as developer-collected merely because the user records it locally: those files remain in MediaStore unless the user explicitly shares them. Android Sharesheet transfers the selected URI to the user's chosen destination app.
 
 **Privacy policy URL:** NOT LIVE. The repository is private, so repository document URLs are not public privacy-policy URLs. Publish docs/PRIVACY_POLICY.md at a public HTTPS website, then set GitHub Actions variable PRIVACY_POLICY_URL_RELEASE to that URL. The release workflow checks the URL and requires a successful HTTPS response. Do not submit until a real public URL is saved in Play Console and tested outside a logged-in GitHub session.
 
@@ -108,7 +108,7 @@ Screen Recorder Studio's core function is screen recording. Recording is always 
 
 ## Block 5 — AdMob placement audit
 
-**Current production binary:** zero AdMob SDKs and zero active ad units. The exact Play Console Ads declaration for this binary is **No**. Do not select Yes simply because an AdMob plan exists.
+**Current source binary:** Google Mobile Ads SDK + UMP are included, and a user-triggered rewarded test ad is offered for the optional 1440p export. There are no banner, interstitial or app-open placements. Because an ad can be displayed in this configuration, answer the Play Console Ads declaration **Yes** for a binary that retains this placement. Re-check against the exact submitted variant.
 
 | Format | Current placement | Trigger | Closeable within 15 seconds? | Accidental-click protection |
 |---|---|---|---|---|
@@ -129,7 +129,7 @@ The app currently cannot be monetized through AdMob because no AdMob SDK, app ID
 
 ## Block 6 — app-ads.txt
 
-Current release has no ads, so app-ads.txt is not applicable yet. The template is docs/app-ads.txt.template. When AdMob is integrated, replace the placeholder publisher ID with the real ID copied from AdMob → Settings and publish this exact line:
+Current source uses test ad IDs only and has no production publisher ID or monetized inventory. app-ads.txt is not ready until a real AdMob publisher ID is configured. The template is docs/app-ads.txt.template. When production AdMob inventory is configured, replace the placeholder publisher ID with the real ID copied from AdMob → Settings and publish this exact line:
 
     google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0
 
@@ -195,7 +195,7 @@ Android asks for permission before each screen-recording session. Android 13 and
 
 | Topic | Answer for this app |
 |---|---|
-| Ads | No, current binary has no ads or advertising SDK |
+| Ads | Yes for the current source configuration: optional rewarded test ad can be displayed; verify exact submitted binary |
 | Sexual content / nudity | No app-supplied sexual content or nudity |
 | Violence / gore | No app-supplied violence or gore |
 | Strong language | No app-supplied strong language |
@@ -205,7 +205,7 @@ Android asks for permission before each screen-recording session. Android 13 and
 | In-app public UGC feed | No |
 | User recordings | The app creates local recordings; users may explicitly share a selected file through Android Sharesheet to another app |
 | Screen recording | Yes, core utility capability; not itself a content-rating category |
-| Data collection | No required user data types collected or shared in the current production release |
+| Data collection | Google Mobile Ads SDK data categories must be declared; user recordings remain local unless shared by the user; Sentry is optional and consent-gated |
 
 Complete the IARC questionnaire in Play Console against the actual app. Use the rating IARC assigns; do not invent a rating. The app is not designed for children. The precise target-age groups must match real product design and marketing; the account's selection is not visible here and must be checked before saving.
 
@@ -237,14 +237,14 @@ Feature graphic spec: 1024 × 500 px; charcoal/coral design; use a genuine captu
 | Manifest foreground-service types | PASS in source | Confirm merged manifest from signed AAB |
 | Play foreground-service declarations | UNKNOWN | Complete mediaProjection, microphone and mediaProcessing declarations |
 | FGS demo video links | FAIL | Record and publish the 60–120 second reviewer demonstration |
-| Data Safety saved in Play Console | UNKNOWN | Submit exact no-collection answers against the final signed binary |
+| Data Safety saved in Play Console | UNKNOWN | Complete the form using Google Mobile Ads SDK 25.5.0 disclosures and the exact merged manifest / signed AAB |
 | Public privacy policy URL | FAIL | Publish docs/PRIVACY_POLICY.md at public HTTPS URL; set PRIVACY_POLICY_URL_RELEASE |
 | Public terms URL | FAIL | Publish docs/TERMS_OF_USE.md at public HTTPS URL after legal review; set TERMS_OF_USE_URL_RELEASE |
 | Account deletion requirement | PASS | No accounts exist |
 | Ads declaration | PASS for current binary | Select No; update if AdMob is integrated in a later binary |
 | AdMob app ID / units | N/A | No ads SDK integrated; not monetized |
 | Rewarded monetization | NOT IMPLEMENTED | 1440p reward cannot be offered until 1440p export exists and SDK is integrated |
-| app-ads.txt | N/A now / future required for verified inventory | Replace publisher placeholder only after AdMob account exists |
+| app-ads.txt | NOT READY | Replace publisher placeholder only after real AdMob publisher ID and developer website exist |
 | 12 testers / 14 days | UNKNOWN | Check personal account creation date and Play closed-test dashboard |
 | IARC rating | UNKNOWN | Complete IARC questionnaire in Play Console |
 | Target audience | UNKNOWN | Select actual intended age groups; confirm not child-directed |
