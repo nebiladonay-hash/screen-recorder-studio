@@ -158,6 +158,8 @@ class MainActivity : ComponentActivity() {
     private val exportInProgress = mutableStateOf(false)
     private val exportProgress = mutableStateOf(0)
     private val exportError = mutableStateOf<String?>(null)
+    private val libraryScreenVisible = mutableStateOf(true)
+    private var pendingExportInterstitial = false
     private val exportStateReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
@@ -172,6 +174,16 @@ class MainActivity : ComponentActivity() {
                     exportInProgress.value = false
                     exportProgress.value = 100
                     refreshRecordings()
+                    val adPrefs = getSharedPreferences("ads_preferences", MODE_PRIVATE)
+                    val completedSinceAd = adPrefs.getInt("completed_exports_since_interstitial", 0) + 1
+                    if (completedSinceAd >= 2) {
+                        adPrefs.edit().putInt("completed_exports_since_interstitial", 0)
+                            .putBoolean("pending_export_interstitial", true).apply()
+                        pendingExportInterstitial = true
+                        window.decorView.postDelayed({ showPendingExportInterstitialIfReady() }, 900)
+                    } else {
+                        adPrefs.edit().putInt("completed_exports_since_interstitial", completedSinceAd).apply()
+                    }
                 }
                 VerticalExportService.ACTION_FAILED -> {
                     exportInProgress.value = false
@@ -232,11 +244,21 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    private fun canExport1440p(): Boolean {
+    private fun showPendingExportInterstitialIfReady() {
+        val prefs = getSharedPreferences("ads_preferences", MODE_PRIVATE)
+        if (!pendingExportInterstitial && !prefs.getBoolean("pending_export_interstitial", false)) return
+        if (!libraryScreenVisible.value || captureActive.value || captureStopping.value ||
+            exportInProgress.value || isFinishing || !hasWindowFocus()) return
+        pendingExportInterstitial = false
+        prefs.edit().putBoolean("pending_export_interstitial", false).apply()
+        AdsController.showPostExportInterstitial(this)
+    }
+
+    private fun canExport4k(): Boolean {
         val memoryInfo = ActivityManager.MemoryInfo()
         getSystemService(ActivityManager::class.java).getMemoryInfo(memoryInfo)
         val thermalStatus = getSystemService(PowerManager::class.java).currentThermalStatus
-        return memoryInfo.totalMem >= 4_500L * 1024L * 1024L &&
+        return memoryInfo.totalMem >= 8L * 1024L * 1024L * 1024L &&
             thermalStatus < PowerManager.THERMAL_STATUS_SEVERE
     }
 
@@ -363,6 +385,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        showPendingExportInterstitialIfReady()
         val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
         val permissionPrompted = preferences.getBoolean("floating_controls_permission_prompted", false)
         if (!Settings.canDrawOverlays(this)) {
@@ -515,9 +538,9 @@ class MainActivity : ComponentActivity() {
                     termsOfUseUrl = BuildConfig.TERMS_OF_USE_URL,
                     onCancelExport = { cancelVerticalExport() },
                     rewardedAdReady = AdsController.rewardedAdReady,
-                    canExport1440p = canExport1440p(),
-                    onRewarded1440pRequest = { uri, startMs, endMs ->
-                        AdsController.show1440pReward(
+                    canExport4k = canExport4k(),
+                    onRewarded4kRequest = { uri, startMs, endMs ->
+                        AdsController.show4kReward(
                             this,
                             onRewardEarned = { startVerticalExport(uri, startMs, endMs, highResolution = true) },
                             onUnavailable = {
@@ -530,6 +553,7 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                     onExportVertical = { uri, startMs, endMs -> startVerticalExport(uri, startMs, endMs) },
+                    onLibraryVisibilityChanged = { libraryScreenVisible.value = it },
                     onOpenRecording = { uri ->
                         startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                     },
