@@ -7,7 +7,6 @@ on:
         description: "Play versionCode (must be higher than the last uploaded version)"
         required: true
         type: string
-        default: "1"
       version_name:
         description: "Human-readable versionName"
         required: true
@@ -90,6 +89,7 @@ jobs:
           TERMS_OF_USE_URL_RELEASE: ${{ vars.TERMS_OF_USE_URL_RELEASE }}
           ADMOB_APP_ID_RELEASE: ""
           ADMOB_REWARDED_UNIT_ID_RELEASE: ""
+          SENTRY_DSN_RELEASE: ""
           STRIPE_PUBLISHABLE_KEY_RELEASE: ${{ vars.STRIPE_PUBLISHABLE_KEY_RELEASE }}
         run: |
           set -euo pipefail
@@ -97,10 +97,34 @@ jobs:
             -PVERSION_CODE="$VERSION_CODE" \
             -PVERSION_NAME="$VERSION_NAME" \
             :app:bundleRelease
-      - name: Verify AAB exists
+      - name: Verify AAB signature, bundle validity and native ABIs
+        shell: bash
         run: |
-          test -s app/build/outputs/bundle/release/app-release.aab
-          ls -lh app/build/outputs/bundle/release/app-release.aab
+          set -euo pipefail
+          AAB="app/build/outputs/bundle/release/app-release.aab"
+          test -s "$AAB"
+          jarsigner -verify "$AAB"
+          BUNDLETOOL_VERSION="1.18.3"
+          BUNDLETOOL="$RUNNER_TEMP/bundletool-all-${BUNDLETOOL_VERSION}.jar"
+          curl --fail --silent --show-error --location "https://github.com/google/bundletool/releases/download/${BUNDLETOOL_VERSION}/bundletool-all-${BUNDLETOOL_VERSION}.jar" -o "$BUNDLETOOL"
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $BUNDLETOOL" | sha256sum --check
+          java -jar "$BUNDLETOOL" validate --bundle="$AAB"
+          NATIVE_ABIS="$(unzip -Z1 "$AAB" | awk -F/ '$2 == "lib" && $4 ~ /\\.so$/ { print $1 "/" $3 }' | sort -u)"
+          if [[ -z "$NATIVE_ABIS" ]]; then
+            echo "No native shared libraries found; the bundle is ABI-agnostic."
+          else
+            printf '%s\\n' "$NATIVE_ABIS"
+            while IFS= read -r MODULE_ABI; do
+              [[ -n "$MODULE_ABI" ]] || continue
+              MODULE="${MODULE_ABI%%/*}"
+              ABI="${MODULE_ABI#*/}"
+              case "$ABI" in
+                armeabi-v7a) grep -qx "$MODULE/arm64-v8a" <<<"$NATIVE_ABIS" || { echo "Missing arm64-v8a in $MODULE"; exit 1; } ;;
+                x86) grep -qx "$MODULE/x86_64" <<<"$NATIVE_ABIS" || { echo "Missing x86_64 in $MODULE"; exit 1; } ;;
+              esac
+            done <<<"$NATIVE_ABIS"
+          fi
+          ls -lh "$AAB"
       - uses: actions/upload-artifact@v4
         with:
           name: screen-recorder-studio-release-aab
