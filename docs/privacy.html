@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="index,follow">
+<title>Screen Recorder Studio — Privacy Policy</title>
+<style>
+:root{color-scheme:light dark;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#121212;color:#f4f4f4}
+body{margin:0;background:#121212;color:#f4f4f4;line-height:1.65}
+main{max-width:760px;margin:0 auto;padding:40px 24px 72px}
+h1,h2{line-height:1.25}h1{font-size:2rem;margin-bottom:8px}h2{font-size:1.15rem;margin-top:32px}
+small,.muted{color:#bdbdbd}.accent{color:#ff8a80}
+section{border-top:1px solid #383838;padding-top:18px;margin-top:24px}
+a{color:#ff8a80}
+</style>
+</head>
+<body>
+<main>
+<p class="accent">SCREEN RECORDER STUDIO</p>
+<h1>Privacy Policy</h1>
+<p class="muted">Last updated: 27 November 2026</p>
+<p><strong>Your recordings are processed locally. The app does not upload your screen recordings to our servers.</strong> This policy describes the app's local storage and the limited third-party services included in this build.</p>
+
+<section>
+<h2>1. Information the app processes</h2>
+<p><strong>Screen and microphone content.</strong> When you start a recording and approve Android's MediaProjection prompt, Android provides the screen content to the app's capture service. If you enable microphone recording and grant RECORD_AUDIO, microphone audio is captured as part of the local recording. Recordings are saved to the device in Movies/Screen Recorder Studio using Android MediaStore. The app does not operate a recording-upload or account service.</p>
+<p><strong>Recording metadata.</strong> The app reads local video names, durations, sizes and creation dates to display your library. Marker timestamps are kept in app-private storage and associated with recordings on the device.</p>
+<p><strong>Permissions and device state.</strong> Android permissions are used only for the related function: screen capture, optional microphone capture, a visible ongoing notification, and an optional floating control overlay. The app checks available storage and device thermal/memory conditions to avoid starting or exporting when the selected operation is not supported.</p>
+</section>
+
+<section>
+<h2>2. Storage, sharing and deletion</h2>
+<p>Original and exported videos are written to the shared Movies/Screen Recorder Studio media collection. They remain on the device until you delete them. Shared media files may remain after uninstall and can be removed using the app's library or Android's media/file management tools. App-private preferences and marker metadata are removed when Android uninstalls the app. Android backup is disabled for this app.</p>
+<p>A video leaves the device only when you explicitly choose an Android share/open action or when a third-party application you choose receives the file. Screen Recorder Studio does not automatically transmit recordings.</p>
+</section>
+
+<section>
+<h2>3. Advertising and consent</h2>
+<p>This build integrates Google Mobile Ads and Google's User Messaging Platform (UMP). UMP refreshes the consent state at app launch and presents any required privacy message before ad requests are made. When consent permits, the app may request a Google rewarded test ad that you explicitly choose from the 1440p export option. No interstitial or app-open ads are implemented. A rewarded export upgrade is granted only from Google's earned-reward callback, not when an ad is clicked or opened.</p>
+<p>This source build uses Google's official test AdMob application and rewarded-ad identifiers only. Google may process ad request information, device identifiers, approximate network information, diagnostics and ad interactions under its own terms and privacy disclosures. You can manage applicable ad consent choices through the in-app Ad privacy options entry when UMP indicates that it is required. No ad request is made when UMP does not permit it.</p>
+<p>Google privacy information: <a href="https://policies.google.com/privacy">Google Privacy Policy</a> and <a href="https://developers.google.com/admob/android/privacy">Google UMP documentation</a>.</p>
+</section>
+
+<section>
+<h2>4. Optional crash and ANR diagnostics</h2>
+<p>Crash and ANR reporting is off by default. It is initialized only after you enable the diagnostics switch in Privacy &amp; Terms. If enabled, Sentry receives technical diagnostic events such as app version, Android version, stack traces and failure details to help diagnose stability issues. The app disables user identifiers, request data, view hierarchy and screenshots, and strips user, request and breadcrumb fields before sending. Screen recordings, microphone audio and screenshots are not attached by this app.</p>
+<p>You can turn diagnostics off at any time in the app. Turning it off closes the Sentry client for the current process.</p>
+</section>
+
+<section>
+<h2>5. Security and protected content</h2>
+<p>Recording starts only after you approve Android's system screen-capture prompt. A visible foreground notification remains active throughout capture and includes controls to pause, resume and stop. The app refuses to start capture when the notification cannot be displayed. The app does not use Accessibility Services to observe other apps, does not record secretly, and does not circumvent DRM or secure surfaces.</p>
+</section>
+
+<section>
+<h2>6. Children's privacy</h2>
+<p>Screen Recorder Studio is a general-purpose utility and is not designed as a service for children. The publisher does not knowingly collect personal information from children through an account service; the app does not provide accounts or a cloud recording service.</p>
+</section>
+
+<section>
+<h2>7. Changes and contact</h2>
+<p>This policy may be updated when the app's behavior or third-party SDK configuration changes. The effective date above will be revised when a material change is made. For privacy questions or requests, contact the publisher through the <a href="https://github.com/nebiladonay-hash/screen-recorder-studio/issues">Screen Recorder Studio support issue tracker</a>.</p>
+</section>
+</main>
+</body>
+</html>
