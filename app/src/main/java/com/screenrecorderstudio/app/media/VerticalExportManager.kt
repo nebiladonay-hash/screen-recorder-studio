@@ -34,7 +34,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
-@UnstableApi
+@androidx.annotation.OptIn(UnstableApi::class)
 class VerticalExportManager(
     context: Context,
     private val onProgress: (Int) -> Unit,
