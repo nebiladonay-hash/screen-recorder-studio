@@ -167,7 +167,7 @@ Any recording or export reliability threshold failure blocks promotion regardles
 
 **Title (22/30):** Screen Recorder Studio
 
-**Short description (74/80):** Record screen tutorials, trim clips and export vertical videos on your device.
+**Short description (78/80):** Record screen tutorials, trim clips and export vertical videos on your device.
 
 **Full description:**
 
