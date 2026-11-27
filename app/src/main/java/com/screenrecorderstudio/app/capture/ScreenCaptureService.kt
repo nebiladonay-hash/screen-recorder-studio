@@ -26,7 +26,7 @@ import androidx.core.app.ServiceCompat
 import com.screenrecorderstudio.app.MainActivity
 import com.screenrecorderstudio.app.R
 
-@UnstableApi
+@androidx.annotation.OptIn(UnstableApi::class)
 class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
     private var engine: ScreenCaptureEngine? = null
