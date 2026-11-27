@@ -100,6 +100,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.screenrecorderstudio.app.capture.ScreenCaptureService
+import com.screenrecorderstudio.app.ads.AdsController
 import com.screenrecorderstudio.app.capture.FloatingControlsController
 import com.screenrecorderstudio.app.diagnostics.DiagnosticsReporter
 import com.screenrecorderstudio.app.legal.LegalScreen
@@ -512,6 +513,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+        AdsController.requestConsentAndInitialize(this)
     }
 }
 
