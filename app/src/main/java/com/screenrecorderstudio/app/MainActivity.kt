@@ -306,6 +306,7 @@ class MainActivity : ComponentActivity() {
                     .putBoolean("microphone_enabled", enabled)
                     .apply()
                 microphoneEnabled.value = enabled
+                idleFloatingControls?.setMicrophoneMuted(!enabled)
             },
             onMark = {},
             onStop = {},
