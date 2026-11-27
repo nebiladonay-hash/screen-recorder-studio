@@ -609,14 +609,15 @@ private fun RecorderHome(
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (!granted) {
+        if (granted) {
+            requestCapturePermission()
+        } else {
             Toast.makeText(
                 context,
-                "Notifications are off. Screen recording will continue, but its notification may be hidden from the notification drawer.",
+                "Allow notifications to start recording. Screen Recorder Studio keeps the recording notification visible so you can see and stop an active session.",
                 Toast.LENGTH_LONG
             ).show()
         }
-        requestCapturePermission()
     }
     fun beginCapture() {
         showQualityMenu = false

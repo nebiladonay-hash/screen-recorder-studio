@@ -211,3 +211,10 @@ Feature graphic: 1024 × 500 px; charcoal/coral design; one genuine screenshot o
 | Store screenshots | UNKNOWN | Capture 5–8 genuine screenshots from submission build |
 
 Submission is blocked until every applicable UNKNOWN / FAIL row is resolved.
+
+
+## Current implementation addendum — 27 November 2026
+
+The authoritative Play Console copy and full nine-block submission gate are now in `docs/PLAY_CONSOLE_SUBMISSION_PACK.md`. That pack includes the three foreground-service types currently in the manifest, the first-run floating-button disclosure, the no-AdMob/no-ads state, the closed-testing conditions, store listing copy, screenshot plan, and the combined submission gate.
+
+Current binary policy state: no AdMob SDK or active ad unit; declare **No** under Play Console Ads until a later build actually integrates an ads SDK. The current release workflow intentionally builds with an empty Sentry DSN. Public HTTPS privacy-policy and terms URLs remain blocking because the repository itself is private.
