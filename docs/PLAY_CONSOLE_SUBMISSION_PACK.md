@@ -88,10 +88,10 @@ Record one continuous 60–120 second video from the actual submission build. Sh
 |---|---|---|---|---|---|
 | Screen recordings / screen content | No. Files stay in local Android MediaStore; not sent to developer servers. | Core recording | User-initiated | N/A: no transmission by this app | Delete from app library or Android media app |
 | Microphone audio | No. Optional audio is mixed into the local MP4 only. | Optional narration | Optional; user toggle and RECORD_AUDIO permission | N/A: no transmission by this app | Delete associated MP4 |
-| Advertising ID / AAID | No; no ad SDK or AD_ID permission | None | N/A | N/A | N/A |
-| IP address / approximate location | No advertising or analytics requests in the current release | None | N/A | N/A | N/A |
-| Ad interactions / ad diagnostics | No ads or ad SDK | None | N/A | N/A | N/A |
-| Crash / ANR diagnostics | No in the release workflow: SENTRY_DSN_RELEASE is empty | None in production binary | Consent-gated only in other builds if a DSN is supplied | No release transmission | No remote release events exist |
+| Approximate location (IP-derived) | Google Mobile Ads SDK automatically collects/shares IP address, which may estimate general location | Advertising, analytics and fraud prevention | Subject to UMP consent and SDK request state; verify final binary | TLS in transit, per Google's disclosure | Google's privacy controls |
+| App interactions | Google Mobile Ads SDK automatically collects/shares app launches, taps and ad/video views | Advertising, analytics and fraud prevention | Subject to UMP consent and SDK request state; verify final binary | TLS in transit, per Google's disclosure | Google's privacy controls |
+| App info and performance / diagnostics | Google Mobile Ads SDK automatically collects/shares crash logs, app launch time, hang rate and energy-use diagnostics | Advertising, analytics and fraud prevention | Subject to UMP consent and SDK request state; verify final binary | TLS in transit, per Google's disclosure | Google's privacy controls |
+| Device or other identifiers | Google Mobile Ads SDK may collect Android Advertising ID (where permitted), App Set ID and applicable account-related identifiers | Advertising, analytics and fraud prevention | AAID collection is optional; inspect merged manifest and SDK configuration | TLS in transit, per Google's disclosure | Android advertising ID settings and Google's privacy controls |\n| Crash / ANR diagnostics (Sentry) | Only when SENTRY_DSN_RELEASE is configured and the user enables diagnostics; events are sanitized by the app | Stability diagnostics | Optional; off by default and consent-gated | HTTPS/TLS | User can disable future reports; retention depends on Sentry project settings |
 | Account identifiers / credentials | No accounts or sign-in | None | N/A | N/A | No account deletion flow applies |
 | Payment / financial information | No payment processing | None | N/A | N/A | N/A |
 | Location, contacts, messages, camera | Not requested or collected | None | N/A | N/A | N/A |
@@ -114,18 +114,9 @@ Screen Recorder Studio's core function is screen recording. Recording is always 
 |---|---|---|---|---|
 | Banner | None | None | N/A | No ad rendered |
 | Interstitial | None | None | N/A | No full-screen ad rendered |
-| Rewarded | None | None | N/A | No incentive or ad rendered |
+| Rewarded | Optional 1440p vertical export upgrade | User explicitly taps the rewarded 1440p option | **Not guaranteed by app code.** Google controls creative duration and close-button timing; test actual creatives. If <=15 seconds is mandatory, disable placement until verified. | Standard Google rewarded-ad UI; no fake close control |
 
-**Hard-rule result for the current binary:** no pre-splash or app-exit interstitial; no ad between a tap and its requested action; no ad beside interactive controls; no overlay ad; no custom refresh; no fake close control; no out-of-app ad. All are absent because there is no ad SDK.
-
-**Future monetization plan — not implemented and not to be declared in the present store listing:**
-- Primary format: opt-in rewarded video for one 1440p vertical export after 1440p output is actually implemented. The reward is granted only after the full rewarded video completion callback, never on click. Standard screen recording, 1080p export, trim and local save remain free and usable.
-- Interstitial: none for initial launch. If later added, one interstitial only after a successful export has completed and the user has returned to the library, at no more than one per three completed exports. Never at launch, during capture, during export, or between an action tap and its requested task.
-- Frequency: no more than one interstitial per three completed exports; rewarded is opt-in and not forced.
-- No-fill: skip the ad and continue the same workflow. No blank ad slot, blocking modal, fake retry, or feature lock.
-- Full-screen ad controls: use the SDK's standard close control and respect its close availability; never draw a custom fake dismiss button.
-
-The app currently cannot be monetized through AdMob because no AdMob SDK, app ID or ad unit has been integrated. That is the current truthful release state.
+**Hard-rule result:** no pre-splash or app-exit interstitial; no ad during capture/export or between a normal action tap and its result; no ad beside interactive controls; no overlay ad; no custom refresh; no fake close control; no outside-app ads. The only placement is an opt-in rewarded ad after a separate explicit user choice for the optional 1440p export. If no ad is available or it fails to show, standard export remains available. The reward callback is guarded to grant the upgrade only once after Google reports earned reward.\n\n**Test-only status:** the source contains Google's official sample app and rewarded IDs; these are for development/testing and do not earn publisher revenue. Do not treat a test-ID build as a monetized production release. Production monetization requires real publisher configuration and a fresh privacy/Data Safety review.\n\n**Full-screen close timing:** app code uses the Google SDK's standard rewarded UI and cannot force an ad creative to expose its close control by 15 seconds. Verify actual test/production creatives on supported devices. If <=15 seconds is mandatory and cannot be verified, disable the rewarded placement rather than claim compliance.
 
 ## Block 6 — app-ads.txt
 
@@ -159,7 +150,7 @@ Internal release thresholds (engineering gates, not Google policy thresholds):
 | MediaProjection start success after consent is granted | ≥98.0% |
 | MediaProjection consent denial | ≤25% of consent attempts; if higher, investigate onboarding friction. A user's refusal is valid and must never be bypassed. |
 | Overlay permission refusal | Monitor separately; overlay is optional and refusal must not block in-app recording. |
-| Ad fill | N/A in this no-ad build; after ads are integrated, target ≥70% across 7 days, and no-fill must never block recording/export. |
+| Ad fill | Not a gate for test-ad fill; regardless of fill, standard export must remain available and no-fill must never block recording/export. |
 
 Any recording or export reliability threshold failure blocks promotion regardless of the 14-day tester period.
 
@@ -241,9 +232,9 @@ Feature graphic spec: 1024 × 500 px; charcoal/coral design; use a genuine captu
 | Public privacy policy URL | FAIL | Publish docs/PRIVACY_POLICY.md at public HTTPS URL; set PRIVACY_POLICY_URL_RELEASE |
 | Public terms URL | FAIL | Publish docs/TERMS_OF_USE.md at public HTTPS URL after legal review; set TERMS_OF_USE_URL_RELEASE |
 | Account deletion requirement | PASS | No accounts exist |
-| Ads declaration | PASS for current binary | Select No; update if AdMob is integrated in a later binary |
-| AdMob app ID / units | N/A | No ads SDK integrated; not monetized |
-| Rewarded monetization | NOT IMPLEMENTED | 1440p reward cannot be offered until 1440p export exists and SDK is integrated |
+| Ads declaration | OPEN | Select Yes for a submitted binary that contains the optional rewarded test-ad placement; re-check the exact variant |
+| AdMob app ID / units | TEST IDS ONLY | Google's sample IDs are in source; configure production IDs only after publisher setup and privacy review |
+| Rewarded close timing | OPEN | SDK creative timing is not controlled by app code; verify <=15 seconds or disable the placement if mandatory |
 | app-ads.txt | NOT READY | Replace publisher placeholder only after real AdMob publisher ID and developer website exist |
 | 12 testers / 14 days | UNKNOWN | Check personal account creation date and Play closed-test dashboard |
 | IARC rating | UNKNOWN | Complete IARC questionnaire in Play Console |
