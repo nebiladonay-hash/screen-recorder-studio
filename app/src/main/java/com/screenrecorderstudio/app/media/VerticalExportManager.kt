@@ -69,7 +69,7 @@ class VerticalExportManager(
         }
     }
 
-    fun export(sourceUri: Uri, startMs: Long = 0L, endMs: Long = 0L): Boolean {
+    fun export(sourceUri: Uri, startMs: Long = 0L, endMs: Long = 0L, highResolution: Boolean = false): Boolean {
         if (transformer != null) return false
         cancelled = false
         return try {
@@ -89,9 +89,21 @@ class VerticalExportManager(
             appContext.getSystemService(ActivityManager::class.java).getMemoryInfo(memoryInfo)
             val thermalLimited = appContext.getSystemService(PowerManager::class.java).currentThermalStatus >=
                 PowerManager.THERMAL_STATUS_SEVERE
+            val supports1440p = memoryInfo.totalMem >= 4_500L * 1024L * 1024L && !thermalLimited
+            check(!highResolution || supports1440p) {
+                "This device cannot safely render 1440p right now. The standard vertical export is still available."
+            }
             val use720p = memoryInfo.totalMem <= 3_500L * 1024L * 1024L || thermalLimited
-            val outputWidth = if (use720p) 720 else 1080
-            val outputHeight = if (use720p) 1280 else 1920
+            val outputWidth = when {
+                highResolution -> 1440
+                use720p -> 720
+                else -> 1080
+            }
+            val outputHeight = when {
+                highResolution -> 2560
+                use720p -> 1280
+                else -> 1920
+            }
             // Fit the complete source uniformly inside the 9:16 canvas. Never stretch or crop
             // the tutorial content; the blurred background fills any remaining space.
             val foregroundScale = VerticalCompositionLayout.fitScale(
