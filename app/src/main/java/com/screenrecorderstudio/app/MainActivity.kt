@@ -330,6 +330,7 @@ class MainActivity : ComponentActivity() {
         val recorderPreferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
         floatingControlsEnabled.value = recorderPreferences.getBoolean("floating_controls_enabled", true)
         overlayPermissionDisclosure.value =
+            recordingNoticeAccepted.value &&
             floatingControlsEnabled.value &&
             !recorderPreferences.getBoolean("floating_controls_permission_prompted", false) &&
             !Settings.canDrawOverlays(this) &&
@@ -422,6 +423,12 @@ class MainActivity : ComponentActivity() {
                         getSharedPreferences("privacy", MODE_PRIVATE).edit()
                             .putBoolean("recording_notice_accepted", true).apply()
                         recordingNoticeAccepted.value = true
+                        val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
+                        overlayPermissionDisclosure.value =
+                            floatingControlsEnabled.value &&
+                            !preferences.getBoolean("floating_controls_permission_prompted", false) &&
+                            !Settings.canDrawOverlays(this) &&
+                            !captureActive.value
                     },
                     recordings = recordings.value,
                     exportInProgress = exportInProgress.value,
@@ -624,6 +631,14 @@ private fun RecorderHome(
     }
     fun beginCapture() {
         showQualityMenu = false
+        if (!recordingNoticeAccepted) {
+            Toast.makeText(
+                context,
+                "Read and acknowledge the recording notice before starting a recording.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
         if (Build.VERSION.SDK_INT >= 33 && !hasNotificationPermission()) {
             notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
