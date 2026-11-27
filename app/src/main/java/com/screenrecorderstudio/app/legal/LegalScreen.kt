@@ -66,7 +66,7 @@ fun LegalScreen(
     val sections = listOf(
         LegalAccordion(
             "Privacy",
-            "Your recordings are saved on this device in Movies/Screen Recorder Studio. No account or cloud recording upload is provided. Optional crash and ANR reports remain off unless you explicitly enable them."
+            "Recordings are saved on this device in Movies/Screen Recorder Studio. The app does not upload recordings or require an account. Google Mobile Ads and UMP may process ad request, device and consent data when ads are available; only Google's test app and rewarded ad IDs are configured in this build. Optional Sentry crash and ANR diagnostics remain off unless you explicitly enable them."
         ),
         LegalAccordion(
             "Permissions",
@@ -75,6 +75,10 @@ fun LegalScreen(
         LegalAccordion(
             "Copyright",
             "Respect copyright, confidentiality and other people's consent. Some places require every participant's consent before recording conversations. Protected apps and secure surfaces remain protected; this app does not bypass DRM or recording restrictions."
+        ),
+        LegalAccordion(
+            "Terms of Use",
+            "Use Screen Recorder Studio only for lawful, authorized recording. Do not use it to harass, stalk, violate confidentiality, or redistribute copyrighted material without permission. Do not attempt to bypass DRM, secure surfaces, or platform recording restrictions. You are responsible for obtaining consent and all rights required for captured content. The software is provided as-is to the extent permitted by law; mandatory consumer rights remain unaffected. We may restrict access to the app for abuse or unlawful use."
         ),
         LegalAccordion(
             "Data & liability",
