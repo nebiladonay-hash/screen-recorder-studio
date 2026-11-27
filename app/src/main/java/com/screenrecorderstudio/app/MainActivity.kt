@@ -105,6 +105,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.screenrecorderstudio.app.capture.ScreenCaptureService
 import com.screenrecorderstudio.app.ads.AdsController
+import com.screenrecorderstudio.app.ads.ExportInterstitialFrequencyCap
 import com.screenrecorderstudio.app.capture.FloatingControlsController
 import com.screenrecorderstudio.app.diagnostics.DiagnosticsReporter
 import com.screenrecorderstudio.app.legal.LegalScreen
@@ -175,14 +176,17 @@ class MainActivity : ComponentActivity() {
                     exportProgress.value = 100
                     refreshRecordings()
                     val adPrefs = getSharedPreferences("ads_preferences", MODE_PRIVATE)
-                    val completedSinceAd = adPrefs.getInt("completed_exports_since_interstitial", 0) + 1
-                    if (completedSinceAd >= 2) {
-                        adPrefs.edit().putInt("completed_exports_since_interstitial", 0)
-                            .putBoolean("pending_export_interstitial", true).apply()
+                    val decision = ExportInterstitialFrequencyCap.onSuccessfulExport(
+                        adPrefs.getInt("completed_exports_since_interstitial", 0)
+                    )
+                    adPrefs.edit().putInt(
+                        "completed_exports_since_interstitial",
+                        decision.completedSinceLastAd
+                    ).apply()
+                    if (decision.shouldShowAd) {
+                        adPrefs.edit().putBoolean("pending_export_interstitial", true).apply()
                         pendingExportInterstitial = true
                         window.decorView.postDelayed({ showPendingExportInterstitialIfReady() }, 900)
-                    } else {
-                        adPrefs.edit().putInt("completed_exports_since_interstitial", completedSinceAd).apply()
                     }
                 }
                 VerticalExportService.ACTION_FAILED -> {
@@ -383,6 +387,11 @@ class MainActivity : ComponentActivity() {
         idleFloatingControls = null
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) window.decorView.post { showPendingExportInterstitialIfReady() }
+    }
+
     override fun onResume() {
         super.onResume()
         showPendingExportInterstitialIfReady()
@@ -537,7 +546,6 @@ class MainActivity : ComponentActivity() {
                     privacyPolicyUrl = BuildConfig.PRIVACY_POLICY_URL,
                     termsOfUseUrl = BuildConfig.TERMS_OF_USE_URL,
                     onCancelExport = { cancelVerticalExport() },
-                    rewardedAdReady = AdsController.rewardedAdReady,
                     canExport4k = canExport4k(),
                     onRewarded4kRequest = { uri, startMs, endMs ->
                         AdsController.show4kReward(
@@ -553,7 +561,10 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                     onExportVertical = { uri, startMs, endMs -> startVerticalExport(uri, startMs, endMs) },
-                    onLibraryVisibilityChanged = { libraryScreenVisible.value = it },
+                    onLibraryVisibilityChanged = {
+                        libraryScreenVisible.value = it
+                        if (it) window.decorView.post { showPendingExportInterstitialIfReady() }
+                    },
                     onOpenRecording = { uri ->
                         startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                     },
@@ -653,7 +664,6 @@ private fun RecorderHome(
     exportError: String?,
     onDismissExportError: () -> Unit,
     onCancelExport: () -> Unit,
-    rewardedAdReady: Boolean,
     canExport4k: Boolean,
     onRewarded4kRequest: (Uri, Long, Long) -> Unit,
     onExportVertical: (Uri, Long, Long) -> Unit,
