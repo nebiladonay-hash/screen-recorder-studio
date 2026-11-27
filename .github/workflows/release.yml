@@ -87,7 +87,7 @@ jobs:
           ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
           PRIVACY_POLICY_URL_RELEASE: ${{ vars.PRIVACY_POLICY_URL_RELEASE }}
           TERMS_OF_USE_URL_RELEASE: ${{ vars.TERMS_OF_USE_URL_RELEASE }}
-          SENTRY_DSN_RELEASE: ""
+          SENTRY_DSN_RELEASE: ${{ vars.SENTRY_DSN_RELEASE }}
           STRIPE_PUBLISHABLE_KEY_RELEASE: ${{ vars.STRIPE_PUBLISHABLE_KEY_RELEASE }}
         run: |
           set -euo pipefail
