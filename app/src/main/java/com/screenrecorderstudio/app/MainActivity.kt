@@ -131,6 +131,7 @@ class MainActivity : ComponentActivity() {
     private val captureError = mutableStateOf<String?>(null)
     private val recordingElapsedMs = mutableStateOf(0L)
     private val floatingControlsEnabled = mutableStateOf(false)
+    private val overlayPermissionDisclosure = mutableStateOf(false)
     private val microphoneEnabled = mutableStateOf(false)
     private val captureQualityMode = mutableStateOf("auto")
     private val recordings = mutableStateOf<List<RecordingItem>>(emptyList())
@@ -298,29 +299,6 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
         val permissionPrompted = preferences.getBoolean("floating_controls_permission_prompted", false)
-
-        if (floatingControlsEnabled.value && !Settings.canDrawOverlays(this) && !permissionPrompted) {
-            preferences.edit().putBoolean("floating_controls_permission_prompted", true).apply()
-            hideIdleFloatingControls()
-            runCatching {
-                startActivity(
-                    Intent(
-                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:$packageName")
-                    )
-                )
-            }.onFailure {
-                preferences.edit().putBoolean("floating_controls_enabled", false).apply()
-                floatingControlsEnabled.value = false
-                Toast.makeText(
-                    this,
-                    "Enable Display over other apps from Settings to show the floating record button.",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-            return
-        }
-
         if (!Settings.canDrawOverlays(this)) {
             hideIdleFloatingControls()
             if (floatingControlsEnabled.value && permissionPrompted) {
@@ -346,8 +324,13 @@ class MainActivity : ComponentActivity() {
             .getBoolean("recording_notice_accepted", false)
         diagnosticsEnabled.value = DiagnosticsReporter.isEnabled(this)
         DiagnosticsReporter.initializeIfConsented(this)
-        floatingControlsEnabled.value = getSharedPreferences("recorder_settings", MODE_PRIVATE)
-            .getBoolean("floating_controls_enabled", true)
+        val recorderPreferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
+        floatingControlsEnabled.value = recorderPreferences.getBoolean("floating_controls_enabled", true)
+        overlayPermissionDisclosure.value =
+            floatingControlsEnabled.value &&
+            !recorderPreferences.getBoolean("floating_controls_permission_prompted", false) &&
+            !Settings.canDrawOverlays(this) &&
+            !startCaptureRequested.value
         microphoneEnabled.value = getSharedPreferences("recorder_settings", MODE_PRIVATE)
             .getBoolean("microphone_enabled", false)
         captureQualityMode.value = getSharedPreferences("recorder_settings", MODE_PRIVATE)
@@ -367,6 +350,38 @@ class MainActivity : ComponentActivity() {
                     captureError = captureError.value,
                     onDismissCaptureError = { captureError.value = null },
                     floatingControlsEnabled = floatingControlsEnabled.value,
+                    showOverlayPermissionDisclosure = overlayPermissionDisclosure.value,
+                    onEnableOverlayPermission = {
+                        val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
+                        preferences.edit().putBoolean("floating_controls_permission_prompted", true).apply()
+                        overlayPermissionDisclosure.value = false
+                        runCatching {
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:$packageName")
+                                )
+                            )
+                        }.onFailure {
+                            preferences.edit().putBoolean("floating_controls_enabled", false).apply()
+                            floatingControlsEnabled.value = false
+                            Toast.makeText(
+                                this,
+                                "Enable Display over other apps from Settings to show the floating record button.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    },
+                    onDismissOverlayPermissionDisclosure = {
+                        val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
+                        preferences.edit()
+                            .putBoolean("floating_controls_permission_prompted", true)
+                            .putBoolean("floating_controls_enabled", false)
+                            .apply()
+                        overlayPermissionDisclosure.value = false
+                        floatingControlsEnabled.value = false
+                        hideIdleFloatingControls()
+                    },
                     microphoneEnabled = microphoneEnabled.value,
                     captureQualityMode = captureQualityMode.value,
                     onCaptureQualityChanged = { mode ->
@@ -500,6 +515,9 @@ private fun RecorderHome(
     captureError: String?,
     onDismissCaptureError: () -> Unit,
     floatingControlsEnabled: Boolean,
+    showOverlayPermissionDisclosure: Boolean,
+    onEnableOverlayPermission: () -> Unit,
+    onDismissOverlayPermissionDisclosure: () -> Unit,
     microphoneEnabled: Boolean,
     captureQualityMode: String,
     onCaptureQualityChanged: (String) -> Unit,
@@ -550,24 +568,12 @@ private fun RecorderHome(
         if (Settings.canDrawOverlays(context)) {
             onEnableFloatingControls()
         } else {
+            onDismissOverlayPermissionDisclosure()
             Toast.makeText(
                 context,
-                "Allow display over other apps to show the floating record button.",
+                "Floating controls stay off. You can still record from this app.",
                 Toast.LENGTH_LONG
             ).show()
-        }
-    }
-    LaunchedEffect(floatingControlsEnabled) {
-        val preferences = context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE)
-        val permissionPrompted = preferences.getBoolean("floating_controls_permission_prompted", false)
-        if (floatingControlsEnabled && !Settings.canDrawOverlays(context) && !permissionPrompted) {
-            preferences.edit().putBoolean("floating_controls_permission_prompted", true).apply()
-            overlayPermissionLauncher.launch(
-                Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:" + context.packageName)
-                )
-            )
         }
     }
     val captureLauncher = rememberLauncherForActivityResult(
@@ -1108,6 +1114,28 @@ private fun SettingsGroup(
             }
             if (expanded) content()
         }
+    }
+
+    if (showOverlayPermissionDisclosure) {
+        AlertDialog(
+            onDismissRequest = onDismissOverlayPermissionDisclosure,
+            title = { Text("Floating record button") },
+            text = {
+                Text(
+                    "Show a small draggable record button over other apps. It appears when Screen Recorder Studio opens and can be removed at any time. Tapping it only opens the recording flow; Android will still ask you to approve each screen-recording session. You can skip this and record from the app instead."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = onEnableOverlayPermission) {
+                    Text("Enable floating button")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissOverlayPermissionDisclosure) {
+                    Text("Not now")
+                }
+            }
+        )
     }
 }
 
