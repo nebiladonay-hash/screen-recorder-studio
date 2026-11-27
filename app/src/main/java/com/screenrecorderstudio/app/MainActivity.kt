@@ -297,10 +297,16 @@ class MainActivity : ComponentActivity() {
 
         val controller = FloatingControlsController(
             context = this,
-            microphoneAvailable = false,
+            microphoneAvailable = true,
             onPause = {},
             onResume = {},
-            onMicrophoneToggle = {},
+            onMicrophoneToggle = {
+                val enabled = !microphoneEnabled.value
+                getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
+                    .putBoolean("microphone_enabled", enabled)
+                    .apply()
+                microphoneEnabled.value = enabled
+            },
             onMark = {},
             onStop = {},
             recording = false,
@@ -312,14 +318,28 @@ class MainActivity : ComponentActivity() {
                 }
                 startActivity(launchIntent)
             },
+            onOpenApp = {
+                startActivity(
+                    Intent(this, MainActivity::class.java).addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
+                )
+            },
             onError = { message, error ->
                 if (error != null) android.util.Log.e("MainActivity", "Capture service request failed (${error.javaClass.simpleName})")
                 Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             },
             onDismiss = {
                 idleFloatingControls = null
+                getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
+                    .putBoolean("floating_controls_enabled", false)
+                    .apply()
+                floatingControlsEnabled.value = false
             }
         )
+        controller.setMicrophoneMuted(!microphoneEnabled.value)
         if (controller.show()) idleFloatingControls = controller
     }
 
