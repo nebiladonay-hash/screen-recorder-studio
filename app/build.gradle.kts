@@ -30,6 +30,9 @@ android {
         applicationId = "com.screenrecorderstudio.app"
         minSdk = 29
         targetSdk = 36
+        ndk {
+            abiFilters += setOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+        }
         versionCode = appVersionCode
         versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
