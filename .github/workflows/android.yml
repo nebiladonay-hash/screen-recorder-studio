@@ -71,8 +71,6 @@ jobs:
           ADMOB_APP_ID_RELEASE: ${{ vars.ADMOB_APP_ID_RELEASE }}
           ADMOB_REWARDED_UNIT_ID_RELEASE: ${{ vars.ADMOB_REWARDED_UNIT_ID_RELEASE }}
           STRIPE_PUBLISHABLE_KEY_RELEASE: ${{ vars.STRIPE_PUBLISHABLE_KEY_RELEASE }}
-          PRIVACY_POLICY_URL_RELEASE: ${{ vars.PRIVACY_POLICY_URL_RELEASE }}
-          TERMS_OF_USE_URL_RELEASE: ${{ vars.TERMS_OF_USE_URL_RELEASE }}
         run: gradle --no-daemon :app:assembleRelease
       - name: Run JVM unit tests
         run: gradle --no-daemon :app:testDebugUnitTest

@@ -14,6 +14,8 @@ val releaseSigningReady = listOf(
 
 val appVersionCode = providers.gradleProperty("VERSION_CODE").orNull?.toIntOrNull() ?: 1
 val appVersionName = providers.gradleProperty("VERSION_NAME").orNull ?: "1.0.0"
+val defaultPrivacyPolicyUrl = "https://github.com/nebiladonay-hash/screen-recorder-studio/blob/implementation/docs/PRIVACY_POLICY.md"
+val defaultTermsOfUseUrl = "https://github.com/nebiladonay-hash/screen-recorder-studio/blob/implementation/docs/TERMS_OF_USE.md"
 require(appVersionCode > 0) { "VERSION_CODE must be a positive integer" }
 require(appVersionName.isNotBlank()) { "VERSION_NAME must not be blank" }
 
@@ -47,8 +49,8 @@ android {
     buildTypes {
         debug {
             buildConfigField("String", "ENVIRONMENT", "\"debug\"")
-            buildConfigField("String", "PRIVACY_POLICY_URL", quotedBuildConfig(providers.environmentVariable("PRIVACY_POLICY_URL_DEBUG").orNull ?: ""))
-            buildConfigField("String", "TERMS_OF_USE_URL", quotedBuildConfig(providers.environmentVariable("TERMS_OF_USE_URL_DEBUG").orNull ?: ""))
+            buildConfigField("String", "PRIVACY_POLICY_URL", quotedBuildConfig(providers.environmentVariable("PRIVACY_POLICY_URL_DEBUG").orNull?.takeIf { it.isNotBlank() } ?: defaultPrivacyPolicyUrl))
+            buildConfigField("String", "TERMS_OF_USE_URL", quotedBuildConfig(providers.environmentVariable("TERMS_OF_USE_URL_DEBUG").orNull?.takeIf { it.isNotBlank() } ?: defaultTermsOfUseUrl))
             buildConfigField("String", "SENTRY_DSN", quotedBuildConfig(providers.environmentVariable("SENTRY_DSN_DEBUG").orNull ?: ""))
             buildConfigField("String", "ADMOB_APP_ID", quotedBuildConfig(providers.environmentVariable("ADMOB_APP_ID_DEBUG").orNull ?: ""))
             buildConfigField("String", "ADMOB_REWARDED_UNIT_ID", quotedBuildConfig(providers.environmentVariable("ADMOB_REWARDED_UNIT_ID_DEBUG").orNull ?: ""))
@@ -62,8 +64,8 @@ android {
             isDebuggable = true
             signingConfig = signingConfigs.getByName("debug")
             buildConfigField("String", "ENVIRONMENT", "\"staging\"")
-            buildConfigField("String", "PRIVACY_POLICY_URL", quotedBuildConfig(providers.environmentVariable("PRIVACY_POLICY_URL_STAGING").orNull ?: ""))
-            buildConfigField("String", "TERMS_OF_USE_URL", quotedBuildConfig(providers.environmentVariable("TERMS_OF_USE_URL_STAGING").orNull ?: ""))
+            buildConfigField("String", "PRIVACY_POLICY_URL", quotedBuildConfig(providers.environmentVariable("PRIVACY_POLICY_URL_STAGING").orNull?.takeIf { it.isNotBlank() } ?: defaultPrivacyPolicyUrl))
+            buildConfigField("String", "TERMS_OF_USE_URL", quotedBuildConfig(providers.environmentVariable("TERMS_OF_USE_URL_STAGING").orNull?.takeIf { it.isNotBlank() } ?: defaultTermsOfUseUrl))
             buildConfigField("String", "SENTRY_DSN", quotedBuildConfig(providers.environmentVariable("SENTRY_DSN_STAGING").orNull ?: ""))
             buildConfigField("String", "ADMOB_APP_ID", quotedBuildConfig(providers.environmentVariable("ADMOB_APP_ID_STAGING").orNull ?: ""))
             buildConfigField("String", "ADMOB_REWARDED_UNIT_ID", quotedBuildConfig(providers.environmentVariable("ADMOB_REWARDED_UNIT_ID_STAGING").orNull ?: ""))
@@ -75,8 +77,8 @@ android {
             isShrinkResources = true
             signingConfig = if (releaseSigningReady) signingConfigs.getByName("release") else null
             buildConfigField("String", "ENVIRONMENT", "\"production\"")
-            buildConfigField("String", "PRIVACY_POLICY_URL", quotedBuildConfig(providers.environmentVariable("PRIVACY_POLICY_URL_RELEASE").orNull ?: ""))
-            buildConfigField("String", "TERMS_OF_USE_URL", quotedBuildConfig(providers.environmentVariable("TERMS_OF_USE_URL_RELEASE").orNull ?: ""))
+            buildConfigField("String", "PRIVACY_POLICY_URL", quotedBuildConfig(providers.environmentVariable("PRIVACY_POLICY_URL_RELEASE").orNull?.takeIf { it.isNotBlank() } ?: defaultPrivacyPolicyUrl))
+            buildConfigField("String", "TERMS_OF_USE_URL", quotedBuildConfig(providers.environmentVariable("TERMS_OF_USE_URL_RELEASE").orNull?.takeIf { it.isNotBlank() } ?: defaultTermsOfUseUrl))
             buildConfigField("String", "SENTRY_DSN", quotedBuildConfig(providers.environmentVariable("SENTRY_DSN_RELEASE").orNull ?: ""))
             buildConfigField("String", "ADMOB_APP_ID", quotedBuildConfig(providers.environmentVariable("ADMOB_APP_ID_RELEASE").orNull ?: ""))
             buildConfigField("String", "ADMOB_REWARDED_UNIT_ID", quotedBuildConfig(providers.environmentVariable("ADMOB_REWARDED_UNIT_ID_RELEASE").orNull ?: ""))
