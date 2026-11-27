@@ -652,9 +652,12 @@ private fun RecorderHome(
     exportProgress: Int,
     exportError: String?,
     onDismissExportError: () -> Unit,
-    onCancelExport: () -> Unit,    rewardedAdReady: Boolean,
-    canExport1440p: Boolean,
-    onRewarded1440pRequest: (Uri, Long, Long) -> Unit,    onExportVertical: (Uri, Long, Long) -> Unit,
+    onCancelExport: () -> Unit,
+    rewardedAdReady: Boolean,
+    canExport4k: Boolean,
+    onRewarded4kRequest: (Uri, Long, Long) -> Unit,
+    onExportVertical: (Uri, Long, Long) -> Unit,
+    onLibraryVisibilityChanged: (Boolean) -> Unit,
     onOpenRecording: (Uri) -> Unit,
     onShareRecording: (Uri) -> Unit,
     onDeleteRecording: (Uri) -> Unit,
@@ -683,6 +686,10 @@ private fun RecorderHome(
     var trimRecording by remember { mutableStateOf<RecordingItem?>(null) }
     var trimStartMs by remember { mutableStateOf(0f) }
     var trimEndMs by remember { mutableStateOf(0f) }
+    var showRewarded4kIntro by remember { mutableStateOf(false) }
+    LaunchedEffect(showLegal, showSettings, trimRecording) {
+        onLibraryVisibilityChanged(!showLegal && !showSettings && trimRecording == null)
+    }
     val context = LocalContext.current
     val secureScreen = showLegal || showSettings || trimRecording != null || pendingDelete != null || !recordingNoticeAccepted
     DisposableEffect(secureScreen) {
@@ -793,6 +800,31 @@ private fun RecorderHome(
             beginCapture()
         }
     }
+    if (showRewarded4kIntro && trimRecording != null) {
+        AlertDialog(
+            onDismissRequest = { showRewarded4kIntro = false },
+            title = { Text("Unlock one 4K export") },
+            text = {
+                Text("Watch a rewarded video to unlock one 4K export of this video. The export starts only after the ad confirms your reward. You can choose No and continue with a free standard export.")
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !exportInProgress,
+                    onClick = {
+                        val selected = trimRecording
+                        showRewarded4kIntro = false
+                        trimRecording = null
+                        if (selected != null) {
+                            onRewarded4kRequest(selected.uri, trimStartMs.toLong(), trimEndMs.toLong())
+                        }
+                    }
+                ) { Text("Watch video") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRewarded4kIntro = false }) { Text("No") }
+            }
+        )
+    }
     if (trimRecording != null) {
         val selected = trimRecording!!
         val duration = selected.durationMs.coerceAtLeast(1_000L).toFloat()
@@ -855,15 +887,12 @@ private fun RecorderHome(
             dismissButton = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { trimRecording = null }) { Text("Cancel") }
-                    if (canExport1440p) {
+                    if (canExport4k) {
                         TextButton(
-                            enabled = rewardedAdReady && !exportInProgress,
-                            onClick = {
-                                onRewarded1440pRequest(selected.uri, trimStartMs.toLong(), trimEndMs.toLong())
-                                trimRecording = null
-                            }
+                            enabled = !exportInProgress,
+                            onClick = { showRewarded4kIntro = true }
                         ) {
-                            Text(if (rewardedAdReady) "Watch ad · 1440p" else "1440p ad unavailable")
+                            Text("Watch to unlock one 4K export")
                         }
                     }
                 }
