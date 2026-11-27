@@ -14,8 +14,8 @@ val releaseSigningReady = listOf(
 
 val appVersionCode = providers.gradleProperty("VERSION_CODE").orNull?.toIntOrNull() ?: 1
 val appVersionName = providers.gradleProperty("VERSION_NAME").orNull ?: "1.0.0"
-val defaultPrivacyPolicyUrl = "https://github.com/nebiladonay-hash/screen-recorder-studio/blob/implementation/docs/PRIVACY_POLICY.md"
-val defaultTermsOfUseUrl = "https://github.com/nebiladonay-hash/screen-recorder-studio/blob/implementation/docs/TERMS_OF_USE.md"
+val defaultPrivacyPolicyUrl = ""
+val defaultTermsOfUseUrl = ""
 require(appVersionCode > 0) { "VERSION_CODE must be a positive integer" }
 require(appVersionName.isNotBlank()) { "VERSION_NAME must not be blank" }
 

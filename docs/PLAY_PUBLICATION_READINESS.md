@@ -73,7 +73,7 @@ The production release workflow deliberately leaves SENTRY_DSN_RELEASE blank, so
 
 The app’s Android Share action can hand the selected local video to the destination the user chooses. That transfer is user-directed and handled by the selected destination app; it is not a developer cloud upload.
 
-Privacy policy URL: NOT LIVE. Proposed URL after the GitHub Pages site is enabled and the policy placeholders are completed: https://nebiladonay-hash.github.io/screen-recorder-studio/privacy-policy.html. Do not enter the proposed URL in Play Console until it loads publicly over HTTPS, contains the real developer identity and monitored privacy contact, and has no placeholders.
+Privacy policy URL: NOT LIVE. The source repository is private, so its GitHub file URLs are not accessible to Play reviewers. The policy draft is stored at docs/PRIVACY_POLICY.md but is not hosted publicly. Set the GitHub Actions variable PRIVACY_POLICY_URL_RELEASE to a real public HTTPS page after publishing it on a developer website or Firebase Hosting. The release workflow passes this URL into BuildConfig; when the variable is blank, the in-app policy link remains hidden. Do not submit while this URL is missing.
 
 Account deletion statement: no accounts can be created in the current app, so there is no account deletion flow. Local recordings can be deleted from the app library or any Android media app. App-private preferences and cache are removed on uninstall; shared MediaStore videos remain until the user deletes them.
 
@@ -200,8 +200,8 @@ Feature graphic: 1024 × 500 px; charcoal/coral design; one genuine screenshot o
 | Play FGS declarations | UNKNOWN | Complete declaration for mediaProjection, microphone and mediaProcessing |
 | FGS demo video | UNKNOWN | Record and provide public video URL |
 | Data Safety saved in Play Console | UNKNOWN | Complete using the exact production binary and SDK set |
-| Public privacy-policy URL | FAIL | Complete developer identity/contact and publish a public HTTPS page |
-| Public Terms URL | FAIL | Complete contact/jurisdiction and publish after legal review |
+| Public privacy-policy URL | FAIL | Publish docs/PRIVACY_POLICY.md at a public HTTPS website/Firebase Hosting URL; set PRIVACY_POLICY_URL_RELEASE |
+| Public Terms URL | FAIL | Publish docs/TERMS_OF_USE.md at a public HTTPS URL and set TERMS_OF_USE_URL_RELEASE after legal review |
 | Account deletion | PASS | No account service exists |
 | AdMob / ad units | PASS for no-ad release | Declare No ads |
 | Rewarded monetization | NOT IMPLEMENTED | Requires a real non-essential reward feature and SDK integration |
