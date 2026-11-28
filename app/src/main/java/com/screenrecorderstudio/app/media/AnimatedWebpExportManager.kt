@@ -13,7 +13,6 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import java.io.File
-import java.io.FileOutputStream
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -99,8 +98,11 @@ class AnimatedWebpExportManager(
             val frameTimes = GifExportPolicy.frameTimes(range)
             check(frameTimes.isNotEmpty()) { "The selected video range is too short." }
 
-            val encodedFrames = ArrayList<EncodedWebpFrame>(frameTimes.size)
-            frameTimes.forEachIndexed { index, timeMs ->
+            val frameWriter = AnimatedWebpFileWriter(
+                temp, width, height, GifExportPolicy.FRAME_INTERVAL_MS.toInt(), loopCount = 0
+            )
+            try {
+                frameTimes.forEachIndexed { index, timeMs ->
                 check(!cancelled.get()) { "Animated WebP export cancelled" }
                 val sourceFrame = retriever.getScaledFrameAtTime(
                     timeMs * 1_000L,
@@ -120,25 +122,21 @@ class AnimatedWebpExportManager(
                     check(rgbFrame.compress(Bitmap.CompressFormat.WEBP, 82, compressed)) {
                         "Android could not compress a WebP frame"
                     }
-                    encodedFrames += AnimatedWebpContainer.extractFrame(compressed.toByteArray())
-                    compressed.close()
+                    try {
+                        frameWriter.writeFrame(AnimatedWebpContainer.extractFrame(compressed.toByteArray()))
+                    } finally {
+                        compressed.close()
+                    }
                 } finally {
                     sourceFrame.recycle()
                     rgbFrame.recycle()
                 }
-                val progress = ((index + 1) * 90 / frameTimes.size).coerceIn(1, 90)
-                mainHandler.post { if (!cancelled.get()) onProgress(progress) }
+                    val progress = ((index + 1) * 90 / frameTimes.size).coerceIn(1, 90)
+                    mainHandler.post { if (!cancelled.get()) onProgress(progress) }
+                }
+            } finally {
+                frameWriter.close()
             }
-
-            val animation = AnimatedWebpContainer.encode(
-                width = width,
-                height = height,
-                frameDurationMs = GifExportPolicy.FRAME_INTERVAL_MS.toInt(),
-                loopCount = 0,
-                frames = encodedFrames
-            )
-            FileOutputStream(temp).use { it.write(animation) }
-            encodedFrames.clear()
         } finally {
             retriever.release()
         }

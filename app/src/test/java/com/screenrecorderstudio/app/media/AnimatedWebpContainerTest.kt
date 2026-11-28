@@ -73,6 +73,13 @@ class AnimatedWebpContainerTest {
     }
 
     @Test
+    fun rejectsRiffLengthLargerThanAvailableBytes() {
+        val bytes = staticWebp("VP8 " to byteArrayOf(1, 2, 3))
+        bytes[4] = (bytes[4].toInt() + 10).toByte()
+        assertTrue(runCatching { AnimatedWebpContainer.extractFrame(bytes) }.isFailure)
+    }
+
+    @Test
     fun rejectsUnrecognizedStaticWebpChunk() {
         assertTrue(runCatching {
             AnimatedWebpContainer.extractFrame(staticWebp("ALPH", byteArrayOf(1, 2, 3)))
@@ -102,4 +109,25 @@ class AnimatedWebpContainerTest {
         }
         return -1
     }
+    @Test
+    fun writesFramesIncrementallyToAValidRiffFile() {
+        val file = java.io.File.createTempFile("animated-webp-test", ".webp")
+        try {
+            AnimatedWebpFileWriter(file, 320, 180, 200, loopCount = 0).use { writer ->
+                writer.writeFrame(EncodedWebpFrame("VP8 ", byteArrayOf(1, 2, 3)))
+                writer.writeFrame(EncodedWebpFrame("VP8 ", byteArrayOf(4, 5, 6, 7)))
+            }
+            val bytes = file.readBytes()
+            assertEquals("RIFF", String(bytes, 0, 4, Charsets.US_ASCII))
+            assertEquals(bytes.size - 8, bytes.readInt32LE(4))
+            assertEquals("WEBP", String(bytes, 8, 4, Charsets.US_ASCII))
+            assertEquals("ANIM", String(bytes, 30, 4, Charsets.US_ASCII))
+            assertEquals("ANMF", String(bytes, 44, 4, Charsets.US_ASCII))
+            assertEquals("ANMF", String(bytes, 80, 4, Charsets.US_ASCII))
+        } finally {
+            file.delete()
+        }
+    }
+
+
 }
