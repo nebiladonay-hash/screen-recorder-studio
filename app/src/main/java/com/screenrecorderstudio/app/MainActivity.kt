@@ -1890,7 +1890,7 @@ private fun RecorderHome(
                                         onClick = { showLiveStreamDialog = true },
                                         enabled = !recording && !recordingStopping && !exportInProgress && recordingNoticeAccepted
                                     ) {
-                                        Icon(Icons.Filled.Cast, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Filled.VideoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
                                         Text("Set up live stream")
                                     }
