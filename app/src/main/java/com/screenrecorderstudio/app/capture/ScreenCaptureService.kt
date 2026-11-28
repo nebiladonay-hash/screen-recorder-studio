@@ -22,6 +22,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import android.util.Log
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.app.NotificationManagerCompat
@@ -211,6 +212,15 @@ class ScreenCaptureService : Service() {
             val activeProjection = projection ?: error("MediaProjection was not created")
             activeProjection.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() {
+                    if (!shuttingDown) {
+                        mainHandler.post {
+                            Toast.makeText(
+                                this@ScreenCaptureService,
+                                "Recording stopped because permission was revoked",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
                     stopCapture(fromProjectionCallback = true)
                 }
 
@@ -678,6 +688,9 @@ class ScreenCaptureService : Service() {
                 }
             )
             .setContentIntent(openApp)
+            .setWhen(System.currentTimeMillis() - activeElapsedMs())
+            .setUsesChronometer(!paused && !captureInitializing)
+            .setShowWhen(!captureInitializing)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .addAction(
