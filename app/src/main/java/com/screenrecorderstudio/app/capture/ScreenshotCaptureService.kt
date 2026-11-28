@@ -108,7 +108,12 @@ class ScreenshotCaptureService : Service() {
             reader.setOnImageAvailableListener({ source ->
                 if (finished.get() || !imageClaimed.compareAndSet(false, true)) return@setOnImageAvailableListener
                 val bitmap = runCatching {
-                    source.acquireLatestImage()?.use(::imageToBitmap)
+                    val image = source.acquireLatestImage()
+                    if (image == null) null else try {
+                        imageToBitmap(image)
+                    } finally {
+                        image.close()
+                    }
                 }.getOrNull()
                 if (bitmap == null) {
                     complete(null, "Android did not return a screenshot image.", startId)
