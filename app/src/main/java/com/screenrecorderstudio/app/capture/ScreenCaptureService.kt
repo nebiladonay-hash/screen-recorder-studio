@@ -83,6 +83,7 @@ class ScreenCaptureService : Service() {
         super.onCreate()
         mainHandler = android.os.Handler(mainLooper)
         restoreTouchIndicatorsForSession()
+        restoreOrientationLockForSession()
         createNotificationChannel()
         ContextCompat.registerReceiver(
             this,
@@ -155,6 +156,7 @@ class ScreenCaptureService : Service() {
         val captureMicrophone = intent.getBooleanExtra(EXTRA_MICROPHONE_ENABLED, false)
         val captureInternalAudio = intent.getBooleanExtra(EXTRA_INTERNAL_AUDIO_ENABLED, false)
         val captureTouchIndicators = intent.getBooleanExtra(EXTRA_TOUCH_INDICATORS_ENABLED, false)
+        val captureOrientationLock = intent.getBooleanExtra(EXTRA_ORIENTATION_LOCK_ENABLED, false)
         microphoneAvailable = captureMicrophone
         internalAudioAvailable = captureInternalAudio
         if ((captureMicrophone || captureInternalAudio) &&
@@ -212,6 +214,7 @@ class ScreenCaptureService : Service() {
             captureInitializing = false
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
             if (captureTouchIndicators) enableTouchIndicatorsForSession()
+            if (captureOrientationLock) enableOrientationLockForSession()
             showFloatingControlsIfAllowed()
             sendCaptureState(true, false)
             mainHandler.removeCallbacks(elapsedTicker)
@@ -264,6 +267,61 @@ class ScreenCaptureService : Service() {
         }
     }
 
+    private fun enableOrientationLockForSession() {
+        if (!Settings.System.canWrite(this)) {
+            sendCaptureError("Orientation lock was skipped because Modify system settings access is unavailable.")
+            return
+        }
+        val preferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+        if (preferences.getBoolean(KEY_ORIENTATION_LOCK_ACTIVE, false)) return
+        val displayRotation = runCatching {
+            getSystemService(android.hardware.display.DisplayManager::class.java)
+                .getDisplay(android.view.Display.DEFAULT_DISPLAY)?.rotation
+        }.getOrNull() ?: android.view.Surface.ROTATION_0
+        val targetRotation = OrientationLockPolicy.normalizeRotation(displayRotation)
+        val savedAutoRotate = runCatching {
+            Settings.System.getInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, OrientationLockPolicy.AUTO_ROTATE_ENABLED)
+        }.getOrDefault(OrientationLockPolicy.AUTO_ROTATE_ENABLED)
+        val savedUserRotation = runCatching {
+            Settings.System.getInt(contentResolver, Settings.System.USER_ROTATION, targetRotation)
+        }.getOrDefault(targetRotation)
+        preferences.edit()
+            .putInt(KEY_PREVIOUS_AUTO_ROTATE, OrientationLockPolicy.normalizeAutoRotate(savedAutoRotate))
+            .putInt(KEY_PREVIOUS_USER_ROTATION, OrientationLockPolicy.normalizeRotation(savedUserRotation))
+            .putBoolean(KEY_ORIENTATION_LOCK_ACTIVE, true)
+            .apply()
+        val rotationWritten = runCatching {
+            Settings.System.putInt(contentResolver, Settings.System.USER_ROTATION, targetRotation)
+        }.getOrDefault(false)
+        val autoRotateDisabled = rotationWritten && runCatching {
+            Settings.System.putInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, OrientationLockPolicy.AUTO_ROTATE_DISABLED)
+        }.getOrDefault(false)
+        if (!autoRotateDisabled) {
+            sendCaptureError("Android could not lock the current device orientation.")
+            restoreOrientationLockForSession()
+        }
+    }
+
+    private fun restoreOrientationLockForSession() {
+        val preferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+        if (!preferences.getBoolean(KEY_ORIENTATION_LOCK_ACTIVE, false) || !Settings.System.canWrite(this)) return
+        val savedRotation = preferences.getInt(KEY_PREVIOUS_USER_ROTATION, android.view.Surface.ROTATION_0)
+        val savedAutoRotate = preferences.getInt(KEY_PREVIOUS_AUTO_ROTATE, OrientationLockPolicy.AUTO_ROTATE_ENABLED)
+        val rotationRestored = runCatching {
+            Settings.System.putInt(contentResolver, Settings.System.USER_ROTATION, savedRotation)
+        }.getOrDefault(false)
+        val autoRotateRestored = rotationRestored && runCatching {
+            Settings.System.putInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, savedAutoRotate)
+        }.getOrDefault(false)
+        if (autoRotateRestored) {
+            preferences.edit()
+                .remove(KEY_PREVIOUS_USER_ROTATION)
+                .remove(KEY_PREVIOUS_AUTO_ROTATE)
+                .putBoolean(KEY_ORIENTATION_LOCK_ACTIVE, false)
+                .apply()
+        }
+    }
+
     private fun hideFloatingControls() {
         floatingControls?.hide()
         floatingControls = null
@@ -286,6 +344,7 @@ class ScreenCaptureService : Service() {
         drawingOverlay?.hide()
         drawingOverlay = null
         restoreTouchIndicatorsForSession()
+        restoreOrientationLockForSession()
         val activeEngine = engine
         val activeProjection = projection
         engine = null
@@ -639,6 +698,7 @@ class ScreenCaptureService : Service() {
         const val EXTRA_MICROPHONE_ENABLED = "microphone_enabled"
         const val EXTRA_INTERNAL_AUDIO_ENABLED = "internal_audio_enabled"
         const val EXTRA_TOUCH_INDICATORS_ENABLED = "touch_indicators_enabled"
+        const val EXTRA_ORIENTATION_LOCK_ENABLED = "orientation_lock_enabled"
         const val EXTRA_QUALITY_MODE = "capture_quality_mode"
         const val EXTRA_FRAME_RATE = "capture_frame_rate"
         const val EXTRA_BITRATE_MODE = "capture_bitrate_mode"
@@ -648,6 +708,9 @@ class ScreenCaptureService : Service() {
         private const val KEY_MICROPHONE_ENABLED = "microphone_enabled"
         private const val KEY_TOUCH_INDICATORS_ACTIVE = "touch_indicators_active"
         private const val KEY_PREVIOUS_SHOW_TOUCHES = "previous_show_touches"
+        private const val KEY_ORIENTATION_LOCK_ACTIVE = "orientation_lock_active"
+        private const val KEY_PREVIOUS_AUTO_ROTATE = "previous_auto_rotate"
+        private const val KEY_PREVIOUS_USER_ROTATION = "previous_user_rotation"
         private const val NOTIFICATION_ID = 4101
         private const val TAG = "ScreenCaptureService"
     }
