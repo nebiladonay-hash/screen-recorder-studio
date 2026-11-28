@@ -39,6 +39,7 @@ class ScreenCaptureService : Service() {
     private var pausedAtMs = 0L
     private var microphoneMuted = false
     private var microphoneAvailable = false
+    private var internalAudioAvailable = false
     private var captureInitializing = false
     private var totalPausedMs = 0L
     private val markerOffsetsMs = mutableListOf<Long>()
@@ -147,9 +148,13 @@ class ScreenCaptureService : Service() {
         }
 
         val captureMicrophone = intent.getBooleanExtra(EXTRA_MICROPHONE_ENABLED, false)
+        val captureInternalAudio = intent.getBooleanExtra(EXTRA_INTERNAL_AUDIO_ENABLED, false)
         microphoneAvailable = captureMicrophone
-        if (captureMicrophone && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            sendCaptureError("Microphone permission is required for microphone audio recording.")
+        internalAudioAvailable = captureInternalAudio
+        if ((captureMicrophone || captureInternalAudio) &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+        ) {
+            sendCaptureError("Android audio permission is required for microphone or permitted app-audio capture.")
             sendCaptureState(false, false)
             stopSelf()
             return
@@ -189,7 +194,7 @@ class ScreenCaptureService : Service() {
             val frameRate = intent.getIntExtra(EXTRA_FRAME_RATE, 30)
             val bitrateMode = intent.getStringExtra(EXTRA_BITRATE_MODE) ?: "auto"
             engine = ScreenCaptureEngine(
-                this, activeProjection, captureMicrophone, qualityMode, frameRate, bitrateMode
+                this, activeProjection, captureMicrophone, qualityMode, frameRate, bitrateMode, captureInternalAudio
             ).also { it.start() }
             microphoneMuted = false
             recordingStartedAtMs = monotonicMs()
@@ -449,12 +454,13 @@ class ScreenCaptureService : Service() {
             .setContentText(
                 when {
                     captureInitializing -> "Preparing screen capture"
-                    !microphoneAvailable && paused -> "Recording paused"
-                    !microphoneAvailable -> "Screen recording is active"
-                    paused && microphoneMuted -> "Paused · Microphone muted"
-                    paused -> "Paused · Microphone on"
-                    microphoneMuted -> "Recording · Microphone muted"
-                    else -> "Recording · Microphone on"
+                    paused -> "Recording paused"
+                    microphoneAvailable && internalAudioAvailable && microphoneMuted -> "Microphone muted · App audio on"
+                    microphoneAvailable && internalAudioAvailable -> "Microphone + app audio"
+                    microphoneAvailable && microphoneMuted -> "Microphone muted"
+                    microphoneAvailable -> "Microphone audio on"
+                    internalAudioAvailable -> "Permitted app audio on"
+                    else -> "Screen recording without audio"
                 }
             )
             .setContentIntent(openApp)
@@ -522,6 +528,7 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
         const val EXTRA_MICROPHONE_ENABLED = "microphone_enabled"
+        const val EXTRA_INTERNAL_AUDIO_ENABLED = "internal_audio_enabled"
         const val EXTRA_QUALITY_MODE = "capture_quality_mode"
         const val EXTRA_FRAME_RATE = "capture_frame_rate"
         const val EXTRA_BITRATE_MODE = "capture_bitrate_mode"

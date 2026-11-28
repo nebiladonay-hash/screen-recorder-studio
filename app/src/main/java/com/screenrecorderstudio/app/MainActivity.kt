@@ -155,6 +155,7 @@ class MainActivity : ComponentActivity() {
     private val floatingControlsEnabled = mutableStateOf(false)
     private val overlayPermissionDisclosure = mutableStateOf(false)
     private val microphoneEnabled = mutableStateOf(false)
+    private val internalAudioEnabled = mutableStateOf(false)
     private val captureQualityMode = mutableStateOf("auto")
     private val captureFrameRate = mutableStateOf(30)
     private val captureBitrateMode = mutableStateOf("auto")
@@ -412,8 +413,8 @@ class MainActivity : ComponentActivity() {
             !recorderPreferences.getBoolean("floating_controls_permission_prompted", false) &&
             !Settings.canDrawOverlays(this) &&
             !startCaptureRequested.value
-        microphoneEnabled.value = getSharedPreferences("recorder_settings", MODE_PRIVATE)
-            .getBoolean("microphone_enabled", false)
+        microphoneEnabled.value = recorderPreferences.getBoolean("microphone_enabled", false)
+        internalAudioEnabled.value = recorderPreferences.getBoolean("internal_audio_enabled", false)
         captureQualityMode.value = recorderPreferences.getString("capture_quality_mode", "auto") ?: "auto"
         captureFrameRate.value = CaptureQualityPolicy.normalizeFrameRate(recorderPreferences.getInt("capture_frame_rate", 30))
         captureBitrateMode.value = recorderPreferences.getString("capture_bitrate_mode", "auto") ?: "auto"
@@ -468,6 +469,7 @@ class MainActivity : ComponentActivity() {
                         hideIdleFloatingControls()
                     },
                     microphoneEnabled = microphoneEnabled.value,
+                    internalAudioEnabled = internalAudioEnabled.value,
                     captureQualityMode = captureQualityMode.value,
                     captureFrameRate = captureFrameRate.value,
                     onCaptureFrameRateChanged = { value ->
@@ -499,9 +501,12 @@ class MainActivity : ComponentActivity() {
                         captureQualityMode.value = mode
                     },
                     onMicrophoneEnabledChanged = { enabled ->
-                        getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
-                            .putBoolean("microphone_enabled", enabled).apply()
+                        recorderPreferences.edit().putBoolean("microphone_enabled", enabled).apply()
                         microphoneEnabled.value = enabled
+                    },
+                    onInternalAudioEnabledChanged = { enabled ->
+                        recorderPreferences.edit().putBoolean("internal_audio_enabled", enabled).apply()
+                        internalAudioEnabled.value = enabled
                     },
                     onEnableFloatingControls = {
                         getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
@@ -604,6 +609,7 @@ class MainActivity : ComponentActivity() {
                                 putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
                                 putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
                                 putExtra(ScreenCaptureService.EXTRA_MICROPHONE_ENABLED, microphoneEnabled.value)
+                                putExtra(ScreenCaptureService.EXTRA_INTERNAL_AUDIO_ENABLED, internalAudioEnabled.value)
                                 putExtra(ScreenCaptureService.EXTRA_QUALITY_MODE, captureQualityMode.value)
                                 putExtra(ScreenCaptureService.EXTRA_FRAME_RATE, captureFrameRate.value)
                                 putExtra(ScreenCaptureService.EXTRA_BITRATE_MODE, captureBitrateMode.value)
@@ -649,6 +655,7 @@ private fun RecorderHome(
     onEnableOverlayPermission: () -> Unit,
     onDismissOverlayPermissionDisclosure: () -> Unit,
     microphoneEnabled: Boolean,
+    internalAudioEnabled: Boolean,
     captureQualityMode: String,
     captureFrameRate: Int,
     onCaptureFrameRateChanged: (Int) -> Unit,
@@ -660,6 +667,7 @@ private fun RecorderHome(
     onRecordingStorageLocationChanged: (String) -> Unit,
     onCaptureQualityChanged: (String) -> Unit,
     onMicrophoneEnabledChanged: (Boolean) -> Unit,
+    onInternalAudioEnabledChanged: (Boolean) -> Unit,
     onEnableFloatingControls: () -> Unit,
     onDisableFloatingControls: () -> Unit,
     recordingNoticeAccepted: Boolean,
@@ -755,12 +763,15 @@ private fun RecorderHome(
             captureLauncher.launch(createProjectionIntent())
         } else {
             onMicrophoneEnabledChanged(false)
-            Toast.makeText(context, "Microphone permission was denied. Continuing without microphone audio.", Toast.LENGTH_LONG).show()
+            onInternalAudioEnabledChanged(false)
+            Toast.makeText(context, "Audio permission was denied. Continuing without audio capture.", Toast.LENGTH_LONG).show()
             captureLauncher.launch(createProjectionIntent())
         }
     }
     fun requestCapturePermission() {
-        if (microphoneEnabled && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        if ((microphoneEnabled || internalAudioEnabled) &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+        ) {
             microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         } else {
             captureLauncher.launch(createProjectionIntent())
@@ -1021,6 +1032,8 @@ private fun RecorderHome(
         RecorderSettingsScreen(
             microphoneEnabled = microphoneEnabled,
             onMicrophoneEnabledChanged = onMicrophoneEnabledChanged,
+            internalAudioEnabled = internalAudioEnabled,
+            onInternalAudioEnabledChanged = onInternalAudioEnabledChanged,
             captureQualityMode = captureQualityMode,
             captureFrameRate = captureFrameRate,
             onCaptureFrameRateChanged = onCaptureFrameRateChanged,
@@ -1340,6 +1353,8 @@ private fun RecorderHome(
 private fun RecorderSettingsScreen(
     microphoneEnabled: Boolean,
     onMicrophoneEnabledChanged: (Boolean) -> Unit,
+    internalAudioEnabled: Boolean,
+    onInternalAudioEnabledChanged: (Boolean) -> Unit,
     captureQualityMode: String,
     captureFrameRate: Int,
     onCaptureFrameRateChanged: (Int) -> Unit,
@@ -1347,6 +1362,8 @@ private fun RecorderSettingsScreen(
     onCaptureBitrateModeChanged: (String) -> Unit,
     captureCountdownSeconds: Int,
     onCaptureCountdownChanged: (Int) -> Unit,
+    recordingStorageLocation: String,
+    onRecordingStorageLocationChanged: (String) -> Unit,
     onCaptureQualityChanged: (String) -> Unit,
     floatingControlsEnabled: Boolean,
     onFloatingControlsChanged: (Boolean) -> Unit,
@@ -1434,10 +1451,20 @@ private fun RecorderSettingsScreen(
                     }
                 }
                 SettingsGroup("Audio sources", audioExpanded, { audioExpanded = !audioExpanded }) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Microphone", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         Switch(checked = microphoneEnabled, onCheckedChange = onMicrophoneEnabledChanged, enabled = !recording)
                     }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("App audio", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Switch(checked = internalAudioEnabled, onCheckedChange = onInternalAudioEnabledChanged, enabled = !recording)
+                    }
+                    Text(
+                        "App audio is limited to playback that Android and the source app allow to be captured. Protected audio may be silent.",
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
                 }
                 SettingsGroup("Storage location", storageExpanded, { storageExpanded = !storageExpanded }) {
                     Row(
