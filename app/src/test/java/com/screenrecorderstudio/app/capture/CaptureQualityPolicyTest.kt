@@ -27,7 +27,7 @@ class CaptureQualityPolicyTest {
     }
 
     @Test
-    fun 480And4kPresetsRespectThermalFallback() {
+    fun presets480And4kRespectThermalFallback() {
         assertEquals(480, CaptureQualityPolicy.maxShortSide("480", false, false))
         assertEquals(2160, CaptureQualityPolicy.maxShortSide("4k", false, false))
         assertEquals(720, CaptureQualityPolicy.maxShortSide("4k", false, true))
