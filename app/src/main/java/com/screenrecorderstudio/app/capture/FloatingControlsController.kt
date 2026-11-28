@@ -62,6 +62,8 @@ class FloatingControlsController(
     private val onStartRecording: () -> Unit = {},
     private val onStartRecordingWithMicrophone: () -> Unit = onStartRecording,
     private val onOpenApp: () -> Unit = {},
+    private val onDiscard: () -> Unit = {},
+    private val onHide: () -> Unit = {},
     private val onDismiss: () -> Unit = {}
 ) {
     private val appContext = context.applicationContext
@@ -99,6 +101,8 @@ class FloatingControlsController(
                     onPause = onPause,
                     onResume = onResume,
                     onStop = onStop,
+                    onDiscard = onDiscard,
+                    onHide = onHide,
                     onMicrophoneToggle = onMicrophoneToggle,
                     onMarker = onMark,
                     onStartRecording = onStartRecording,

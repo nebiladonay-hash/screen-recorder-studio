@@ -78,6 +78,8 @@ class ScreenCaptureService : Service() {
             ACTION_RESUME -> if (engine == null) stopSelf(startId) else resumeCapture()
             ACTION_MARK -> if (engine == null) stopSelf(startId) else addMarker()
             ACTION_TOGGLE_MICROPHONE -> if (engine == null) stopSelf(startId) else toggleMicrophone()
+            ACTION_DISCARD -> stopCapture(discard = true)
+            ACTION_HIDE_OVERLAY -> hideFloatingControls()
             ACTION_ENABLE_OVERLAY -> {
                 getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(KEY_FLOATING_CONTROLS, true).apply()
                 overlayDismissed = false
@@ -191,8 +193,15 @@ class ScreenCaptureService : Service() {
         }
     }
 
+    private fun hideFloatingControls() {
+        floatingControls?.hide()
+        floatingControls = null
+        overlayDismissed = true
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
+    }
+
     @Synchronized
-    private fun stopCapture(fromProjectionCallback: Boolean = false) {
+    private fun stopCapture(fromProjectionCallback: Boolean = false, discard: Boolean = false) {
         if (shuttingDown) return
         shuttingDown = true
         mainHandler.removeCallbacks(elapsedTicker)
@@ -209,8 +218,19 @@ class ScreenCaptureService : Service() {
         projection = null
         Thread({
             try {
-                activeEngine?.stop()
-                saveMarkers(activeEngine?.outputUri())
+                val output = activeEngine?.outputUri()
+                try {
+                    activeEngine?.stop()
+                    if (discard && output != null) {
+                        contentResolver.delete(output, null, null)
+                        File(filesDir, "markers/recording_${output.lastPathSegment}.json").delete()
+                    } else {
+                        saveMarkers(output)
+                    }
+                } catch (error: Exception) {
+                    if (discard && output != null) contentResolver.delete(output, null, null)
+                    throw error
+                }
             } catch (error: Exception) {
                 Log.e(TAG, "Capture shutdown failed (${error.javaClass.simpleName})")
                 sendCaptureError(error.message ?: "The recording could not be finalized")
@@ -288,6 +308,8 @@ class ScreenCaptureService : Service() {
             onMicrophoneToggle = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_TOGGLE_MICROPHONE)) },
             onMark = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_MARK)) },
             onStop = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP)) },
+            onDiscard = { stopCapture(discard = true) },
+            onHide = { hideFloatingControls() },
             onError = { message, error ->
                 if (error != null) Log.e(TAG, "Overlay operation failed (${error.javaClass.simpleName})")
                 sendCaptureError(message)
@@ -465,6 +487,8 @@ class ScreenCaptureService : Service() {
         const val ACTION_RESUME = "com.screenrecorderstudio.app.capture.RESUME"
         const val ACTION_MARK = "com.screenrecorderstudio.app.capture.MARK"
         const val ACTION_TOGGLE_MICROPHONE = "com.screenrecorderstudio.app.capture.TOGGLE_MICROPHONE"
+        const val ACTION_DISCARD = "com.screenrecorderstudio.app.capture.DISCARD"
+        const val ACTION_HIDE_OVERLAY = "com.screenrecorderstudio.app.capture.HIDE_OVERLAY"
         const val ACTION_ENABLE_OVERLAY = "com.screenrecorderstudio.app.capture.ENABLE_OVERLAY"
         const val ACTION_DISABLE_OVERLAY = "com.screenrecorderstudio.app.capture.DISABLE_OVERLAY"
         const val ACTION_STATE_CHANGED = "com.screenrecorderstudio.app.capture.STATE_CHANGED"

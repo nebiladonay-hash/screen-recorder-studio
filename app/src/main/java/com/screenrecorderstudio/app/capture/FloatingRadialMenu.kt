@@ -12,6 +12,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.EyeOff
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
@@ -53,6 +57,8 @@ fun FloatingRadialMenu(
     onPause: () -> Unit,
     onResume: () -> Unit,
     onStop: () -> Unit,
+    onDiscard: () -> Unit,
+    onHide: () -> Unit,
     onMicrophoneToggle: () -> Unit,
     onMarker: () -> Unit,
     onStartRecording: () -> Unit,
@@ -86,7 +92,7 @@ fun FloatingRadialMenu(
 
     Box(
         modifier = Modifier
-            .size(if (expanded) 164.dp else 56.dp)
+            .size(if (expanded) 212.dp else 56.dp)
             .onSizeChanged { onWindowSizeChanged(it.width, it.height) },
         contentAlignment = Alignment.Center
     ) {
@@ -124,9 +130,44 @@ fun FloatingRadialMenu(
                 onMarker()
                 expanded = false
             }
+            if (microphoneAvailable) {
+                RadialAction(
+                    offsetX = (-56).dp,
+                    offsetY = (-56).dp,
+                    progress = progress,
+                    description = if (microphoneMuted) "Unmute microphone" else "Mute microphone",
+                    icon = if (microphoneMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
+                    background = ActionSurface
+                ) {
+                    onMicrophoneToggle()
+                    expanded = false
+                }
+            }
             RadialAction(
-                offsetX = (-40).dp,
-                offsetY = 40.dp,
+                offsetX = 56.dp,
+                offsetY = 56.dp,
+                progress = progress,
+                description = "Discard recording",
+                icon = Icons.Filled.Delete,
+                background = RecordRed
+            ) {
+                expanded = false
+                onDiscard()
+            }
+            RadialAction(
+                offsetX = 0.dp,
+                offsetY = 80.dp,
+                progress = progress,
+                description = "Hide floating controls",
+                icon = Icons.Filled.EyeOff,
+                background = ActionSurface
+            ) {
+                expanded = false
+                onHide()
+            }
+            RadialAction(
+                offsetX = (-56).dp,
+                offsetY = 56.dp,
                 progress = progress,
                 description = "Open Screen Recorder Studio",
                 icon = Icons.Filled.VideoLibrary,
