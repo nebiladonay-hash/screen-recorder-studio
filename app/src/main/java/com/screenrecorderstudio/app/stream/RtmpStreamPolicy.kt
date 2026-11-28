@@ -8,12 +8,32 @@ internal object RtmpStreamPolicy {
     const val AUDIO_INTERNAL = "internal"
     const val AUDIO_MIX = "mix"
 
+    fun isValidServerUrl(value: String): Boolean {
+        val text = value.trim().trimEnd('/')
+        if (text.isEmpty() || text.any(Char::isWhitespace)) return false
+        val uri = runCatching { URI(text) }.getOrNull() ?: return false
+        return uri.scheme?.lowercase() in setOf("rtmp", "rtmps") &&
+            !uri.host.isNullOrBlank() && uri.rawUserInfo == null &&
+            uri.rawQuery == null && uri.rawFragment == null
+    }
+
+    fun composeEndpoint(serverUrl: String, streamKey: String): String? {
+        val server = serverUrl.trim().trimEnd('/')
+        val key = streamKey.trim()
+        if (!isValidServerUrl(server) || key.isEmpty() || key.any(Char::isWhitespace) ||
+            key.startsWith('/') || key.endsWith('/')
+        ) return null
+        val endpoint = "$server/$key"
+        return endpoint.takeIf(::isValidEndpoint)
+    }
+
     fun isValidEndpoint(value: String): Boolean {
         val text = value.trim()
         if (text.isEmpty() || text.any(Char::isWhitespace)) return false
         val uri = runCatching { URI(text) }.getOrNull() ?: return false
         return uri.scheme?.lowercase() in setOf("rtmp", "rtmps") &&
-            !uri.host.isNullOrBlank() && !uri.rawPath.isNullOrBlank() && uri.rawPath != "/"
+            !uri.host.isNullOrBlank() && !uri.rawPath.isNullOrBlank() && uri.rawPath != "/" &&
+            uri.rawUserInfo == null
     }
 
     fun requiresMicrophonePermission(audioMode: String) =
