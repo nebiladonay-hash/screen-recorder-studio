@@ -1,6 +1,8 @@
 package com.screenrecorderstudio.app.capture
 
 import android.content.Context
+import android.content.ComponentCallbacks
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
@@ -91,6 +93,13 @@ class FloatingControlsController(
     private var elapsedMsState by mutableStateOf(0L)
     private var overlayWidthPx = 0
     private var overlayHeightPx = 0
+    private var configurationCallbacksRegistered = false
+    private val configurationCallbacks = object : ComponentCallbacks {
+        override fun onConfigurationChanged(newConfig: Configuration) {
+            window?.post { restorePositionAndClamp() }
+        }
+        override fun onLowMemory() = Unit
+    }
 
     fun show(): Boolean {
         if (window != null) return true
@@ -166,6 +175,8 @@ class FloatingControlsController(
         return try {
             owner.start()
             windowManager.addView(overlay, layout)
+            appContext.registerComponentCallbacks(configurationCallbacks)
+            configurationCallbacksRegistered = true
             window = overlay
             overlay.alpha = IDLE_ALPHA
             params = layout
@@ -204,6 +215,10 @@ class FloatingControlsController(
 
     fun hide() {
         hideDismissTarget()
+        if (configurationCallbacksRegistered) {
+            runCatching { appContext.unregisterComponentCallbacks(configurationCallbacks) }
+            configurationCallbacksRegistered = false
+        }
         val current = window
         lifecycleOwner?.destroy()
         if (current != null) runCatching { windowManager.removeView(current) }
