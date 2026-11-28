@@ -25,4 +25,22 @@ class CaptureQualityPolicyTest {
         assertEquals(1080, CaptureQualityPolicy.maxShortSide("1080", false, false))
         assertEquals(720, CaptureQualityPolicy.maxShortSide("1080", true, false))
     }
+
+    @Test
+    fun 480And4kPresetsRespectThermalFallback() {
+        assertEquals(480, CaptureQualityPolicy.maxShortSide("480", false, false))
+        assertEquals(2160, CaptureQualityPolicy.maxShortSide("4k", false, false))
+        assertEquals(720, CaptureQualityPolicy.maxShortSide("4k", false, true))
+        assertEquals(3840, CaptureQualityPolicy.maxLongSide("4k", false, false))
+        assertEquals(1920, CaptureQualityPolicy.maxLongSide("4k", true, false))
+    }
+
+    @Test
+    fun frameRateAndBitrateAreBounded() {
+        assertEquals(24, CaptureQualityPolicy.normalizeFrameRate(24))
+        assertEquals(60, CaptureQualityPolicy.normalizeFrameRate(60))
+        assertEquals(30, CaptureQualityPolicy.normalizeFrameRate(59))
+        assertEquals(8_000_000, CaptureQualityPolicy.bitrate(1920, 1080, 30, "8"))
+        assertEquals(750_000, CaptureQualityPolicy.bitrate(2, 2, 24, "auto"))
+    }
 }

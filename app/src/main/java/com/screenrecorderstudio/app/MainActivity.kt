@@ -116,6 +116,7 @@ import com.screenrecorderstudio.app.ui.theme.ScreenRecorderTheme
 import androidx.media3.common.util.UnstableApi
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -153,6 +154,9 @@ class MainActivity : ComponentActivity() {
     private val overlayPermissionDisclosure = mutableStateOf(false)
     private val microphoneEnabled = mutableStateOf(false)
     private val captureQualityMode = mutableStateOf("auto")
+    private val captureFrameRate = mutableStateOf(30)
+    private val captureBitrateMode = mutableStateOf("auto")
+    private val captureCountdownSeconds = mutableStateOf(3)
     private val recordings = mutableStateOf<List<RecordingItem>>(emptyList())
     private val recordingNoticeAccepted = mutableStateOf(false)
     private val diagnosticsEnabled = mutableStateOf(false)
@@ -438,8 +442,10 @@ class MainActivity : ComponentActivity() {
             !startCaptureRequested.value
         microphoneEnabled.value = getSharedPreferences("recorder_settings", MODE_PRIVATE)
             .getBoolean("microphone_enabled", false)
-        captureQualityMode.value = getSharedPreferences("recorder_settings", MODE_PRIVATE)
-            .getString("capture_quality_mode", "auto") ?: "auto"
+        captureQualityMode.value = recorderPreferences.getString("capture_quality_mode", "auto") ?: "auto"
+        captureFrameRate.value = CaptureQualityPolicy.normalizeFrameRate(recorderPreferences.getInt("capture_frame_rate", 30))
+        captureBitrateMode.value = recorderPreferences.getString("capture_bitrate_mode", "auto") ?: "auto"
+        captureCountdownSeconds.value = recorderPreferences.getInt("capture_countdown_seconds", 3).coerceIn(0, 5)
         setContent {
             ScreenRecorderTheme(darkTheme = darkTheme.value) {
                 RecorderHome(
@@ -487,6 +493,24 @@ class MainActivity : ComponentActivity() {
                     },
                     microphoneEnabled = microphoneEnabled.value,
                     captureQualityMode = captureQualityMode.value,
+                    captureFrameRate = captureFrameRate.value,
+                    onCaptureFrameRateChanged = { value ->
+                        val normalized = CaptureQualityPolicy.normalizeFrameRate(value)
+                        recorderPreferences.edit().putInt("capture_frame_rate", normalized).apply()
+                        captureFrameRate.value = normalized
+                    },
+                    captureBitrateMode = captureBitrateMode.value,
+                    onCaptureBitrateModeChanged = { value ->
+                        val normalized = value.takeIf { it in setOf("auto", "4", "8", "12", "16") } ?: "auto"
+                        recorderPreferences.edit().putString("capture_bitrate_mode", normalized).apply()
+                        captureBitrateMode.value = normalized
+                    },
+                    captureCountdownSeconds = captureCountdownSeconds.value,
+                    onCaptureCountdownChanged = { value ->
+                        val normalized = value.coerceIn(0, 5).let { if (it == 1 || it == 2 || it == 4) 3 else it }
+                        recorderPreferences.edit().putInt("capture_countdown_seconds", normalized).apply()
+                        captureCountdownSeconds.value = normalized
+                    },
                     onCaptureQualityChanged = { mode ->
                         getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
                             .putString("capture_quality_mode", mode).apply()
@@ -608,6 +632,8 @@ class MainActivity : ComponentActivity() {
                                 putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
                                 putExtra(ScreenCaptureService.EXTRA_MICROPHONE_ENABLED, microphoneEnabled.value)
                                 putExtra(ScreenCaptureService.EXTRA_QUALITY_MODE, captureQualityMode.value)
+                                putExtra(ScreenCaptureService.EXTRA_FRAME_RATE, captureFrameRate.value)
+                                putExtra(ScreenCaptureService.EXTRA_BITRATE_MODE, captureBitrateMode.value)
                             }
                             ContextCompat.startForegroundService(this, serviceIntent)
                             true
@@ -652,6 +678,12 @@ private fun RecorderHome(
     onDismissOverlayPermissionDisclosure: () -> Unit,
     microphoneEnabled: Boolean,
     captureQualityMode: String,
+    captureFrameRate: Int,
+    onCaptureFrameRateChanged: (Int) -> Unit,
+    captureBitrateMode: String,
+    onCaptureBitrateModeChanged: (String) -> Unit,
+    captureCountdownSeconds: Int,
+    onCaptureCountdownChanged: (Int) -> Unit,
     onCaptureQualityChanged: (String) -> Unit,
     onMicrophoneEnabledChanged: (Boolean) -> Unit,
     onEnableFloatingControls: () -> Unit,
@@ -697,6 +729,8 @@ private fun RecorderHome(
     var trimStartMs by remember { mutableStateOf(0f) }
     var trimEndMs by remember { mutableStateOf(0f) }
     var showRewarded4kIntro by remember { mutableStateOf(false) }
+    var countdownRemaining by remember { mutableStateOf(0) }
+    val captureScope = rememberCoroutineScope()
     LaunchedEffect(showLegal, showSettings, trimRecording, pendingDelete) {
         onLibraryVisibilityChanged(!showLegal && !showSettings && trimRecording == null && pendingDelete == null)
     }
@@ -808,7 +842,20 @@ private fun RecorderHome(
             openNotificationSettings()
             return
         }
-        requestCapturePermission()
+        if (captureCountdownSeconds > 0) {
+            countdownRemaining = captureCountdownSeconds
+            captureScope.launch {
+                for (second in captureCountdownSeconds downTo 1) {
+                    if (countdownRemaining != second) return@launch
+                    delay(1_000L)
+                    if (countdownRemaining != second) return@launch
+                    countdownRemaining = second - 1
+                }
+                if (countdownRemaining == 0) requestCapturePermission()
+            }
+        } else {
+            requestCapturePermission()
+        }
     }
     LaunchedEffect(startCaptureRequest) {
         if (startCaptureRequest) {
@@ -914,6 +961,25 @@ private fun RecorderHome(
             }
         )
     }
+    if (countdownRemaining > 0) {
+        AlertDialog(
+            onDismissRequest = { countdownRemaining = 0 },
+            title = { Text("Get ready") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Recording starts in")
+                    Text(
+                        countdownRemaining.toString(),
+                        style = MaterialTheme.typography.displayMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { countdownRemaining = 0 }) { Text("Cancel") }
+            }
+        )
+    }
     if (exportError != null) {
         AlertDialog(
             onDismissRequest = onDismissExportError,
@@ -971,6 +1037,12 @@ private fun RecorderHome(
             microphoneEnabled = microphoneEnabled,
             onMicrophoneEnabledChanged = onMicrophoneEnabledChanged,
             captureQualityMode = captureQualityMode,
+            captureFrameRate = captureFrameRate,
+            onCaptureFrameRateChanged = onCaptureFrameRateChanged,
+            captureBitrateMode = captureBitrateMode,
+            onCaptureBitrateModeChanged = onCaptureBitrateModeChanged,
+            captureCountdownSeconds = captureCountdownSeconds,
+            onCaptureCountdownChanged = onCaptureCountdownChanged,
             onCaptureQualityChanged = onCaptureQualityChanged,
             floatingControlsEnabled = floatingControlsEnabled,
             onFloatingControlsChanged = { enabled ->
@@ -1273,6 +1345,12 @@ private fun RecorderSettingsScreen(
     microphoneEnabled: Boolean,
     onMicrophoneEnabledChanged: (Boolean) -> Unit,
     captureQualityMode: String,
+    captureFrameRate: Int,
+    onCaptureFrameRateChanged: (Int) -> Unit,
+    captureBitrateMode: String,
+    onCaptureBitrateModeChanged: (String) -> Unit,
+    captureCountdownSeconds: Int,
+    onCaptureCountdownChanged: (Int) -> Unit,
     onCaptureQualityChanged: (String) -> Unit,
     floatingControlsEnabled: Boolean,
     onFloatingControlsChanged: (Boolean) -> Unit,
@@ -1285,6 +1363,9 @@ private fun RecorderSettingsScreen(
     var audioExpanded by remember { mutableStateOf(true) }
     var controlsExpanded by remember { mutableStateOf(true) }
     var qualityMenu by remember { mutableStateOf(false) }
+    var frameRateMenu by remember { mutableStateOf(false) }
+    var bitrateMenu by remember { mutableStateOf(false) }
+    var countdownMenu by remember { mutableStateOf(false) }
     Surface(Modifier.fillMaxSize(), color = colors.background) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 24.dp),
@@ -1299,12 +1380,57 @@ private fun RecorderSettingsScreen(
                         Text("Resolution", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         Box {
                             TextButton(onClick = { qualityMenu = true }, enabled = !recording) {
-                                Text(when (captureQualityMode) { "720" -> "720p"; "1080" -> "1080p"; else -> "Auto" })
+                                Text(when (captureQualityMode) { "480" -> "480p"; "720" -> "720p"; "1080" -> "1080p"; "4k" -> "4K"; else -> "Auto" })
                             }
                             DropdownMenu(expanded = qualityMenu, onDismissRequest = { qualityMenu = false }) {
                                 DropdownMenuItem(text = { Text("Auto") }, onClick = { onCaptureQualityChanged("auto"); qualityMenu = false })
+                                DropdownMenuItem(text = { Text("480p") }, onClick = { onCaptureQualityChanged("480"); qualityMenu = false })
                                 DropdownMenuItem(text = { Text("720p") }, onClick = { onCaptureQualityChanged("720"); qualityMenu = false })
                                 DropdownMenuItem(text = { Text("1080p") }, onClick = { onCaptureQualityChanged("1080"); qualityMenu = false })
+                                DropdownMenuItem(text = { Text("4K (device permitting)") }, onClick = { onCaptureQualityChanged("4k"); qualityMenu = false })
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Frame rate", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Box {
+                            TextButton(onClick = { frameRateMenu = true }, enabled = !recording) { Text("$captureFrameRate FPS") }
+                            DropdownMenu(expanded = frameRateMenu, onDismissRequest = { frameRateMenu = false }) {
+                                listOf(24, 30, 60).forEach { fps ->
+                                    DropdownMenuItem(text = { Text("$fps FPS") }, onClick = { onCaptureFrameRateChanged(fps); frameRateMenu = false })
+                                }
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Bitrate", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Box {
+                            TextButton(onClick = { bitrateMenu = true }, enabled = !recording) {
+                                Text(if (captureBitrateMode == "auto") "Auto" else "$captureBitrateMode Mbps")
+                            }
+                            DropdownMenu(expanded = bitrateMenu, onDismissRequest = { bitrateMenu = false }) {
+                                listOf("auto", "4", "8", "12", "16").forEach { value ->
+                                    DropdownMenuItem(
+                                        text = { Text(if (value == "auto") "Auto" else "$value Mbps") },
+                                        onClick = { onCaptureBitrateModeChanged(value); bitrateMenu = false }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Countdown", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Box {
+                            TextButton(onClick = { countdownMenu = true }, enabled = !recording) {
+                                Text(if (captureCountdownSeconds == 0) "Off" else "$captureCountdownSeconds seconds")
+                            }
+                            DropdownMenu(expanded = countdownMenu, onDismissRequest = { countdownMenu = false }) {
+                                listOf(0, 3, 5).forEach { seconds ->
+                                    DropdownMenuItem(
+                                        text = { Text(if (seconds == 0) "Off" else "$seconds seconds") },
+                                        onClick = { onCaptureCountdownChanged(seconds); countdownMenu = false }
+                                    )
+                                }
                             }
                         }
                     }

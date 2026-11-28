@@ -33,8 +33,11 @@ class ScreenCaptureEngine(
     private val context: Context,
     private val projection: MediaProjection,
     private val captureMicrophone: Boolean = false,
-    private val qualityMode: String = "auto"
+    private val qualityMode: String = "auto",
+    requestedFrameRate: Int = 30,
+    private val bitrateMode: String = "auto"
 ) {
+    private val frameRate = CaptureQualityPolicy.normalizeFrameRate(requestedFrameRate)
     private var codec: MediaCodec? = null
     private var inputSurface: Surface? = null
     private var virtualDisplay: VirtualDisplay? = null
@@ -75,7 +78,7 @@ class ScreenCaptureEngine(
         abortDrain = false
         drainFailure = null
         val requestedSize = captureSize()
-        val encoder = hardwareAvcEncoder(requestedSize.first, requestedSize.second)
+        val encoder = hardwareAvcEncoder(requestedSize.first, requestedSize.second, frameRate)
         val size = encoder.width to encoder.height
         val encoderName = encoder.codecName
         val values = ContentValues().apply {
@@ -94,7 +97,7 @@ class ScreenCaptureEngine(
             val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.first, size.second).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
                 setInteger(MediaFormat.KEY_BIT_RATE, bitrate(size.first, size.second))
-                setInteger(MediaFormat.KEY_FRAME_RATE, 30)
+                setInteger(MediaFormat.KEY_FRAME_RATE, frameRate)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
             }
             codec = MediaCodec.createByCodecName(encoderName).also {
@@ -420,10 +423,13 @@ class ScreenCaptureEngine(
         val maxShortSide = CaptureQualityPolicy.maxShortSide(
             qualityMode, lowMemoryDevice, thermalLimited
         ).toFloat()
+        val maxLongSide = CaptureQualityPolicy.maxLongSide(
+            qualityMode, lowMemoryDevice, thermalLimited
+        ).toFloat()
         val scale = minOf(
             1f,
             maxShortSide / minOf(bounds.width(), bounds.height()),
-            1920f / maxOf(bounds.width(), bounds.height())
+            maxLongSide / maxOf(bounds.width(), bounds.height())
         )
         val width = ((bounds.width() * scale).toInt() / 2) * 2
         val height = ((bounds.height() * scale).toInt() / 2) * 2
@@ -432,7 +438,7 @@ class ScreenCaptureEngine(
 
     private data class EncoderConfig(val codecName: String, val width: Int, val height: Int)
 
-    private fun hardwareAvcEncoder(width: Int, height: Int): EncoderConfig {
+    private fun hardwareAvcEncoder(width: Int, height: Int, requestedFrameRate: Int): EncoderConfig {
         val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
         val scales = floatArrayOf(1f, 0.85f, 0.75f, 0.66f, 0.5f)
         for (info in codecs) {
@@ -452,7 +458,7 @@ class ScreenCaptureEngine(
                 val supported = runCatching {
                     info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
                         .colorFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface) &&
-                        videoCapabilities.areSizeAndRateSupported(candidateWidth, candidateHeight, 30.0)
+                        videoCapabilities.areSizeAndRateSupported(candidateWidth, candidateHeight, requestedFrameRate.toDouble())
                 }.getOrDefault(false)
                 if (supported) return EncoderConfig(info.name, candidateWidth, candidateHeight)
             }
@@ -461,7 +467,7 @@ class ScreenCaptureEngine(
     }
 
     private fun bitrate(width: Int, height: Int): Int =
-        (width.toLong() * height.toLong() * 30L / 8L).coerceIn(2_000_000L, 12_000_000L).toInt()
+        CaptureQualityPolicy.bitrate(width, height, frameRate, bitrateMode)
 
     private fun releaseAfterFailure() {
         virtualDisplay?.release()

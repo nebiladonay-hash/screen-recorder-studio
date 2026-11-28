@@ -1,12 +1,38 @@
 package com.screenrecorderstudio.app.capture
 
+/**
+ * Centralized capture constraints. Explicit presets remain subject to a conservative
+ * device-memory and thermal fallback before the encoder is configured.
+ */
 internal object CaptureQualityPolicy {
     fun maxShortSide(mode: String, lowMemory: Boolean, thermalLimited: Boolean): Int {
         val constrained = lowMemory || thermalLimited
         return when (mode) {
+            "480" -> 480
             "720" -> 720
             "1080" -> if (constrained) 720 else 1080
+            "4k" -> if (constrained) 720 else 2160
             else -> if (constrained) 720 else 1080
         }
+    }
+
+    fun maxLongSide(mode: String, lowMemory: Boolean, thermalLimited: Boolean): Int {
+        return if (mode == "4k" && !lowMemory && !thermalLimited) 3840 else 1920
+    }
+
+    fun normalizeFrameRate(value: Int): Int = when (value) {
+        24, 60 -> value
+        else -> 30
+    }
+
+    fun bitrate(width: Int, height: Int, frameRate: Int, mode: String): Int {
+        val manual = when (mode) {
+            "4" -> 4_000_000L
+            "8" -> 8_000_000L
+            "12" -> 12_000_000L
+            "16" -> 16_000_000L
+            else -> width.toLong() * height.toLong() * normalizeFrameRate(frameRate) / 8L
+        }
+        return manual.coerceIn(750_000L, 50_000_000L).toInt()
     }
 }
