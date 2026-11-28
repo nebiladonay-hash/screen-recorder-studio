@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Circle
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Delete
@@ -72,6 +75,10 @@ fun FloatingRadialMenu(
     onStartRecording: () -> Unit,
     onStartRecordingWithMicrophone: () -> Unit,
     onOpenApp: () -> Unit,
+    onScreenshot: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onOpenLibrary: () -> Unit = onOpenApp,
+    onOpenLiveStream: () -> Unit = {},
     onDragWindow: (deltaX: Int, deltaY: Int) -> Unit,
     onDragStart: () -> Unit,
     onDragEnd: () -> Unit,
@@ -100,7 +107,10 @@ fun FloatingRadialMenu(
 
     Box(
         modifier = Modifier
-            .size(if (expanded) 212.dp else 56.dp)
+            .size(
+                width = if (!expanded) 56.dp else if (recording) 244.dp else 224.dp,
+                height = if (!expanded) 56.dp else if (recording) 272.dp else 224.dp
+            )
             .onSizeChanged { onWindowSizeChanged(it.width, it.height) },
         contentAlignment = Alignment.Center
     ) {
@@ -219,10 +229,45 @@ fun FloatingRadialMenu(
                 expanded = false
                 onOpenApp()
             }
-        } else {
             RadialAction(
                 offsetX = 0.dp,
-                offsetY = (-56).dp,
+                offsetY = 112.dp,
+                progress = progress,
+                description = "Take screenshot",
+                icon = Icons.Filled.CameraAlt,
+                background = ActionSurface
+            ) {
+                expanded = false
+                onScreenshot()
+            }
+        } else {
+            // Idle controls fan out as an upper semicircle, keeping the trigger bubble
+            // visible as the anchor just like dedicated screen-recorder utilities.
+            RadialAction(
+                offsetX = (-72).dp,
+                offsetY = (-28).dp,
+                progress = progress,
+                description = "Take screenshot",
+                icon = Icons.Filled.CameraAlt,
+                background = ActionSurface
+            ) {
+                expanded = false
+                onScreenshot()
+            }
+            RadialAction(
+                offsetX = (-56).dp,
+                offsetY = (-72).dp,
+                progress = progress,
+                description = "Open recording library",
+                icon = Icons.Filled.VideoLibrary,
+                background = ActionSurface
+            ) {
+                expanded = false
+                onOpenLibrary()
+            }
+            RadialAction(
+                offsetX = 0.dp,
+                offsetY = (-88).dp,
                 progress = progress,
                 description = "Start screen recording",
                 icon = Icons.Filled.Circle,
@@ -232,15 +277,37 @@ fun FloatingRadialMenu(
                 onStartRecording()
             }
             RadialAction(
-                offsetX = 0.dp,
-                offsetY = 56.dp,
+                offsetX = 56.dp,
+                offsetY = (-72).dp,
                 progress = progress,
-                description = "Open Screen Recorder Studio",
-                icon = Icons.Filled.VideoLibrary,
+                description = "Open settings",
+                icon = Icons.Filled.Settings,
                 background = ActionSurface
             ) {
                 expanded = false
-                onOpenApp()
+                onOpenSettings()
+            }
+            RadialAction(
+                offsetX = 72.dp,
+                offsetY = (-28).dp,
+                progress = progress,
+                description = "Set up live stream",
+                icon = Icons.Filled.Cast,
+                background = ActionSurface
+            ) {
+                expanded = false
+                onOpenLiveStream()
+            }
+            RadialAction(
+                offsetX = 0.dp,
+                offsetY = 76.dp,
+                progress = progress,
+                description = "Hide floating controls",
+                icon = Icons.Filled.Close,
+                background = ActionSurface
+            ) {
+                expanded = false
+                onHide()
             }
         }
 
