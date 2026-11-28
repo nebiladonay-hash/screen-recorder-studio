@@ -221,7 +221,8 @@ class ScreenCaptureEngine(
                 bitmap?.recycle()
                 return
             }
-            timeout?.let(handler::removeCallbacks)
+            timeout?.let { handler.removeCallbacks(it) }
+            timeout = null
             reader.setOnImageAvailableListener(null, null)
             runCatching { activeDisplay.setSurface(if (wasPaused) null else inputSurface) }
             runCatching { reader.close() }
