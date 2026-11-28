@@ -82,6 +82,7 @@ class ScreenCaptureService : Service() {
     override fun onCreate() {
         super.onCreate()
         mainHandler = android.os.Handler(mainLooper)
+        restoreTouchIndicatorsForSession()
         createNotificationChannel()
         ContextCompat.registerReceiver(
             this,
@@ -153,6 +154,7 @@ class ScreenCaptureService : Service() {
 
         val captureMicrophone = intent.getBooleanExtra(EXTRA_MICROPHONE_ENABLED, false)
         val captureInternalAudio = intent.getBooleanExtra(EXTRA_INTERNAL_AUDIO_ENABLED, false)
+        val captureTouchIndicators = intent.getBooleanExtra(EXTRA_TOUCH_INDICATORS_ENABLED, false)
         microphoneAvailable = captureMicrophone
         internalAudioAvailable = captureInternalAudio
         if ((captureMicrophone || captureInternalAudio) &&
@@ -209,6 +211,7 @@ class ScreenCaptureService : Service() {
             markerOffsetsMs.clear()
             captureInitializing = false
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
+            if (captureTouchIndicators) enableTouchIndicatorsForSession()
             showFloatingControlsIfAllowed()
             sendCaptureState(true, false)
             mainHandler.removeCallbacks(elapsedTicker)
@@ -218,6 +221,46 @@ class ScreenCaptureService : Service() {
             Log.e(TAG, "Unable to start screen capture (${error.javaClass.simpleName})")
             sendCaptureError("Screen recording could not start: ${error.message ?: error.javaClass.simpleName}")
             stopCapture()
+        }
+    }
+
+    private fun enableTouchIndicatorsForSession() {
+        if (!Settings.System.canWrite(this)) {
+            sendCaptureError("Touch indicators were skipped because Modify system settings access is unavailable.")
+            return
+        }
+        val preferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+        if (!preferences.getBoolean(KEY_TOUCH_INDICATORS_ACTIVE, false)) {
+            val original = runCatching {
+                Settings.System.getInt(contentResolver, TouchIndicatorPolicy.SETTING_NAME, TouchIndicatorPolicy.DISABLED)
+            }.getOrDefault(TouchIndicatorPolicy.DISABLED)
+            preferences.edit()
+                .putInt(KEY_PREVIOUS_SHOW_TOUCHES, TouchIndicatorPolicy.normalizeOriginalValue(original))
+                .putBoolean(KEY_TOUCH_INDICATORS_ACTIVE, true)
+                .apply()
+        }
+        val applied = runCatching {
+            Settings.System.putInt(contentResolver, TouchIndicatorPolicy.SETTING_NAME, TouchIndicatorPolicy.ENABLED)
+        }.getOrDefault(false)
+        if (!applied) {
+            sendCaptureError("Android did not allow the Show taps setting to be changed.")
+            restoreTouchIndicatorsForSession()
+        }
+    }
+
+    private fun restoreTouchIndicatorsForSession() {
+        val preferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+        if (!preferences.getBoolean(KEY_TOUCH_INDICATORS_ACTIVE, false)) return
+        if (!Settings.System.canWrite(this)) return
+        val original = preferences.getInt(KEY_PREVIOUS_SHOW_TOUCHES, TouchIndicatorPolicy.DISABLED)
+        val restored = runCatching {
+            Settings.System.putInt(contentResolver, TouchIndicatorPolicy.SETTING_NAME, original)
+        }.getOrDefault(false)
+        if (restored) {
+            preferences.edit()
+                .remove(KEY_PREVIOUS_SHOW_TOUCHES)
+                .putBoolean(KEY_TOUCH_INDICATORS_ACTIVE, false)
+                .apply()
         }
     }
 
@@ -242,6 +285,7 @@ class ScreenCaptureService : Service() {
         floatingControls = null
         drawingOverlay?.hide()
         drawingOverlay = null
+        restoreTouchIndicatorsForSession()
         val activeEngine = engine
         val activeProjection = projection
         engine = null
@@ -594,6 +638,7 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_DATA = "projection_result_data"
         const val EXTRA_MICROPHONE_ENABLED = "microphone_enabled"
         const val EXTRA_INTERNAL_AUDIO_ENABLED = "internal_audio_enabled"
+        const val EXTRA_TOUCH_INDICATORS_ENABLED = "touch_indicators_enabled"
         const val EXTRA_QUALITY_MODE = "capture_quality_mode"
         const val EXTRA_FRAME_RATE = "capture_frame_rate"
         const val EXTRA_BITRATE_MODE = "capture_bitrate_mode"
@@ -601,6 +646,8 @@ class ScreenCaptureService : Service() {
         private const val PREFERENCES = "recorder_settings"
         private const val KEY_FLOATING_CONTROLS = "floating_controls_enabled"
         private const val KEY_MICROPHONE_ENABLED = "microphone_enabled"
+        private const val KEY_TOUCH_INDICATORS_ACTIVE = "touch_indicators_active"
+        private const val KEY_PREVIOUS_SHOW_TOUCHES = "previous_show_touches"
         private const val NOTIFICATION_ID = 4101
         private const val TAG = "ScreenCaptureService"
     }

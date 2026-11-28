@@ -161,6 +161,8 @@ class MainActivity : ComponentActivity() {
     private val captureBitrateMode = mutableStateOf("auto")
     private val captureCountdownSeconds = mutableStateOf(3)
     private val captureStorageLocation = mutableStateOf(StorageLocationPolicy.MOVIES)
+    private val captureTouchIndicators = mutableStateOf(false)
+    private var pendingTouchIndicatorsPermission = false
     private val recordings = mutableStateOf<List<RecordingItem>>(emptyList())
     private val recordingNoticeAccepted = mutableStateOf(false)
     private val diagnosticsEnabled = mutableStateOf(false)
@@ -434,6 +436,17 @@ class MainActivity : ComponentActivity() {
         ) {
             showIdleFloatingControls()
         }
+        if (pendingTouchIndicatorsPermission) {
+            pendingTouchIndicatorsPermission = false
+            if (Settings.System.canWrite(this)) {
+                getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
+                    .putBoolean("touch_indicators_enabled", true).apply()
+                captureTouchIndicators.value = true
+                Toast.makeText(this, "Touch indicators will be shown only while recording.", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Modify system settings access was not granted. Touch indicators remain off.", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -469,6 +482,7 @@ class MainActivity : ComponentActivity() {
             recorderPreferences.getString("recording_storage_location", StorageLocationPolicy.MOVIES)
                 ?: StorageLocationPolicy.MOVIES
         )
+        captureTouchIndicators.value = recorderPreferences.getBoolean("touch_indicators_enabled", false)
         setContent {
             ScreenRecorderTheme(darkTheme = darkTheme.value) {
                 RecorderHome(
@@ -540,6 +554,29 @@ class MainActivity : ComponentActivity() {
                         val normalized = StorageLocationPolicy.normalize(value)
                         recorderPreferences.edit().putString("recording_storage_location", normalized).apply()
                         captureStorageLocation.value = normalized
+                    },
+                    touchIndicatorsEnabled = captureTouchIndicators.value,
+                    onTouchIndicatorsChanged = { enabled ->
+                        if (!enabled) {
+                            recorderPreferences.edit().putBoolean("touch_indicators_enabled", false).apply()
+                            captureTouchIndicators.value = false
+                        } else if (Settings.System.canWrite(this)) {
+                            recorderPreferences.edit().putBoolean("touch_indicators_enabled", true).apply()
+                            captureTouchIndicators.value = true
+                        } else {
+                            pendingTouchIndicatorsPermission = true
+                            runCatching {
+                                startActivity(
+                                    Intent(
+                                        Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                                        Uri.parse("package:$packageName")
+                                    )
+                                )
+                            }.onFailure {
+                                pendingTouchIndicatorsPermission = false
+                                Toast.makeText(this, "Open Android Settings and allow Modify system settings to use touch indicators.", Toast.LENGTH_LONG).show()
+                            }
+                        }
                     },
                     onCaptureQualityChanged = { mode ->
                         getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
@@ -660,6 +697,7 @@ class MainActivity : ComponentActivity() {
                                 putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
                                 putExtra(ScreenCaptureService.EXTRA_MICROPHONE_ENABLED, microphoneEnabled.value)
                                 putExtra(ScreenCaptureService.EXTRA_INTERNAL_AUDIO_ENABLED, internalAudioEnabled.value)
+                                putExtra(ScreenCaptureService.EXTRA_TOUCH_INDICATORS_ENABLED, captureTouchIndicators.value)
                                 putExtra(ScreenCaptureService.EXTRA_QUALITY_MODE, captureQualityMode.value)
                                 putExtra(ScreenCaptureService.EXTRA_FRAME_RATE, captureFrameRate.value)
                                 putExtra(ScreenCaptureService.EXTRA_BITRATE_MODE, captureBitrateMode.value)
@@ -715,6 +753,8 @@ private fun RecorderHome(
     onCaptureCountdownChanged: (Int) -> Unit,
     recordingStorageLocation: String,
     onRecordingStorageLocationChanged: (String) -> Unit,
+    touchIndicatorsEnabled: Boolean,
+    onTouchIndicatorsChanged: (Boolean) -> Unit,
     onCaptureQualityChanged: (String) -> Unit,
     onMicrophoneEnabledChanged: (Boolean) -> Unit,
     onInternalAudioEnabledChanged: (Boolean) -> Unit,
@@ -1125,6 +1165,8 @@ private fun RecorderHome(
             onCaptureCountdownChanged = onCaptureCountdownChanged,
             recordingStorageLocation = recordingStorageLocation,
             onRecordingStorageLocationChanged = onRecordingStorageLocationChanged,
+            touchIndicatorsEnabled = touchIndicatorsEnabled,
+            onTouchIndicatorsChanged = onTouchIndicatorsChanged,
             onCaptureQualityChanged = onCaptureQualityChanged,
             floatingControlsEnabled = floatingControlsEnabled,
             onFloatingControlsChanged = { enabled ->
@@ -1446,6 +1488,8 @@ private fun RecorderSettingsScreen(
     onCaptureCountdownChanged: (Int) -> Unit,
     recordingStorageLocation: String,
     onRecordingStorageLocationChanged: (String) -> Unit,
+    touchIndicatorsEnabled: Boolean,
+    onTouchIndicatorsChanged: (Boolean) -> Unit,
     onCaptureQualityChanged: (String) -> Unit,
     floatingControlsEnabled: Boolean,
     onFloatingControlsChanged: (Boolean) -> Unit,
@@ -1458,6 +1502,7 @@ private fun RecorderSettingsScreen(
     var audioExpanded by remember { mutableStateOf(true) }
     var controlsExpanded by remember { mutableStateOf(true) }
     var storageExpanded by remember { mutableStateOf(true) }
+    var touchIndicatorsExpanded by remember { mutableStateOf(true) }
     var qualityMenu by remember { mutableStateOf(false) }
     var frameRateMenu by remember { mutableStateOf(false) }
     var bitrateMenu by remember { mutableStateOf(false) }
@@ -1593,6 +1638,26 @@ private fun RecorderSettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant
                     )
+                }
+                SettingsGroup("Touch indicators", touchIndicatorsExpanded, { touchIndicatorsExpanded = !touchIndicatorsExpanded }) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Show taps while recording", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "Uses Android's system Show taps indicator. Requires Modify system settings access and restores your previous setting when recording stops.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = touchIndicatorsEnabled,
+                            onCheckedChange = onTouchIndicatorsChanged,
+                            enabled = !recording
+                        )
+                    }
                 }
                 SettingsGroup("Floating controls", controlsExpanded, { controlsExpanded = !controlsExpanded }) {
                     Row(
