@@ -58,6 +58,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Slider
@@ -106,8 +107,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.screenrecorderstudio.app.capture.CaptureQualityPolicy
 import com.screenrecorderstudio.app.capture.ScreenCaptureService
-import com.screenrecorderstudio.app.ads.AdsController
-import com.screenrecorderstudio.app.ads.ExportInterstitialFrequencyCap
 import com.screenrecorderstudio.app.capture.FloatingControlsController
 import com.screenrecorderstudio.app.diagnostics.DiagnosticsReporter
 import com.screenrecorderstudio.app.legal.LegalScreen
@@ -165,8 +164,6 @@ class MainActivity : ComponentActivity() {
     private val exportInProgress = mutableStateOf(false)
     private val exportProgress = mutableStateOf(0)
     private val exportError = mutableStateOf<String?>(null)
-    private val libraryScreenVisible = mutableStateOf(true)
-    private var pendingExportInterstitial = false
     private val exportStateReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
@@ -181,19 +178,6 @@ class MainActivity : ComponentActivity() {
                     exportInProgress.value = false
                     exportProgress.value = 100
                     refreshRecordings()
-                    val adPrefs = getSharedPreferences("ads_preferences", MODE_PRIVATE)
-                    val decision = ExportInterstitialFrequencyCap.onSuccessfulExport(
-                        adPrefs.getInt("completed_exports_since_interstitial", 0)
-                    )
-                    adPrefs.edit().putInt(
-                        "completed_exports_since_interstitial",
-                        decision.completedSinceLastAd
-                    ).apply()
-                    if (decision.shouldShowAd) {
-                        adPrefs.edit().putBoolean("pending_export_interstitial", true).apply()
-                        pendingExportInterstitial = true
-                        window.decorView.postDelayed({ showPendingExportInterstitialIfReady() }, 900)
-                    }
                 }
                 VerticalExportService.ACTION_FAILED -> {
                     exportInProgress.value = false
@@ -252,16 +236,6 @@ class MainActivity : ComponentActivity() {
         runCatching { unregisterReceiver(captureStateReceiver) }
         runCatching { unregisterReceiver(exportStateReceiver) }
         super.onStop()
-    }
-
-    private fun showPendingExportInterstitialIfReady() {
-        val prefs = getSharedPreferences("ads_preferences", MODE_PRIVATE)
-        if (!pendingExportInterstitial && !prefs.getBoolean("pending_export_interstitial", false)) return
-        if (!libraryScreenVisible.value || captureActive.value || captureStopping.value ||
-            exportInProgress.value || isFinishing || !hasWindowFocus()) return
-        pendingExportInterstitial = false
-        prefs.edit().putBoolean("pending_export_interstitial", false).apply()
-        AdsController.showPostExportInterstitial(this)
     }
 
     private fun canExport4k(): Boolean {
@@ -393,14 +367,8 @@ class MainActivity : ComponentActivity() {
         idleFloatingControls = null
     }
 
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) window.decorView.post { showPendingExportInterstitialIfReady() }
-    }
-
     override fun onResume() {
         super.onResume()
-        showPendingExportInterstitialIfReady()
         val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
         val permissionPrompted = preferences.getBoolean("floating_controls_permission_prompted", false)
         if (!Settings.canDrawOverlays(this)) {
@@ -573,24 +541,10 @@ class MainActivity : ComponentActivity() {
                     termsOfUseUrl = BuildConfig.TERMS_OF_USE_URL,
                     onCancelExport = { cancelVerticalExport() },
                     canExport4k = canExport4k(),
-                    onRewarded4kRequest = { uri, startMs, endMs ->
-                        AdsController.show4kReward(
-                            this,
-                            onRewardEarned = { startVerticalExport(uri, startMs, endMs, highResolution = true) },
-                            onUnavailable = {
-                                Toast.makeText(
-                                    this,
-                                    "The rewarded test ad is unavailable. Your standard export is still free and ready to use.",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
-                        )
+                    onExportVertical4k = { uri, startMs, endMs ->
+                        startVerticalExport(uri, startMs, endMs, highResolution = true)
                     },
                     onExportVertical = { uri, startMs, endMs -> startVerticalExport(uri, startMs, endMs) },
-                    onLibraryVisibilityChanged = {
-                        libraryScreenVisible.value = it
-                        if (it) window.decorView.post { showPendingExportInterstitialIfReady() }
-                    },
                     onOpenRecording = { uri ->
                         startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                     },
@@ -605,6 +559,11 @@ class MainActivity : ComponentActivity() {
                     onDeleteRecording = { uri ->
                         RecordingRepository(this).deleteRecording(uri)
                         refreshRecordings()
+                    },
+                    onRenameRecording = { uri, requestedName ->
+                        val renamed = RecordingRepository(this).renameRecording(uri, requestedName)
+                        if (renamed) refreshRecordings()
+                        renamed
                     },
                     onRecordingChanged = {
                         captureActive.value = it
@@ -659,7 +618,6 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-        AdsController.requestConsentAndInitialize(this)
     }
 }
 
@@ -699,12 +657,12 @@ private fun RecorderHome(
     onDismissExportError: () -> Unit,
     onCancelExport: () -> Unit,
     canExport4k: Boolean,
-    onRewarded4kRequest: (Uri, Long, Long) -> Unit,
+    onExportVertical4k: (Uri, Long, Long) -> Unit,
     onExportVertical: (Uri, Long, Long) -> Unit,
-    onLibraryVisibilityChanged: (Boolean) -> Unit,
     onOpenRecording: (Uri) -> Unit,
     onShareRecording: (Uri) -> Unit,
     onDeleteRecording: (Uri) -> Unit,
+    onRenameRecording: (Uri, String) -> Boolean,
     onRecordingChanged: (Boolean) -> Unit,
     onCapturePermissionCancelled: () -> Unit,
     onPauseCapture: () -> Unit,
@@ -727,18 +685,15 @@ private fun RecorderHome(
     var showSettings by remember { mutableStateOf(false) }
     var showAllRecordings by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Uri?>(null) }
+    var renamingRecording by remember { mutableStateOf<RecordingItem?>(null) }
+    var renameValue by remember { mutableStateOf("") }
     var trimRecording by remember { mutableStateOf<RecordingItem?>(null) }
     var trimStartMs by remember { mutableStateOf(0f) }
     var trimEndMs by remember { mutableStateOf(0f) }
-    var showRewarded4kIntro by remember { mutableStateOf(false) }
     var countdownRemaining by remember { mutableStateOf(0) }
     val captureScope = rememberCoroutineScope()
-    LaunchedEffect(showLegal, showSettings, trimRecording, pendingDelete) {
-        onLibraryVisibilityChanged(!showLegal && !showSettings && trimRecording == null && pendingDelete == null)
-    }
     LaunchedEffect(exportInProgress) {
         if (exportInProgress) {
-            showRewarded4kIntro = false
             trimRecording = null
         }
     }
@@ -865,30 +820,6 @@ private fun RecorderHome(
             beginCapture()
         }
     }
-    if (showRewarded4kIntro && trimRecording != null) {
-        AlertDialog(
-            onDismissRequest = { showRewarded4kIntro = false },
-            title = { Text("Unlock one 4K export") },
-            text = {
-                Text("Watch a rewarded video to unlock one 4K export of this video. The export starts only after the ad confirms your reward. You can choose No and continue with a free standard export.")
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !exportInProgress,
-                    onClick = {
-                        val selected = trimRecording
-                        showRewarded4kIntro = false
-                        if (selected != null) {
-                            onRewarded4kRequest(selected.uri, trimStartMs.toLong(), trimEndMs.toLong())
-                        }
-                    }
-                ) { Text("Watch video") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRewarded4kIntro = false }) { Text("No") }
-            }
-        )
-    }
     if (trimRecording != null) {
         val selected = trimRecording!!
         val duration = selected.durationMs.coerceAtLeast(1_000L).toFloat()
@@ -954,9 +885,12 @@ private fun RecorderHome(
                     if (canExport4k) {
                         TextButton(
                             enabled = !exportInProgress,
-                            onClick = { showRewarded4kIntro = true }
+                            onClick = {
+                                onExportVertical4k(selected.uri, trimStartMs.toLong(), trimEndMs.toLong())
+                                trimRecording = null
+                            }
                         ) {
-                            Text("Watch to unlock one 4K export")
+                            Text("Export 4K")
                         }
                     }
                 }
@@ -988,6 +922,45 @@ private fun RecorderHome(
             title = { Text("Vertical export failed") },
             text = { Text(exportError) },
             confirmButton = { TextButton(onClick = onDismissExportError) { Text("OK") } }
+        )
+    }
+    if (renamingRecording != null) {
+        val selected = renamingRecording!!
+        AlertDialog(
+            onDismissRequest = { renamingRecording = null },
+            title = { Text("Rename recording") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = renameValue,
+                        onValueChange = { renameValue = it.take(80) },
+                        label = { Text("Recording name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        "The .mp4 extension is added automatically.",
+                        color = colors.onSurfaceVariant,
+                        fontSize = 12.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = renameValue.isNotBlank() && !exportInProgress,
+                    onClick = {
+                        if (onRenameRecording(selected.uri, renameValue)) {
+                            renamingRecording = null
+                            Toast.makeText(context, "Recording renamed", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "That recording name could not be saved. Choose another name.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renamingRecording = null }) { Text("Cancel") }
+            }
         )
     }
     if (pendingDelete != null) {
@@ -1027,10 +1000,6 @@ private fun RecorderHome(
             diagnosticsAvailable = diagnosticsAvailable,
             diagnosticsEnabled = diagnosticsEnabled,
             onDiagnosticsChanged = onDiagnosticsChanged,
-            privacyOptionsRequired = AdsController.privacyOptionsRequired,
-            onShowPrivacyOptions = {
-                context.findActivity()?.let { activity -> AdsController.showPrivacyOptions(activity) {} }
-            },
             privacyPolicyUrl = privacyPolicyUrl,
             termsOfUseUrl = termsOfUseUrl
         )
@@ -1281,6 +1250,15 @@ private fun RecorderHome(
                                             Icon(Icons.Filled.MoreVert, contentDescription = "Recording options")
                                         }
                                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                            DropdownMenuItem(
+                                                text = { Text("Rename") },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    renamingRecording = item
+                                                    renameValue = item.displayName.removeSuffix(".mp4").removeSuffix(".MP4")
+                                                },
+                                                enabled = !exportInProgress
+                                            )
                                             DropdownMenuItem(
                                                 text = { Text("Trim & export vertical") },
                                                 leadingIcon = { Icon(Icons.Filled.ContentCut, contentDescription = null) },

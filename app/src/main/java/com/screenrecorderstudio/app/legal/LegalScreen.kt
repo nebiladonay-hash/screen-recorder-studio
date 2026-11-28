@@ -51,8 +51,6 @@ fun LegalScreen(
     diagnosticsAvailable: Boolean,
     diagnosticsEnabled: Boolean,
     onDiagnosticsChanged: (Boolean) -> Unit,
-    privacyOptionsRequired: Boolean,
-    onShowPrivacyOptions: () -> Unit,
     privacyPolicyUrl: String,
     termsOfUseUrl: String
 ) {
@@ -68,7 +66,7 @@ fun LegalScreen(
     val sections = listOf(
         LegalAccordion(
             "Privacy",
-            "Recordings are saved on this device in Movies/Screen Recorder Studio. The app does not upload recordings or require an account. Google Mobile Ads and UMP may process ad request, device and consent data when ads are available; only Google's test app and rewarded ad IDs are configured in this build. Optional Sentry crash and ANR diagnostics remain off unless you explicitly enable them."
+            "Recordings are saved on this device in Movies/Screen Recorder Studio. The app does not upload recordings or require an account. There are no advertising SDKs in this build. Optional Sentry crash and ANR diagnostics remain off unless you explicitly enable them."
         ),
         LegalAccordion(
             "Permissions",
@@ -109,7 +107,7 @@ fun LegalScreen(
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("TL;DR", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
                         Text(
-                            "Your recordings stay on this device. Ads and optional diagnostics may send limited technical data. Please respect local laws.",
+                            "Your recordings stay on this device. No advertising SDK is included. Optional diagnostics remain off unless you enable them.",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -149,11 +147,6 @@ fun LegalScreen(
                                 onCheckedChange = onDiagnosticsChanged,
                                 enabled = diagnosticsAvailable
                             )
-                        }
-                        if (privacyOptionsRequired) {
-                            TextButton(onClick = onShowPrivacyOptions) {
-                                Text("Ad privacy options")
-                            }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TextButton(

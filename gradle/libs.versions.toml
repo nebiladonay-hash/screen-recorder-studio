@@ -10,8 +10,6 @@ coroutines = "1.9.0"
 junit = "4.13.2"
 media3 = "1.5.1"
 sentry = "8.64.0"
-playServicesAds = "25.5.0"
-ump = "4.0.0"
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
@@ -35,5 +33,3 @@ androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-toolin
 androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
-google-mobile-ads = { group = "com.google.android.gms", name = "play-services-ads", version.ref = "playServicesAds" }
-google-ump = { group = "com.google.android.ump", name = "user-messaging-platform", version.ref = "ump" }

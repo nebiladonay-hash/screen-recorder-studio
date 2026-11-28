@@ -1,6 +1,7 @@
 package com.screenrecorderstudio.app.media
 
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
@@ -19,7 +20,32 @@ data class RecordingItem(
     val isVertical: Boolean get() = displayName.contains("_Vertical_")
 }
 
+object RecordingNamePolicy {
+    fun toDisplayName(requestedName: String): String? {
+        val baseName = requestedName
+            .trim()
+            .replace(Regex("""[\\/:*?"<>|]"""), " ")
+            .replace(Regex("[\\p{Cntrl}]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .replace(Regex("(?i)\\.mp4$"), "")
+            .trim(' ', '.')
+            .take(80)
+            .trim(' ', '.')
+        return baseName.takeIf { it.isNotBlank() }?.let { "$it.mp4" }
+    }
+}
+
 class RecordingRepository(private val context: Context) {
+    fun renameRecording(uri: Uri, requestedName: String): Boolean {
+        val displayName = RecordingNamePolicy.toDisplayName(requestedName) ?: return false
+        return runCatching {
+            val values = ContentValues().apply {
+                put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
+            }
+            context.contentResolver.update(uri, values, null, null) > 0
+        }.getOrDefault(false)
+    }
+
     fun deleteRecording(uri: Uri): Boolean {
         val deleted = context.contentResolver.delete(uri, null, null) > 0
         val markerFile = File(context.filesDir, "markers/recording_${uri.lastPathSegment}.json")
