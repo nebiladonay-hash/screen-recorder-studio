@@ -75,6 +75,17 @@ class LiveStreamService : Service(), ConnectChecker {
             stopSelf(startId)
             return
         }
+        if (audioMode !in setOf(
+                RtmpStreamPolicy.AUDIO_NONE,
+                RtmpStreamPolicy.AUDIO_MICROPHONE,
+                RtmpStreamPolicy.AUDIO_INTERNAL,
+                RtmpStreamPolicy.AUDIO_MIX
+            )
+        ) {
+            sendFailure("Select a supported live-stream audio mode.")
+            stopSelf(startId)
+            return
+        }
         if (resultCode != android.app.Activity.RESULT_OK || resultData == null) {
             sendFailure("Android screen-sharing permission was not granted.")
             stopSelf(startId)
@@ -102,7 +113,9 @@ class LiveStreamService : Service(), ConnectChecker {
             projection = activeProjection
             activeProjection.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() {
-                    if (!stopping) stopStreamSession(STATUS_FAILED, "Android ended the screen-sharing session.")
+                    if (!stopping && !sessionEnding) {
+                        stopStreamSession(STATUS_FAILED, "Android ended the screen-sharing session.")
+                    }
                 }
             }, mainHandler)
 
@@ -130,8 +143,12 @@ class LiveStreamService : Service(), ConnectChecker {
             updateNotification()
             // The endpoint can contain a private key: never log or broadcast it.
             engine.startStream(endpoint)
-        } catch (error: Exception) {
-            stopStreamSession(STATUS_FAILED, error.message ?: "Live streaming could not start.", startId)
+        } catch (_: Exception) {
+            stopStreamSession(
+                STATUS_FAILED,
+                "Live streaming could not start. Check the endpoint, permissions, codec support, and network.",
+                startId
+            )
         }
     }
 
@@ -213,22 +230,34 @@ class LiveStreamService : Service(), ConnectChecker {
     }
 
     override fun onConnectionStarted(url: String) {
+        if (sessionEnding) return
         streamStatus = STATUS_CONNECTING
-        mainHandler.post { publishState(); updateNotification() }
+        mainHandler.post { if (!sessionEnding) { publishState(); updateNotification() } }
     }
 
     override fun onConnectionSuccess() {
+        if (sessionEnding) return
         streamStatus = STATUS_LIVE
-        mainHandler.post { publishState(); updateNotification() }
+        mainHandler.post { if (!sessionEnding) { publishState(); updateNotification() } }
     }
 
     override fun onNewBitrate(bitrate: Long) {
+        if (sessionEnding) return
         currentBitrate = bitrate
-        mainHandler.post { publishState(); updateNotification() }
+        mainHandler.post { if (!sessionEnding) { publishState(); updateNotification() } }
     }
 
     override fun onConnectionFailed(reason: String) {
-        mainHandler.post { stopStreamSession(STATUS_FAILED, reason) }
+        if (!sessionEnding) {
+            mainHandler.post {
+                if (!sessionEnding) {
+                    stopStreamSession(
+                        STATUS_FAILED,
+                        "Could not connect to the streaming server. Check the endpoint, key, network, and server status."
+                    )
+                }
+            }
+        }
     }
 
     override fun onDisconnect() {
