@@ -118,6 +118,7 @@ import com.screenrecorderstudio.app.media.StorageLocationPolicy
 import com.screenrecorderstudio.app.media.VerticalExportService
 import com.screenrecorderstudio.app.stream.LiveStreamService
 import com.screenrecorderstudio.app.capture.LiveCaptionOverlayService
+import com.screenrecorderstudio.app.capture.FacecamOverlayService
 import com.screenrecorderstudio.app.stream.RtmpStreamPolicy
 import com.screenrecorderstudio.app.ui.theme.ScreenRecorderTheme
 import androidx.media3.common.util.UnstableApi
@@ -181,6 +182,7 @@ class MainActivity : ComponentActivity() {
     private val liveStreamBitrate = mutableStateOf(0L)
     private val liveStreamError = mutableStateOf<String?>(null)
     private val liveCaptionsEnabled = mutableStateOf(false)
+    private val facecamEnabled = mutableStateOf(false)
     private val exportStateReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
@@ -722,6 +724,19 @@ class MainActivity : ComponentActivity() {
                     termsOfUseUrl = BuildConfig.TERMS_OF_USE_URL,
                     onCancelExport = { cancelVerticalExport() },
                     canExport4k = canExport4k(),
+                    facecamEnabled = facecamEnabled.value,
+                    onFacecamEnabledChanged = { enabled ->
+                        try {
+                            val serviceIntent = Intent(this, FacecamOverlayService::class.java).setAction(
+                                if (enabled) FacecamOverlayService.ACTION_START else FacecamOverlayService.ACTION_STOP
+                            )
+                            if (enabled) ContextCompat.startForegroundService(this, serviceIntent) else startService(serviceIntent)
+                            facecamEnabled.value = enabled
+                        } catch (error: Exception) {
+                            facecamEnabled.value = false
+                            Toast.makeText(this, error.message ?: "Facecam could not start", Toast.LENGTH_LONG).show()
+                        }
+                    },
                     liveCaptionsEnabled = liveCaptionsEnabled.value,
                     onLiveCaptionsEnabledChanged = { enabled ->
                         try {
@@ -908,6 +923,8 @@ private fun RecorderHome(
     onDismissExportError: () -> Unit,
     onCancelExport: () -> Unit,
     canExport4k: Boolean,
+    facecamEnabled: Boolean,
+    onFacecamEnabledChanged: (Boolean) -> Unit,
     liveCaptionsEnabled: Boolean,
     onLiveCaptionsEnabledChanged: (Boolean) -> Unit,
     liveStreamActive: Boolean,
@@ -1016,7 +1033,15 @@ private fun RecorderHome(
             captureLauncher.launch(createProjectionIntent())
         }
     }
-    val liveCaptionMicrophoneLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val facecamCameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) onFacecamEnabledChanged(true)
+        else Toast.makeText(context, "Camera permission is required for facecam.", Toast.LENGTH_LONG).show()
+    }
+    val facecamOverlayPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (Settings.canDrawOverlays(context)) facecamCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        else Toast.makeText(context, "Allow display over other apps to show the facecam bubble.", Toast.LENGTH_LONG).show()
+    }
+    val liveCaptionMicrophoneLauncher = rememberLauncherForActivityForResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) onLiveCaptionsEnabledChanged(true)
         else Toast.makeText(context, "Microphone permission is required for live captions.", Toast.LENGTH_LONG).show()
     }
@@ -1681,6 +1706,16 @@ private fun RecorderHome(
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text(if (liveCaptionsEnabled) "Turn live captions off" else "Enable live captions") }
                             Text("Live captions use speech recognition and a draggable on-screen caption bar.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(
+                                onClick = {
+                                    if (facecamEnabled) onFacecamEnabledChanged(false)
+                                    else if (!Settings.canDrawOverlays(context)) facecamOverlayPermissionLauncher.launch(
+                                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                    ) else facecamCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                },
+                                enabled = !recordingStopping && !exportInProgress,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (facecamEnabled) "Turn facecam off" else "Enable facecam overlay") }
                             if (liveStreamError != null) {
                                 Text(liveStreamError, color = colors.error, style = MaterialTheme.typography.bodySmall)
                             }
