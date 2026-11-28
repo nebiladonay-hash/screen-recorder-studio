@@ -12,7 +12,6 @@ import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
-import android.view.View
 import android.widget.TextView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -372,7 +371,7 @@ class FloatingControlsController(
 
     private fun safeBounds(): Rect {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val metrics = windowManager.currentWindowMetrics
+            val metrics = windowManager.maximumWindowMetrics
             val insets = metrics.windowInsets.getInsets(
                 android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()
             )
