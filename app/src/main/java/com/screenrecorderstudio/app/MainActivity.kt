@@ -540,7 +540,8 @@ class MainActivity : ComponentActivity() {
             floatingControlsEnabled.value &&
             !captureActive.value &&
             !captureStopping.value &&
-            !startCaptureRequested.value
+            !startCaptureRequested.value &&
+            overlayRouteRequest.value == null
         ) {
             showIdleFloatingControls()
         }
