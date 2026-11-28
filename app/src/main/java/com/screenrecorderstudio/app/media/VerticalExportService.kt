@@ -38,6 +38,15 @@ class VerticalExportService : Service() {
                 intent.getLongExtra(EXTRA_TRIM_START_MS, 0L),
                 intent.getLongExtra(EXTRA_TRIM_END_MS, 0L),
                 intent.getBooleanExtra(EXTRA_HIGH_RESOLUTION, false),
+                false, 0.5f, 0.5f, startId
+            )
+            ACTION_EXPORT_SHORTS_CROP -> startExport(
+                intent.getStringExtra(EXTRA_SOURCE_URI),
+                intent.getLongExtra(EXTRA_TRIM_START_MS, 0L),
+                intent.getLongExtra(EXTRA_TRIM_END_MS, 0L),
+                false, true,
+                intent.getFloatExtra(EXTRA_CROP_CENTER_X, 0.5f),
+                intent.getFloatExtra(EXTRA_CROP_CENTER_Y, 0.5f),
                 startId
             )
             ACTION_EXPORT_GIF -> startGifExport(
@@ -56,9 +65,12 @@ class VerticalExportService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun startExport(source: String?, startMs: Long, endMs: Long, highResolution: Boolean, startId: Int) {
+    private fun startExport(
+        source: String?, startMs: Long, endMs: Long, highResolution: Boolean,
+        cropToShorts: Boolean, cropCenterX: Float, cropCenterY: Float, startId: Int
+    ) {
         if (exportManager != null || gifExportManager != null) return
-        activeExportLabel = "vertical video"
+        activeExportLabel = if (cropToShorts) "Shorts crop" else "vertical video"
         val sourceUri = runCatching { Uri.parse(source ?: error("No source video was supplied")) }
             .getOrElse {
                 publishFailure(it.message ?: "The source video is invalid")
@@ -115,7 +127,10 @@ class VerticalExportService : Service() {
             }
         )
         exportManager = manager
-        if (!manager.export(sourceUri, startMs, endMs, highResolution) && exportManager === manager) {
+        if (!manager.export(
+                sourceUri, startMs, endMs, highResolution, cropToShorts, cropCenterX, cropCenterY
+            ) && exportManager === manager
+        ) {
             exportManager = null
             finished = true
             publishState(false, lastProgress)
@@ -241,8 +256,11 @@ class VerticalExportService : Service() {
             .setSmallIcon(R.drawable.ic_record_notification)
             .setContentTitle("Preparing $activeExportLabel")
             .setContentText(
-                if (activeExportLabel == "GIF") "Encoding a 5 fps GIF (maximum 10 seconds) · $progress%"
-                else "Composing a 9:16 video · $progress%"
+                when (activeExportLabel) {
+                    "GIF" -> "Encoding a 5 fps GIF (maximum 10 seconds) · $progress%"
+                    "Shorts crop" -> "Cropping and composing a 9:16 video · $progress%"
+                    else -> "Composing a 9:16 video · $progress%"
+                }
             )
             .setProgress(100, progress, false)
             .setContentIntent(openApp)
@@ -289,6 +307,9 @@ class VerticalExportService : Service() {
     companion object {
         const val ACTION_EXPORT = "com.screenrecorderstudio.app.export.START"
         const val ACTION_EXPORT_GIF = "com.screenrecorderstudio.app.export.START_GIF"
+        const val ACTION_EXPORT_SHORTS_CROP = "com.screenrecorderstudio.app.export.START_SHORTS_CROP"
+        const val EXTRA_CROP_CENTER_X = "crop_center_x"
+        const val EXTRA_CROP_CENTER_Y = "crop_center_y"
         const val ACTION_GIF_COMPLETED = "com.screenrecorderstudio.app.export.GIF_COMPLETED"
         const val ACTION_CANCEL = "com.screenrecorderstudio.app.export.CANCEL"
         const val ACTION_PROGRESS = "com.screenrecorderstudio.app.export.PROGRESS"

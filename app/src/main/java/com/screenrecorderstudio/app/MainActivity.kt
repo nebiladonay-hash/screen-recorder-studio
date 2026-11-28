@@ -299,6 +299,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun startShortsCropExport(uri: Uri, startMs: Long, endMs: Long, x: Float, y: Float) {
+        if (exportInProgress.value) return
+        exportInProgress.value = true
+        exportProgress.value = 0
+        exportError.value = null
+        val intent = Intent(this, VerticalExportService::class.java).apply {
+            action = VerticalExportService.ACTION_EXPORT_SHORTS_CROP
+            putExtra(VerticalExportService.EXTRA_SOURCE_URI, uri.toString())
+            putExtra(VerticalExportService.EXTRA_TRIM_START_MS, startMs)
+            putExtra(VerticalExportService.EXTRA_TRIM_END_MS, endMs)
+            putExtra(VerticalExportService.EXTRA_CROP_CENTER_X, x)
+            putExtra(VerticalExportService.EXTRA_CROP_CENTER_Y, y)
+        }
+        try {
+            ContextCompat.startForegroundService(this, intent)
+        } catch (error: Exception) {
+            exportInProgress.value = false
+            exportError.value = error.message ?: "Shorts crop export could not start"
+        }
+    }
+
     private fun cancelVerticalExport() {
         startService(Intent(this, VerticalExportService::class.java).setAction(VerticalExportService.ACTION_CANCEL))
     }
@@ -588,6 +609,9 @@ class MainActivity : ComponentActivity() {
                     },
                     onExportVertical = { uri, startMs, endMs -> startVerticalExport(uri, startMs, endMs) },
                     onExportGif = { uri, startMs, endMs -> startGifExport(uri, startMs, endMs) },
+                    onExportCroppedShorts = { uri, startMs, endMs, x, y ->
+                        startShortsCropExport(uri, startMs, endMs, x, y)
+                    },
                     onOpenRecording = { uri ->
                         startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                     },
@@ -708,6 +732,7 @@ private fun RecorderHome(
     onExportVertical4k: (Uri, Long, Long) -> Unit,
     onExportVertical: (Uri, Long, Long) -> Unit,
     onExportGif: (Uri, Long, Long) -> Unit,
+    onExportCroppedShorts: (Uri, Long, Long, Float, Float) -> Unit,
     onOpenRecording: (Uri) -> Unit,
     onShareRecording: (Uri) -> Unit,
     onDeleteRecording: (Uri) -> Unit,
@@ -739,6 +764,8 @@ private fun RecorderHome(
     var trimRecording by remember { mutableStateOf<RecordingItem?>(null) }
     var trimStartMs by remember { mutableStateOf(0f) }
     var trimEndMs by remember { mutableStateOf(0f) }
+    var cropCenterX by remember { mutableStateOf(0.5f) }
+    var cropCenterY by remember { mutableStateOf(0.5f) }
     var countdownRemaining by remember { mutableStateOf(0) }
     val captureScope = rememberCoroutineScope()
     LaunchedEffect(exportInProgress) {
@@ -920,24 +947,43 @@ private fun RecorderHome(
                         }
                     )
                     Text("The selected section will be composed into a vertical 9:16 video.", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                    Text("Shorts crop framing", fontWeight = FontWeight.SemiBold)
+                    Text("Horizontal position · ${(cropCenterX * 100).toInt()}%", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                    Slider(value = cropCenterX, onValueChange = { cropCenterX = it.coerceIn(0f, 1f) }, valueRange = 0f..1f)
+                    Text("Vertical position · ${(cropCenterY * 100).toInt()}%", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                    Slider(value = cropCenterY, onValueChange = { cropCenterY = it.coerceIn(0f, 1f) }, valueRange = 0f..1f)
+                    Text(
+                        "On landscape videos, horizontal framing moves the crop left or right. On taller videos, vertical framing moves it up or down.",
+                        fontSize = 11.sp,
+                        color = colors.onSurfaceVariant
+                    )
                 }
             },
             confirmButton = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(
-                        enabled = trimEndMs - trimStartMs >= minGap,
-                        onClick = {
-                            onExportVertical(selected.uri, trimStartMs.toLong(), trimEndMs.toLong())
-                            trimRecording = null
-                        }
-                    ) { Text("Export vertical") }
+                Column(horizontalAlignment = Alignment.End) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            enabled = trimEndMs - trimStartMs >= minGap,
+                            onClick = {
+                                onExportVertical(selected.uri, trimStartMs.toLong(), trimEndMs.toLong())
+                                trimRecording = null
+                            }
+                        ) { Text("Export vertical") }
+                        TextButton(
+                            enabled = !exportInProgress && trimEndMs - trimStartMs >= minGap,
+                            onClick = {
+                                onExportGif(selected.uri, trimStartMs.toLong(), trimEndMs.toLong())
+                                trimRecording = null
+                            }
+                        ) { Text("Create 10s GIF") }
+                    }
                     TextButton(
                         enabled = !exportInProgress && trimEndMs - trimStartMs >= minGap,
                         onClick = {
-                            onExportGif(selected.uri, trimStartMs.toLong(), trimEndMs.toLong())
+                            onExportCroppedShorts(selected.uri, trimStartMs.toLong(), trimEndMs.toLong(), cropCenterX, cropCenterY)
                             trimRecording = null
                         }
-                    ) { Text("Create 10s GIF") }
+                    ) { Text("Export cropped Shorts") }
                 }
             },
             dismissButton = {

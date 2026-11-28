@@ -20,6 +20,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.effect.VideoCompositorSettings
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.Brightness
+import androidx.media3.effect.Crop
 import androidx.media3.effect.GaussianBlur
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
@@ -69,7 +70,15 @@ class VerticalExportManager(
         }
     }
 
-    fun export(sourceUri: Uri, startMs: Long = 0L, endMs: Long = 0L, highResolution: Boolean = false): Boolean {
+    fun export(
+        sourceUri: Uri,
+        startMs: Long = 0L,
+        endMs: Long = 0L,
+        highResolution: Boolean = false,
+        cropToShorts: Boolean = false,
+        cropCenterX: Float = 0.5f,
+        cropCenterY: Float = 0.5f
+    ): Boolean {
         if (transformer != null) return false
         cancelled = false
         return try {
@@ -156,9 +165,30 @@ class VerticalExportManager(
                     }
                 }
             }
-            val composition = Composition.Builder(backgroundSequence, foregroundSequence)
-                .setVideoCompositorSettings(compositorSettings)
-                .build()
+            val composition = if (cropToShorts) {
+                val crop = CropWindowPolicy.calculate(
+                    dimensions.first, dimensions.second, cropCenterX, cropCenterY
+                )
+                val croppedItem = EditedMediaItem.Builder(input)
+                    .setEffects(
+                        Effects(
+                            emptyList(),
+                            listOf(
+                                Crop(crop.left, crop.right, crop.bottom, crop.top),
+                                Presentation.createForWidthAndHeight(
+                                    outputWidth, outputHeight, Presentation.LAYOUT_SCALE_TO_FIT
+                                )
+                            )
+                        )
+                    )
+                    .build()
+                val croppedSequence = EditedMediaItemSequence.Builder(listOf(croppedItem)).build()
+                Composition.Builder(croppedSequence).build()
+            } else {
+                Composition.Builder(backgroundSequence, foregroundSequence)
+                    .setVideoCompositorSettings(compositorSettings)
+                    .build()
+            }
             val temp = File(appContext.cacheDir, "vertical_export_${System.currentTimeMillis()}.mp4")
             outputFile = temp
             val listener = object : Transformer.Listener {
