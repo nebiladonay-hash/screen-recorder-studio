@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
@@ -65,6 +66,7 @@ fun FloatingRadialMenu(
     onHide: () -> Unit,
     onMicrophoneToggle: () -> Unit,
     onInternalAudioToggle: () -> Unit = {},
+    onDrawScreen: () -> Unit = {},
     onMarker: () -> Unit,
     onStartRecording: () -> Unit,
     onStartRecordingWithMicrophone: () -> Unit,
@@ -160,6 +162,17 @@ fun FloatingRadialMenu(
                     onInternalAudioToggle()
                     expanded = false
                 }
+            }
+            RadialAction(
+                offsetX = (-80).dp,
+                offsetY = (-80).dp,
+                progress = progress,
+                description = "Draw on screen",
+                icon = Icons.Filled.Edit,
+                background = ActionSurface
+            ) {
+                expanded = false
+                onDrawScreen()
             }
             RadialAction(
                 offsetX = 56.dp,

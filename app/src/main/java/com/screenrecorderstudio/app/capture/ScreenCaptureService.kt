@@ -53,6 +53,7 @@ class ScreenCaptureService : Service() {
         }
     }
     private var floatingControls: FloatingControlsController? = null
+    private var drawingOverlay: ScreenDrawingOverlayController? = null
     private var overlayDismissed = false
     private lateinit var mainHandler: android.os.Handler
     private val elapsedTicker = object : Runnable {
@@ -99,6 +100,7 @@ class ScreenCaptureService : Service() {
             ACTION_MARK -> if (engine == null) stopSelf(startId) else addMarker()
             ACTION_TOGGLE_MICROPHONE -> if (engine == null) stopSelf(startId) else toggleMicrophone()
             ACTION_TOGGLE_INTERNAL_AUDIO -> if (engine == null) stopSelf(startId) else toggleInternalAudio()
+            ACTION_TOGGLE_DRAWING -> if (engine == null) stopSelf(startId) else toggleDrawingOverlay()
             ACTION_DISCARD -> stopCapture(discard = true)
             ACTION_HIDE_OVERLAY -> hideFloatingControls()
             ACTION_ENABLE_OVERLAY -> {
@@ -238,6 +240,8 @@ class ScreenCaptureService : Service() {
         }
         floatingControls?.hide()
         floatingControls = null
+        drawingOverlay?.hide()
+        drawingOverlay = null
         val activeEngine = engine
         val activeProjection = projection
         engine = null
@@ -334,6 +338,7 @@ class ScreenCaptureService : Service() {
             onMicrophoneToggle = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_TOGGLE_MICROPHONE)) },
             onInternalAudioToggle = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_TOGGLE_INTERNAL_AUDIO)) },
             internalAudioAvailable = internalAudioAvailable,
+            onDrawScreen = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_TOGGLE_DRAWING)) },
             onMark = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_MARK)) },
             onStop = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP)) },
             onDiscard = { stopCapture(discard = true) },
@@ -367,6 +372,25 @@ class ScreenCaptureService : Service() {
         } catch (error: Exception) {
             sendCaptureError(error.message ?: "Microphone audio could not be changed")
         }
+    }
+
+    @Synchronized
+    private fun toggleDrawingOverlay() {
+        if (engine == null || shuttingDown) return
+        if (!Settings.canDrawOverlays(this)) {
+            sendCaptureError("Enable Display over other apps to use screen drawing.")
+            return
+        }
+        val overlay = drawingOverlay ?: ScreenDrawingOverlayController(this) { message ->
+            sendCaptureError(message)
+        }.also { drawingOverlay = it }
+        if (overlay === drawingOverlay) {
+            if (!overlay.show()) {
+                drawingOverlay = null
+                return
+            }
+        }
+        overlay.toggleDrawingMode()
     }
 
     @Synchronized
@@ -530,6 +554,8 @@ class ScreenCaptureService : Service() {
         }
         floatingControls?.hide()
         floatingControls = null
+        drawingOverlay?.hide()
+        drawingOverlay = null
         if (engine != null || projection != null) stopCapture()
         super.onDestroy()
     }
@@ -552,6 +578,7 @@ class ScreenCaptureService : Service() {
         const val ACTION_MARK = "com.screenrecorderstudio.app.capture.MARK"
         const val ACTION_TOGGLE_MICROPHONE = "com.screenrecorderstudio.app.capture.TOGGLE_MICROPHONE"
         const val ACTION_TOGGLE_INTERNAL_AUDIO = "com.screenrecorderstudio.app.capture.TOGGLE_INTERNAL_AUDIO"
+        const val ACTION_TOGGLE_DRAWING = "com.screenrecorderstudio.app.capture.TOGGLE_DRAWING"
         const val ACTION_DISCARD = "com.screenrecorderstudio.app.capture.DISCARD"
         const val ACTION_HIDE_OVERLAY = "com.screenrecorderstudio.app.capture.HIDE_OVERLAY"
         const val ACTION_ENABLE_OVERLAY = "com.screenrecorderstudio.app.capture.ENABLE_OVERLAY"
