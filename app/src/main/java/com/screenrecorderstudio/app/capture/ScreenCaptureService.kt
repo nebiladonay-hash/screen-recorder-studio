@@ -27,6 +27,10 @@ import androidx.core.content.ContextCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import com.screenrecorderstudio.app.MainActivity
+import com.screenrecorderstudio.app.EXTRA_OPEN_OVERLAY_ROUTE
+import com.screenrecorderstudio.app.OVERLAY_ROUTE_SETTINGS
+import com.screenrecorderstudio.app.OVERLAY_ROUTE_LIBRARY
+import com.screenrecorderstudio.app.OVERLAY_ROUTE_LIVE_STREAM
 import com.screenrecorderstudio.app.R
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -448,6 +452,15 @@ class ScreenCaptureService : Service() {
         }
     }
 
+    private fun openRecorderApp(route: String?) {
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            route?.let { putExtra(EXTRA_OPEN_OVERLAY_ROUTE, it) }
+        }
+        runCatching { startActivity(launchIntent) }
+            .onFailure { sendCaptureError(it.message ?: "Screen Recorder Studio could not be opened.") }
+    }
+
     private fun showFloatingControlsIfAllowed() {
         if (engine == null || overlayDismissed || !getSharedPreferences(PREFERENCES, MODE_PRIVATE)
                 .getBoolean(KEY_FLOATING_CONTROLS, false)) return
@@ -465,6 +478,11 @@ class ScreenCaptureService : Service() {
             onInternalAudioToggle = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_TOGGLE_INTERNAL_AUDIO)) },
             internalAudioAvailable = internalAudioAvailable,
             onDrawScreen = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_TOGGLE_DRAWING)) },
+            onScreenshot = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_SCREENSHOT)) },
+            onOpenSettings = { openRecorderApp(OVERLAY_ROUTE_SETTINGS) },
+            onOpenLibrary = { openRecorderApp(OVERLAY_ROUTE_LIBRARY) },
+            onOpenLiveStream = { openRecorderApp(OVERLAY_ROUTE_LIVE_STREAM) },
+            onOpenApp = { openRecorderApp(null) },
             onFacecamToggle = {
                 if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ||
                     !Settings.canDrawOverlays(this)
