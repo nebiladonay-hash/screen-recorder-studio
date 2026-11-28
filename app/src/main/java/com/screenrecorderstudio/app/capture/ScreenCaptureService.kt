@@ -101,6 +101,17 @@ class ScreenCaptureService : Service() {
             ACTION_PAUSE -> if (engine == null) stopSelf(startId) else pauseCapture()
             ACTION_RESUME -> if (engine == null) stopSelf(startId) else resumeCapture()
             ACTION_MARK -> if (engine == null) stopSelf(startId) else addMarker()
+            ACTION_SCREENSHOT -> {
+                val activeEngine = engine
+                if (activeEngine == null) sendCaptureError("Start a recording before taking a floating-menu screenshot.")
+                else activeEngine.captureScreenshot { uri, error ->
+                    if (error != null) sendCaptureError(error)
+                    else sendBroadcast(
+                        Intent(ACTION_SCREENSHOT_SAVED).setPackage(packageName)
+                            .putExtra(EXTRA_SCREENSHOT_URI, uri?.toString())
+                    )
+                }
+            }
             ACTION_TOGGLE_MICROPHONE -> if (engine == null) stopSelf(startId) else toggleMicrophone()
             ACTION_TOGGLE_INTERNAL_AUDIO -> if (engine == null) stopSelf(startId) else toggleInternalAudio()
             ACTION_TOGGLE_DRAWING -> if (engine == null) stopSelf(startId) else toggleDrawingOverlay()
@@ -708,6 +719,9 @@ class ScreenCaptureService : Service() {
         const val ACTION_PAUSE = "com.screenrecorderstudio.app.capture.PAUSE"
         const val ACTION_RESUME = "com.screenrecorderstudio.app.capture.RESUME"
         const val ACTION_MARK = "com.screenrecorderstudio.app.capture.MARK"
+        const val ACTION_SCREENSHOT = "com.screenrecorderstudio.app.capture.SCREENSHOT"
+        const val ACTION_SCREENSHOT_SAVED = "com.screenrecorderstudio.app.capture.SCREENSHOT_SAVED"
+        const val EXTRA_SCREENSHOT_URI = "screenshot_uri"
         const val ACTION_TOGGLE_MICROPHONE = "com.screenrecorderstudio.app.capture.TOGGLE_MICROPHONE"
         const val ACTION_TOGGLE_INTERNAL_AUDIO = "com.screenrecorderstudio.app.capture.TOGGLE_INTERNAL_AUDIO"
         const val ACTION_TOGGLE_DRAWING = "com.screenrecorderstudio.app.capture.TOGGLE_DRAWING"
