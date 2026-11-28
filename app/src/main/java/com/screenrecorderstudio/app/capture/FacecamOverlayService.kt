@@ -62,6 +62,7 @@ class FacecamOverlayService : Service() {
         when (intent?.action) {
             ACTION_START -> startFacecam()
             ACTION_STOP -> stopFacecam()
+            ACTION_TOGGLE -> if (attached) stopFacecam() else startFacecam()
         }
         return START_NOT_STICKY
     }
@@ -266,6 +267,7 @@ class FacecamOverlayService : Service() {
     companion object {
         const val ACTION_START = "com.screenrecorderstudio.app.capture.FACECAM_START"
         const val ACTION_STOP = "com.screenrecorderstudio.app.capture.FACECAM_STOP"
+        const val ACTION_TOGGLE = "com.screenrecorderstudio.app.capture.FACECAM_TOGGLE"
         private const val CHANNEL_ID = "facecam_overlay"
         private const val NOTIFICATION_ID = 4204
     }

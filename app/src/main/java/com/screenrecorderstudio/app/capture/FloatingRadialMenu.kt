@@ -67,6 +67,7 @@ fun FloatingRadialMenu(
     onMicrophoneToggle: () -> Unit,
     onInternalAudioToggle: () -> Unit = {},
     onDrawScreen: () -> Unit = {},
+    onFacecamToggle: () -> Unit = {},
     onMarker: () -> Unit,
     onStartRecording: () -> Unit,
     onStartRecordingWithMicrophone: () -> Unit,
@@ -162,6 +163,17 @@ fun FloatingRadialMenu(
                     onInternalAudioToggle()
                     expanded = false
                 }
+            }
+            RadialAction(
+                offsetX = 80.dp,
+                offsetY = (-80).dp,
+                progress = progress,
+                description = "Toggle facecam overlay",
+                icon = Icons.Filled.Videocam,
+                background = ActionSurface
+            ) {
+                expanded = false
+                onFacecamToggle()
             }
             RadialAction(
                 offsetX = (-80).dp,

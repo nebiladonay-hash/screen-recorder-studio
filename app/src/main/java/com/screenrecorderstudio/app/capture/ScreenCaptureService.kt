@@ -454,6 +454,7 @@ class ScreenCaptureService : Service() {
             onInternalAudioToggle = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_TOGGLE_INTERNAL_AUDIO)) },
             internalAudioAvailable = internalAudioAvailable,
             onDrawScreen = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_TOGGLE_DRAWING)) },
+            onFacecamToggle = { startService(Intent(this, FacecamOverlayService::class.java).setAction(FacecamOverlayService.ACTION_TOGGLE)) },
             onMark = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_MARK)) },
             onStop = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP)) },
             onDiscard = { stopCapture(discard = true) },
