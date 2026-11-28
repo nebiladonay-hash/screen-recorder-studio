@@ -1022,6 +1022,7 @@ private fun RecorderHome(
     val colors = MaterialTheme.colorScheme
     var showQualityMenu by remember { mutableStateOf(false) }
     var showPowerTools by remember { mutableStateOf(false) }
+    LaunchedEffect(liveStreamActive) { if (liveStreamActive) showPowerTools = true }
     var showLegal by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showAllRecordings by remember { mutableStateOf(false) }
