@@ -38,6 +38,7 @@ class ScreenCaptureService : Service() {
     private var paused = false
     private var pausedAtMs = 0L
     private var microphoneMuted = false
+    private var internalAudioMuted = false
     private var microphoneAvailable = false
     private var internalAudioAvailable = false
     private var captureInitializing = false
@@ -97,6 +98,7 @@ class ScreenCaptureService : Service() {
             ACTION_RESUME -> if (engine == null) stopSelf(startId) else resumeCapture()
             ACTION_MARK -> if (engine == null) stopSelf(startId) else addMarker()
             ACTION_TOGGLE_MICROPHONE -> if (engine == null) stopSelf(startId) else toggleMicrophone()
+            ACTION_TOGGLE_INTERNAL_AUDIO -> if (engine == null) stopSelf(startId) else toggleInternalAudio()
             ACTION_DISCARD -> stopCapture(discard = true)
             ACTION_HIDE_OVERLAY -> hideFloatingControls()
             ACTION_ENABLE_OVERLAY -> {
@@ -197,6 +199,7 @@ class ScreenCaptureService : Service() {
                 this, activeProjection, captureMicrophone, qualityMode, frameRate, bitrateMode, captureInternalAudio
             ).also { it.start() }
             microphoneMuted = false
+            internalAudioMuted = false
             recordingStartedAtMs = monotonicMs()
             paused = false
             pausedAtMs = 0L
@@ -329,6 +332,8 @@ class ScreenCaptureService : Service() {
             onPause = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_PAUSE)) },
             onResume = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_RESUME)) },
             onMicrophoneToggle = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_TOGGLE_MICROPHONE)) },
+            onInternalAudioToggle = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_TOGGLE_INTERNAL_AUDIO)) },
+            internalAudioAvailable = internalAudioAvailable,
             onMark = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_MARK)) },
             onStop = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP)) },
             onDiscard = { stopCapture(discard = true) },
@@ -345,6 +350,7 @@ class ScreenCaptureService : Service() {
         )
         controller.setPaused(paused)
         controller.setMicrophoneMuted(microphoneMuted)
+        controller.setInternalAudioMuted(internalAudioMuted)
         controller.setElapsedMs(activeElapsedMs())
         floatingControls = if (controller.show()) controller else null
     }
@@ -360,6 +366,21 @@ class ScreenCaptureService : Service() {
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
         } catch (error: Exception) {
             sendCaptureError(error.message ?: "Microphone audio could not be changed")
+        }
+    }
+
+    @Synchronized
+    private fun toggleInternalAudio() {
+        val activeEngine = engine ?: return
+        if (!internalAudioAvailable || shuttingDown) return
+        val nextMuted = !internalAudioMuted
+        try {
+            activeEngine.setInternalAudioMuted(nextMuted)
+            internalAudioMuted = nextMuted
+            floatingControls?.setInternalAudioMuted(nextMuted)
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
+        } catch (error: Exception) {
+            sendCaptureError(error.message ?: "App audio capture could not be changed")
         }
     }
 
@@ -435,6 +456,11 @@ class ScreenCaptureService : Service() {
             Intent(this, ScreenCaptureService::class.java).setAction(ACTION_TOGGLE_MICROPHONE),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val toggleInternalAudio = PendingIntent.getService(
+            this, 5,
+            Intent(this, ScreenCaptureService::class.java).setAction(ACTION_TOGGLE_INTERNAL_AUDIO),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val restoreOverlay = PendingIntent.getService(
             this, 4,
             Intent(this, ScreenCaptureService::class.java).setAction(ACTION_ENABLE_OVERLAY),
@@ -455,10 +481,13 @@ class ScreenCaptureService : Service() {
                 when {
                     captureInitializing -> "Preparing screen capture"
                     paused -> "Recording paused"
+                    microphoneAvailable && internalAudioAvailable && microphoneMuted && internalAudioMuted -> "Microphone + app audio muted"
                     microphoneAvailable && internalAudioAvailable && microphoneMuted -> "Microphone muted · App audio on"
+                    microphoneAvailable && internalAudioAvailable && internalAudioMuted -> "Microphone on · App audio muted"
                     microphoneAvailable && internalAudioAvailable -> "Microphone + app audio"
                     microphoneAvailable && microphoneMuted -> "Microphone muted"
                     microphoneAvailable -> "Microphone audio on"
+                    internalAudioAvailable && internalAudioMuted -> "App audio muted"
                     internalAudioAvailable -> "Permitted app audio on"
                     else -> "Screen recording without audio"
                 }
@@ -481,6 +510,13 @@ class ScreenCaptureService : Service() {
                         if (microphoneMuted) android.R.drawable.ic_lock_silent_mode else android.R.drawable.ic_lock_silent_mode_off,
                         if (microphoneMuted) "Unmute mic" else "Mute mic",
                         toggleMicrophone
+                    )
+                }
+                if (internalAudioAvailable) {
+                    addAction(
+                        if (internalAudioMuted) android.R.drawable.ic_lock_silent_mode else android.R.drawable.ic_lock_silent_mode_off,
+                        if (internalAudioMuted) "Unmute app audio" else "Mute app audio",
+                        toggleInternalAudio
                     )
                 }
             }
@@ -515,6 +551,7 @@ class ScreenCaptureService : Service() {
         const val ACTION_RESUME = "com.screenrecorderstudio.app.capture.RESUME"
         const val ACTION_MARK = "com.screenrecorderstudio.app.capture.MARK"
         const val ACTION_TOGGLE_MICROPHONE = "com.screenrecorderstudio.app.capture.TOGGLE_MICROPHONE"
+        const val ACTION_TOGGLE_INTERNAL_AUDIO = "com.screenrecorderstudio.app.capture.TOGGLE_INTERNAL_AUDIO"
         const val ACTION_DISCARD = "com.screenrecorderstudio.app.capture.DISCARD"
         const val ACTION_HIDE_OVERLAY = "com.screenrecorderstudio.app.capture.HIDE_OVERLAY"
         const val ACTION_ENABLE_OVERLAY = "com.screenrecorderstudio.app.capture.ENABLE_OVERLAY"

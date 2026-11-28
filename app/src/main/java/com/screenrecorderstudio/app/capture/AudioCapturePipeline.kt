@@ -65,6 +65,7 @@ internal class AudioCapturePipeline(
     @Volatile private var running = false
     @Volatile private var paused = false
     @Volatile private var microphoneMuted = false
+    @Volatile private var playbackMuted = false
     @Volatile private var failure: Throwable? = null
     private var samplesEncoded = 0L
     private var started = false
@@ -133,6 +134,10 @@ internal class AudioCapturePipeline(
         microphoneMuted = value
     }
 
+    fun setPlaybackMuted(value: Boolean) {
+        playbackMuted = value
+    }
+
     fun stop() {
         if (!started) return
         running = false
@@ -190,7 +195,7 @@ internal class AudioCapturePipeline(
                 val playback = playbackQueue?.take()
                 if (!running) break
                 if (paused) continue
-                val pcm = PcmAudioMixer.mix(microphone, playback, captureMicrophone && !microphoneMuted, capturePlayback)
+                val pcm = PcmAudioMixer.mix(microphone, playback, captureMicrophone && !microphoneMuted, capturePlayback && !playbackMuted)
                 if (pcm.isNotEmpty()) encode(pcm)
             }
         } catch (error: InterruptedException) {

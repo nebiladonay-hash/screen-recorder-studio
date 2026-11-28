@@ -55,6 +55,8 @@ class FloatingControlsController(
     private val onPause: () -> Unit,
     private val onResume: () -> Unit,
     private val onMicrophoneToggle: () -> Unit,
+    private val onInternalAudioToggle: () -> Unit = {},
+    private val internalAudioAvailable: Boolean = false,
     private val onMark: () -> Unit,
     private val onStop: () -> Unit,
     private val onError: (String, Throwable?) -> Unit = { _, _ -> },
@@ -75,6 +77,7 @@ class FloatingControlsController(
     private var dismissTargetBackground: GradientDrawable? = null
     private var pausedState by mutableStateOf(false)
     private var microphoneMutedState by mutableStateOf(false)
+    private var internalAudioMutedState by mutableStateOf(false)
     private var elapsedMsState by mutableStateOf(0L)
     private var overlayWidthPx = 0
     private var overlayHeightPx = 0
@@ -97,6 +100,8 @@ class FloatingControlsController(
                     paused = pausedState,
                     microphoneAvailable = microphoneAvailable,
                     microphoneMuted = microphoneMutedState,
+                    internalAudioAvailable = internalAudioAvailable,
+                    internalAudioMuted = internalAudioMutedState,
                     elapsedMs = elapsedMsState,
                     onPause = onPause,
                     onResume = onResume,
@@ -104,6 +109,7 @@ class FloatingControlsController(
                     onDiscard = onDiscard,
                     onHide = onHide,
                     onMicrophoneToggle = onMicrophoneToggle,
+                    onInternalAudioToggle = onInternalAudioToggle,
                     onMarker = onMark,
                     onStartRecording = onStartRecording,
                     onStartRecordingWithMicrophone = onStartRecordingWithMicrophone,
@@ -156,6 +162,10 @@ class FloatingControlsController(
 
     fun setMicrophoneMuted(value: Boolean) {
         microphoneMutedState = value
+    }
+
+    fun setInternalAudioMuted(value: Boolean) {
+        internalAudioMutedState = value
     }
 
     fun setElapsedMs(value: Long) {

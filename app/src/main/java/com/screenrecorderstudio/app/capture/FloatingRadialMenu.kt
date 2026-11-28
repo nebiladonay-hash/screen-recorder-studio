@@ -21,6 +21,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,6 +55,8 @@ fun FloatingRadialMenu(
     paused: Boolean,
     microphoneAvailable: Boolean,
     microphoneMuted: Boolean,
+    internalAudioAvailable: Boolean = false,
+    internalAudioMuted: Boolean = false,
     elapsedMs: Long,
     onPause: () -> Unit,
     onResume: () -> Unit,
@@ -60,6 +64,7 @@ fun FloatingRadialMenu(
     onDiscard: () -> Unit,
     onHide: () -> Unit,
     onMicrophoneToggle: () -> Unit,
+    onInternalAudioToggle: () -> Unit = {},
     onMarker: () -> Unit,
     onStartRecording: () -> Unit,
     onStartRecordingWithMicrophone: () -> Unit,
@@ -140,6 +145,19 @@ fun FloatingRadialMenu(
                     background = ActionSurface
                 ) {
                     onMicrophoneToggle()
+                    expanded = false
+                }
+            }
+            if (internalAudioAvailable) {
+                RadialAction(
+                    offsetX = 56.dp,
+                    offsetY = (-56).dp,
+                    progress = progress,
+                    description = if (internalAudioMuted) "Unmute app audio" else "Mute app audio",
+                    icon = if (internalAudioMuted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+                    background = ActionSurface
+                ) {
+                    onInternalAudioToggle()
                     expanded = false
                 }
             }

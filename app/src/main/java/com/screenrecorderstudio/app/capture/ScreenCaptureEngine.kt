@@ -164,6 +164,13 @@ class ScreenCaptureEngine(
         }
     }
 
+    fun setInternalAudioMuted(muted: Boolean) {
+        synchronized(pauseLock) {
+            if (!captureInternalAudio || stopping.get()) return
+            audioPipeline?.setPlaybackMuted(muted)
+        }
+    }
+
     fun stop() {
         if (!stopping.compareAndSet(false, true)) return
         var audioStopFailure: Throwable? = null
