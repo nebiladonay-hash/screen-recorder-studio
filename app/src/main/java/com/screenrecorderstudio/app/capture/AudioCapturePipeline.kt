@@ -1,5 +1,8 @@
 package com.screenrecorderstudio.app.capture
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioPlaybackCaptureConfiguration
@@ -38,6 +41,7 @@ internal object PcmAudioMixer {
 
 /** Captures microphone and Android-permitted app playback into one AAC track. */
 internal class AudioCapturePipeline(
+    private val context: Context,
     private val projection: MediaProjection,
     private val captureMicrophone: Boolean,
     private val capturePlayback: Boolean,
@@ -74,6 +78,9 @@ internal class AudioCapturePipeline(
         check(captureMicrophone || capturePlayback) { "Select at least one audio source" }
         try {
             if (captureMicrophone) {
+                check(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    "Microphone permission was revoked before audio capture started"
+                }
                 microphoneRecord = AudioRecord.Builder()
                     .setAudioSource(MediaRecorder.AudioSource.MIC)
                     .setAudioFormat(pcmFormat)
