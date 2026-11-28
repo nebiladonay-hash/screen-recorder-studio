@@ -36,6 +36,10 @@ class LiveCaptionOverlayService : Service() {
     private var listening = false
     private var restarting = false
     private var lastCaption = ""
+    private var dragStartRawX = 0f
+    private var dragStartRawY = 0f
+    private var dragWindowX = 0
+    private var dragWindowY = 0
 
     private val windowManager by lazy { getSystemService(WindowManager::class.java) }
 
@@ -115,19 +119,15 @@ class LiveCaptionOverlayService : Service() {
                 val params = windowParams ?: return@setOnTouchListener false
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
-                        v.setTag(R.id.caption_drag_start_x, event.rawX)
-                        v.setTag(R.id.caption_drag_start_y, event.rawY)
-                        v.setTag(R.id.caption_window_start_x, params.x)
-                        v.setTag(R.id.caption_window_start_y, params.y)
+                        dragStartRawX = event.rawX
+                        dragStartRawY = event.rawY
+                        dragWindowX = params.x
+                        dragWindowY = params.y
                         true
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        val sx = (v.getTag(R.id.caption_drag_start_x) as? Float) ?: event.rawX
-                        val sy = (v.getTag(R.id.caption_drag_start_y) as? Float) ?: event.rawY
-                        val wx = (v.getTag(R.id.caption_window_start_x) as? Int) ?: params.x
-                        val wy = (v.getTag(R.id.caption_window_start_y) as? Int) ?: params.y
-                        params.x = wx + (event.rawX - sx).toInt()
-                        params.y = wy + (event.rawY - sy).toInt()
+                        params.x = dragWindowX + (event.rawX - dragStartRawX).toInt()
+                        params.y = dragWindowY + (event.rawY - dragStartRawY).toInt()
                         runCatching { windowManager.updateViewLayout(v, params) }
                         true
                     }
