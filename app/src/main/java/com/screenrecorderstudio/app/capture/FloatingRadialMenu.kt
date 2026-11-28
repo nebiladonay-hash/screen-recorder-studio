@@ -13,7 +13,7 @@ import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.EyeOff
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Pause
@@ -159,7 +159,7 @@ fun FloatingRadialMenu(
                 offsetY = 80.dp,
                 progress = progress,
                 description = "Hide floating controls",
-                icon = Icons.Filled.EyeOff,
+                icon = Icons.Filled.VisibilityOff,
                 background = ActionSurface
             ) {
                 expanded = false
