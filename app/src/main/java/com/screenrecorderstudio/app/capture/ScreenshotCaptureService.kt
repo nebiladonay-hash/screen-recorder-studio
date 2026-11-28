@@ -34,6 +34,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class ScreenshotCaptureService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val finished = AtomicBoolean(false)
+    private val imageClaimed = AtomicBoolean(false)
     private var projection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
@@ -105,13 +106,15 @@ class ScreenshotCaptureService : Service() {
             val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
             imageReader = reader
             reader.setOnImageAvailableListener({ source ->
-                if (finished.get()) return@setOnImageAvailableListener
+                if (finished.get() || !imageClaimed.compareAndSet(false, true)) return@setOnImageAvailableListener
                 val bitmap = runCatching {
                     source.acquireLatestImage()?.use(::imageToBitmap)
                 }.getOrNull()
                 if (bitmap == null) {
                     complete(null, "Android did not return a screenshot image.", startId)
                 } else {
+                    timeout?.let(mainHandler::removeCallbacks)
+                    timeout = null
                     Thread({
                         val result = runCatching { saveScreenshot(bitmap) }
                         bitmap.recycle()
