@@ -26,7 +26,16 @@ class CropWindowPolicyTest {
         val bottom = CropWindowPolicy.calculate(720, 1600, verticalPosition = 1f)
         assertEquals(1f, top.top, 0.001f)
         assertEquals(-1f, bottom.bottom, 0.001f)
-        assertTrue(top.bottom > bottom.top)
+        assertTrue(top.bottom < bottom.top)
+    }
+
+    @Test fun verticalFramingStaysInsideTheSourceFrame() {
+        listOf(0f, 0.25f, 0.5f, 0.75f, 1f).forEach { position ->
+            val crop = CropWindowPolicy.calculate(720, 1600, verticalPosition = position)
+            assertTrue(crop.left >= -1f && crop.right <= 1f)
+            assertTrue(crop.bottom >= -1f && crop.top <= 1f)
+            assertTrue(crop.bottom < crop.top)
+        }
     }
 
     @Test fun verticalVideoNeedsNoCrop() {
