@@ -63,6 +63,23 @@ class ScreenCaptureEngine(
     fun outputUri(): Uri? = outputUri
 
     /**
+     * Update the single existing virtual display after Android reports the selected
+     * app-window dimensions. Projection consent and the encoder/muxer track are kept.
+     */
+    fun resizeForCapturedContent(sourceWidth: Int, sourceHeight: Int) {
+        if (sourceWidth <= 0 || sourceHeight <= 0 || stopping.get()) return
+        val size = captureSize(sourceWidth, sourceHeight)
+        synchronized(pauseLock) {
+            if (stopping.get()) return
+            virtualDisplay?.resize(
+                size.first,
+                size.second,
+                context.resources.displayMetrics.densityDpi
+            )
+        }
+    }
+
+    /**
      * Stop well before writable storage is exhausted. The service invokes this
      * from its periodic ticker; stop() drains the encoder before MediaStore publish.
      */
@@ -401,15 +418,23 @@ class ScreenCaptureEngine(
         val maxLongSide = CaptureQualityPolicy.maxLongSide(
             qualityMode, lowMemoryDevice, thermalLimited
         ).toFloat()
-        val scale = minOf(
-            1f,
-            maxShortSide / minOf(bounds.width(), bounds.height()),
-            maxLongSide / maxOf(bounds.width(), bounds.height())
-        )
-        val width = ((bounds.width() * scale).toInt() / 2) * 2
-        val height = ((bounds.height() * scale).toInt() / 2) * 2
-        return width.coerceAtLeast(2) to height.coerceAtLeast(2)
+        return CaptureSizePolicy.fit(
+            bounds.width(), bounds.height(), maxShortSide.toInt(), maxLongSide.toInt()
+        ).let { it.width to it.height }
     }
+
+    private fun captureSize(sourceWidth: Int, sourceHeight: Int): Pair<Int, Int> {
+        val memoryInfo = ActivityManager.MemoryInfo()
+        context.getSystemService(ActivityManager::class.java).getMemoryInfo(memoryInfo)
+        val lowMemoryDevice = memoryInfo.totalMem <= 3_500L * 1024L * 1024L
+        val thermalLimited = Build.VERSION.SDK_INT >= 29 &&
+            context.getSystemService(PowerManager::class.java).currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
+        return CaptureSizePolicy.fit(
+            sourceWidth,
+            sourceHeight,
+            CaptureQualityPolicy.maxShortSide(qualityMode, lowMemoryDevice, thermalLimited),
+            CaptureQualityPolicy.maxLongSide(qualityMode, lowMemoryDevice, thermalLimited)
+        ).let { it.width to it.height }
 
     private data class EncoderConfig(val codecName: String, val width: Int, val height: Int)
 

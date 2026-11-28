@@ -33,6 +33,7 @@ import com.screenrecorderstudio.app.R
 class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
     private var engine: ScreenCaptureEngine? = null
+    private var pendingCapturedContentSize: Pair<Int, Int>? = null
     @Volatile private var shuttingDown = false
     private var recordingStartedAtMs = 0L
     private var paused = false
@@ -197,6 +198,13 @@ class ScreenCaptureService : Service() {
                 override fun onStop() {
                     stopCapture(fromProjectionCallback = true)
                 }
+
+                override fun onCapturedContentResize(width: Int, height: Int) {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+                    if (width <= 0 || height <= 0) return
+                    pendingCapturedContentSize = width to height
+                    engine?.resizeForCapturedContent(width, height)
+                }
             }, android.os.Handler(mainLooper))
             val qualityMode = intent.getStringExtra(EXTRA_QUALITY_MODE) ?: "auto"
             val frameRate = intent.getIntExtra(EXTRA_FRAME_RATE, 30)
@@ -204,6 +212,9 @@ class ScreenCaptureService : Service() {
             engine = ScreenCaptureEngine(
                 this, activeProjection, captureMicrophone, qualityMode, frameRate, bitrateMode, captureInternalAudio
             ).also { it.start() }
+            pendingCapturedContentSize?.let { (width, height) ->
+                engine?.resizeForCapturedContent(width, height)
+            }
             microphoneMuted = false
             internalAudioMuted = false
             recordingStartedAtMs = monotonicMs()
@@ -345,6 +356,7 @@ class ScreenCaptureService : Service() {
         drawingOverlay = null
         restoreTouchIndicatorsForSession()
         restoreOrientationLockForSession()
+        pendingCapturedContentSize = null
         val activeEngine = engine
         val activeProjection = projection
         engine = null

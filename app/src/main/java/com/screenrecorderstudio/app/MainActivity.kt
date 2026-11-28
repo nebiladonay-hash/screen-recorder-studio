@@ -10,6 +10,7 @@ import android.content.IntentFilter
 import android.net.Uri
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
+import android.media.projection.MediaProjectionConfig
 import android.provider.Settings
 import android.os.Build
 import android.os.PowerManager
@@ -766,7 +767,15 @@ class MainActivity : ComponentActivity() {
                             false
                         }
                     },
-                    createProjectionIntent = { projectionManager.createScreenCaptureIntent() },
+                    createProjectionIntent = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                            projectionManager.createScreenCaptureIntent(
+                                MediaProjectionConfig.createConfigForUserChoice()
+                            )
+                        } else {
+                            projectionManager.createScreenCaptureIntent()
+                        }
+                    },
                     startCaptureRequest = startCaptureRequested.value,
                     onConsumeStartCaptureRequest = { startCaptureRequested.value = false },
                     onStopCapture = {
