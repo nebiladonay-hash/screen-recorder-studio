@@ -41,5 +41,9 @@
             android:name=".media.VerticalExportService"
             android:exported="false"
             android:foregroundServiceType="mediaProcessing" />
+        <service
+            android:name=".stream.LiveStreamService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection|microphone" />
     </application>
 </manifest>

@@ -114,6 +114,7 @@ dependencies {
     implementation(libs.androidx.media3.transformer)
     implementation(libs.sentry.android)
     implementation(libs.gifencoder)
+    implementation(libs.rootencoder.library)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.tooling.preview)
