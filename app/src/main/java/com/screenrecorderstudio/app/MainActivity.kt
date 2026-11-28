@@ -978,6 +978,8 @@ private fun RecorderHome(
     var trimStartMs by remember { mutableStateOf(0f) }
     var trimEndMs by remember { mutableStateOf(0f) }
     var cropCenterX by remember { mutableStateOf(0.5f) }
+    var previewVideoWidth by remember { mutableStateOf(0) }
+    var previewVideoHeight by remember { mutableStateOf(0) }
     var cropCenterY by remember { mutableStateOf(0.5f) }
     var countdownRemaining by remember { mutableStateOf(0) }
     var showLiveStreamDialog by remember { mutableStateOf(false) }
@@ -1286,6 +1288,8 @@ private fun RecorderHome(
                     DisposableEffect(selected.uri) {
                         previewView.setOnPreparedListener { player ->
                             player.setVolume(0f, 0f)
+                            previewVideoWidth = player.videoWidth
+                            previewVideoHeight = player.videoHeight
                             previewView.seekTo(trimStartMs.toInt())
                             previewView.start()
                         }
@@ -1297,22 +1301,39 @@ private fun RecorderHome(
                         if (previewView.isPlaying) previewView.seekTo(trimStartMs.toInt())
                     }
                     BoxWithConstraints(Modifier.fillMaxWidth().height(180.dp)) {
-                        val frameWidth: Dp = maxHeight * (9f / 16f)
-                        val dragRangePx = with(LocalDensity.current) { (maxWidth - frameWidth).toPx() }.coerceAtLeast(1f)
+                        val targetAspect = 9f / 16f
+                        val sourceAspect = if (previewVideoWidth > 0 && previewVideoHeight > 0)
+                            previewVideoWidth.toFloat() / previewVideoHeight else maxWidth.value / maxHeight.value
+                        val frameWidth: Dp
+                        val frameHeight: Dp
+                        if (sourceAspect >= targetAspect) {
+                            frameWidth = maxHeight * targetAspect
+                            frameHeight = maxHeight
+                        } else {
+                            frameWidth = maxWidth
+                            frameHeight = maxWidth / targetAspect
+                        }
+                        val density = LocalDensity.current
+                        val dragRangeXpx = with(density) { (maxWidth - frameWidth).toPx() }.coerceAtLeast(1f)
+                        val dragRangeYpx = with(density) { (maxHeight - frameHeight).toPx() }.coerceAtLeast(1f)
                         AndroidView(
                             factory = { previewView },
                             modifier = Modifier.fillMaxSize()
                         )
                         Box(
                             modifier = Modifier
-                                .offset(x = (maxWidth - frameWidth) * cropCenterX)
+                                .offset(
+                                    x = (maxWidth - frameWidth) * cropCenterX,
+                                    y = (maxHeight - frameHeight) * cropCenterY
+                                )
                                 .width(frameWidth)
-                                .fillMaxHeight()
+                                .height(frameHeight)
                                 .border(2.dp, Color.White, RoundedCornerShape(8.dp))
                                 .pointerInput(Unit) {
                                     detectDragGestures { change, drag ->
                                         change.consume()
-                                        cropCenterX = (cropCenterX + drag.x / dragRangePx).coerceIn(0f, 1f)
+                                        cropCenterX = (cropCenterX + drag.x / dragRangeXpx).coerceIn(0f, 1f)
+                                        cropCenterY = (cropCenterY + drag.y / dragRangeYpx).coerceIn(0f, 1f)
                                     }
                                 }
                         )
