@@ -83,6 +83,8 @@ class ScreenCaptureEngine(
         val size = captureSize(sourceWidth, sourceHeight)
         synchronized(pauseLock) {
             if (stopping.get()) return
+            captureWidth = size.first
+            captureHeight = size.second
             virtualDisplay?.resize(
                 size.first,
                 size.second,
@@ -213,13 +215,13 @@ class ScreenCaptureEngine(
         }
         val handler = Handler(Looper.getMainLooper())
         val completed = AtomicBoolean(false)
-        lateinit var timeout: Runnable
+        var timeout: Runnable? = null
         fun finish(bitmap: Bitmap?, error: String? = null) {
             if (!completed.compareAndSet(false, true)) {
                 bitmap?.recycle()
                 return
             }
-            handler.removeCallbacks(timeout)
+            timeout?.let(handler::removeCallbacks)
             reader.setOnImageAvailableListener(null, null)
             runCatching { activeDisplay.setSurface(if (wasPaused) null else inputSurface) }
             runCatching { reader.close() }
@@ -247,7 +249,7 @@ class ScreenCaptureEngine(
         }, handler)
         try {
             activeDisplay.setSurface(reader.surface)
-            handler.postDelayed(timeout, 3_000L)
+            timeout?.let { handler.postDelayed(it, 3_000L) }
         } catch (_: Exception) {
             finish(null, "The screenshot surface could not be attached.")
         }
