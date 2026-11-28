@@ -80,6 +80,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Delete
@@ -115,6 +116,8 @@ import com.screenrecorderstudio.app.media.RecordingItem
 import com.screenrecorderstudio.app.media.RecordingRepository
 import com.screenrecorderstudio.app.media.StorageLocationPolicy
 import com.screenrecorderstudio.app.media.VerticalExportService
+import com.screenrecorderstudio.app.stream.LiveStreamService
+import com.screenrecorderstudio.app.stream.RtmpStreamPolicy
 import com.screenrecorderstudio.app.ui.theme.ScreenRecorderTheme
 import androidx.media3.common.util.UnstableApi
 import androidx.lifecycle.lifecycleScope
@@ -172,6 +175,10 @@ class MainActivity : ComponentActivity() {
     private val exportInProgress = mutableStateOf(false)
     private val exportProgress = mutableStateOf(0)
     private val exportError = mutableStateOf<String?>(null)
+    private val liveStreamActive = mutableStateOf(false)
+    private val liveStreamStatus = mutableStateOf(LiveStreamService.STATUS_IDLE)
+    private val liveStreamBitrate = mutableStateOf(0L)
+    private val liveStreamError = mutableStateOf<String?>(null)
     private val exportStateReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
@@ -205,6 +212,18 @@ class MainActivity : ComponentActivity() {
                     exportInProgress.value = false
                     exportProgress.value = 0
                 }
+            }
+        }
+    }
+
+    private val liveStreamStateReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            liveStreamActive.value = intent?.getBooleanExtra(LiveStreamService.EXTRA_ACTIVE, false) ?: false
+            liveStreamStatus.value = intent?.getStringExtra(LiveStreamService.EXTRA_STATUS) ?: LiveStreamService.STATUS_IDLE
+            liveStreamBitrate.value = intent?.getLongExtra(LiveStreamService.EXTRA_BITRATE, 0L) ?: 0L
+            intent?.getStringExtra(LiveStreamService.EXTRA_ERROR)?.let { message ->
+                liveStreamError.value = message
+                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -245,6 +264,13 @@ class MainActivity : ComponentActivity() {
             addAction(VerticalExportService.ACTION_CANCELLED)
         }
         ContextCompat.registerReceiver(this, exportStateReceiver, exportFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(
+            this,
+            liveStreamStateReceiver,
+            IntentFilter(LiveStreamService.ACTION_STATE),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        startService(Intent(this, LiveStreamService::class.java).setAction(LiveStreamService.ACTION_QUERY))
         startService(Intent(this, VerticalExportService::class.java).setAction(VerticalExportService.ACTION_QUERY))
         startService(Intent(this, ScreenCaptureService::class.java).apply {
             action = ScreenCaptureService.ACTION_QUERY_STATE
@@ -255,6 +281,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         runCatching { unregisterReceiver(captureStateReceiver) }
         runCatching { unregisterReceiver(exportStateReceiver) }
+        runCatching { unregisterReceiver(liveStreamStateReceiver) }
         super.onStop()
     }
 
@@ -693,6 +720,36 @@ class MainActivity : ComponentActivity() {
                     termsOfUseUrl = BuildConfig.TERMS_OF_USE_URL,
                     onCancelExport = { cancelVerticalExport() },
                     canExport4k = canExport4k(),
+                    liveStreamActive = liveStreamActive.value,
+                    liveStreamStatus = liveStreamStatus.value,
+                    liveStreamBitrate = liveStreamBitrate.value,
+                    liveStreamError = liveStreamError.value,
+                    onStartLiveStream = { resultCode, data, endpoint, audioMode ->
+                        if (captureActive.value) {
+                            liveStreamError.value = "Stop the local recording before starting a live stream."
+                            false
+                        } else {
+                            val streamIntent = Intent(this, LiveStreamService::class.java).apply {
+                                action = LiveStreamService.ACTION_START
+                                putExtra(LiveStreamService.EXTRA_RESULT_CODE, resultCode)
+                                putExtra(LiveStreamService.EXTRA_RESULT_DATA, data)
+                                putExtra(LiveStreamService.EXTRA_ENDPOINT, endpoint)
+                                putExtra(LiveStreamService.EXTRA_AUDIO_MODE, audioMode)
+                            }
+                            try {
+                                liveStreamError.value = null
+                                ContextCompat.startForegroundService(this, streamIntent)
+                                true
+                            } catch (error: Exception) {
+                                liveStreamError.value = error.message ?: "Live streaming could not start."
+                                Toast.makeText(this, liveStreamError.value, Toast.LENGTH_LONG).show()
+                                false
+                            }
+                        }
+                    },
+                    onStopLiveStream = {
+                        startService(Intent(this, LiveStreamService::class.java).setAction(LiveStreamService.ACTION_STOP))
+                    },
                     onExportVertical4k = { uri, startMs, endMs ->
                         startVerticalExport(uri, startMs, endMs, highResolution = true)
                     },
@@ -743,7 +800,10 @@ class MainActivity : ComponentActivity() {
                             PackageManager.PERMISSION_GRANTED
                     },
                     onStartCapture = { resultCode, data ->
-                        try {
+                        if (liveStreamActive.value) {
+                            Toast.makeText(this, "Stop the live stream before starting a local recording.", Toast.LENGTH_LONG).show()
+                            false
+                        } else try {
                             val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
                                 action = ScreenCaptureService.ACTION_START
                                 putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
@@ -833,6 +893,12 @@ private fun RecorderHome(
     onDismissExportError: () -> Unit,
     onCancelExport: () -> Unit,
     canExport4k: Boolean,
+    liveStreamActive: Boolean,
+    liveStreamStatus: String,
+    liveStreamBitrate: Long,
+    liveStreamError: String?,
+    onStartLiveStream: (Int, Intent, String, String) -> Boolean,
+    onStopLiveStream: () -> Unit,
     onExportVertical4k: (Uri, Long, Long) -> Unit,
     onExportVertical: (Uri, Long, Long) -> Unit,
     onExportGif: (Uri, Long, Long) -> Unit,
@@ -872,6 +938,12 @@ private fun RecorderHome(
     var cropCenterX by remember { mutableStateOf(0.5f) }
     var cropCenterY by remember { mutableStateOf(0.5f) }
     var countdownRemaining by remember { mutableStateOf(0) }
+    var showLiveStreamDialog by remember { mutableStateOf(false) }
+    var streamEndpoint by remember { mutableStateOf("") }
+    var streamAudioMode by remember { mutableStateOf(RtmpStreamPolicy.AUDIO_NONE) }
+    var pendingStreamEndpoint by remember { mutableStateOf("") }
+    var pendingStreamAudioMode by remember { mutableStateOf(RtmpStreamPolicy.AUDIO_NONE) }
+    var revealStreamEndpoint by remember { mutableStateOf(false) }
     val captureScope = rememberCoroutineScope()
     LaunchedEffect(exportInProgress) {
         if (exportInProgress) {
@@ -879,7 +951,7 @@ private fun RecorderHome(
         }
     }
     val context = LocalContext.current
-    val secureScreen = showLegal || showSettings || trimRecording != null || pendingDelete != null || !recordingNoticeAccepted
+    val secureScreen = showLegal || showSettings || trimRecording != null || pendingDelete != null || showLiveStreamDialog || !recordingNoticeAccepted
     DisposableEffect(secureScreen) {
         val activityWindow = context.findActivity()?.window
         val wasSecure = activityWindow?.attributes?.flags
@@ -927,6 +999,45 @@ private fun RecorderHome(
             captureLauncher.launch(createProjectionIntent())
         }
     }
+    val liveStreamProjectionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            if (onStartLiveStream(result.resultCode, data, pendingStreamEndpoint, pendingStreamAudioMode)) {
+                showLiveStreamDialog = false
+                streamEndpoint = ""
+                revealStreamEndpoint = false
+            }
+        } else {
+            Toast.makeText(context, "Live-stream screen-sharing permission was cancelled.", Toast.LENGTH_LONG).show()
+        }
+    }
+    val liveStreamAudioPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            liveStreamProjectionLauncher.launch(createProjectionIntent())
+        } else {
+            Toast.makeText(context, "Audio permission was denied. Choose No audio or grant microphone permission to stream.", Toast.LENGTH_LONG).show()
+        }
+    }
+    val liveStreamNotificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted && ScreenCaptureService.canShowPersistentNotification(context)) {
+            if (RtmpStreamPolicy.requiresMicrophonePermission(pendingStreamAudioMode) &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+            ) {
+                liveStreamAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            } else {
+                liveStreamProjectionLauncher.launch(createProjectionIntent())
+            }
+        } else {
+            Toast.makeText(context, "Enable notifications for Screen Recorder Studio before live streaming.", Toast.LENGTH_LONG).show()
+            if (granted) openNotificationSettings()
+        }
+    }
     fun requestCapturePermission() {
         if ((microphoneEnabled || internalAudioEnabled) &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
@@ -960,8 +1071,45 @@ private fun RecorderHome(
             if (granted) openNotificationSettings()
         }
     }
+    fun beginLiveStream() {
+        if (!recordingNoticeAccepted) {
+            Toast.makeText(context, "Read and accept the recording notice before streaming.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (recording || recordingStopping || exportInProgress) {
+            Toast.makeText(context, "Stop recording or exporting before starting a live stream.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!RtmpStreamPolicy.isValidEndpoint(streamEndpoint)) {
+            Toast.makeText(context, "Enter a valid RTMP or RTMPS server URL, including the application path and stream key.", Toast.LENGTH_LONG).show()
+            return
+        }
+        pendingStreamEndpoint = streamEndpoint.trim()
+        pendingStreamAudioMode = streamAudioMode
+        if (Build.VERSION.SDK_INT >= 33 && !hasNotificationPermission()) {
+            liveStreamNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        if (!ScreenCaptureService.canShowPersistentNotification(context)) {
+            Toast.makeText(context, "Enable the Screen Recorder Studio notification channel before streaming.", Toast.LENGTH_LONG).show()
+            openNotificationSettings()
+            return
+        }
+        if (RtmpStreamPolicy.requiresMicrophonePermission(streamAudioMode) &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+        ) {
+            liveStreamAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            liveStreamProjectionLauncher.launch(createProjectionIntent())
+        }
+    }
+
     fun beginCapture() {
         showQualityMenu = false
+        if (liveStreamActive) {
+            Toast.makeText(context, "Stop the live stream before starting a local recording.", Toast.LENGTH_LONG).show()
+            return
+        }
         if (!recordingNoticeAccepted) {
             Toast.makeText(
                 context,
@@ -1003,6 +1151,67 @@ private fun RecorderHome(
             onConsumeStartCaptureRequest()
             beginCapture()
         }
+    }
+    if (showLiveStreamDialog) {
+        AlertDialog(
+            onDismissRequest = { showLiveStreamDialog = false },
+            title = { Text("Set up live stream") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = streamEndpoint,
+                        onValueChange = { streamEndpoint = it.take(512) },
+                        label = { Text("RTMP / RTMPS URL and stream key") },
+                        placeholder = { Text("rtmps://server/app/stream-key") },
+                        singleLine = true,
+                        visualTransformation = if (revealStreamEndpoint) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            TextButton(onClick = { revealStreamEndpoint = !revealStreamEndpoint }) {
+                                Text(if (revealStreamEndpoint) "Hide" else "Show")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("Stream audio", fontWeight = FontWeight.SemiBold)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FilterChip(
+                            selected = streamAudioMode == RtmpStreamPolicy.AUDIO_NONE,
+                            onClick = { streamAudioMode = RtmpStreamPolicy.AUDIO_NONE },
+                            label = { Text("No audio") }
+                        )
+                        FilterChip(
+                            selected = streamAudioMode == RtmpStreamPolicy.AUDIO_MICROPHONE,
+                            onClick = { streamAudioMode = RtmpStreamPolicy.AUDIO_MICROPHONE },
+                            label = { Text("Microphone") }
+                        )
+                        FilterChip(
+                            selected = streamAudioMode == RtmpStreamPolicy.AUDIO_INTERNAL,
+                            onClick = { streamAudioMode = RtmpStreamPolicy.AUDIO_INTERNAL },
+                            label = { Text("App audio") }
+                        )
+                        FilterChip(
+                            selected = streamAudioMode == RtmpStreamPolicy.AUDIO_MIX,
+                            onClick = { streamAudioMode = RtmpStreamPolicy.AUDIO_MIX },
+                            label = { Text("Microphone + app audio") }
+                        )
+                    }
+                    Text(
+                        "The stream URL and key are used for this session only and are not saved. Android may block protected or opted-out app audio.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = streamEndpoint.isNotBlank() && !liveStreamActive && !recording && !exportInProgress,
+                    onClick = { beginLiveStream() }
+                ) { Text("Continue") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLiveStreamDialog = false }) { Text("Cancel") }
+            }
+        )
     }
     if (trimRecording != null) {
         val selected = trimRecording!!
@@ -1350,7 +1559,7 @@ private fun RecorderHome(
                             }
                             Button(
                                 onClick = { if (recording) onStopCapture() else beginCapture() },
-                                enabled = !recordingStopping && (recording || recordingNoticeAccepted),
+                                enabled = !recordingStopping && !liveStreamActive && (recording || recordingNoticeAccepted),
                                 modifier = Modifier.fillMaxWidth().height(56.dp),
                                 shape = RoundedCornerShape(18.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White)
@@ -1406,6 +1615,38 @@ private fun RecorderHome(
                                         DropdownMenuItem(text = { Text("1080p") }, onClick = { onCaptureQualityChanged("1080"); showQualityMenu = false })
                                     }
                                 }
+                            }
+                            HorizontalDivider()
+                            if (liveStreamActive) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        when (liveStreamStatus) {
+                                            LiveStreamService.STATUS_LIVE -> "Live stream is active"
+                                            LiveStreamService.STATUS_CONNECTING -> "Connecting to live stream"
+                                            LiveStreamService.STATUS_FAILED -> "Live stream failed"
+                                            else -> "Live stream"
+                                        },
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (liveStreamStatus == LiveStreamService.STATUS_LIVE) colors.primary else colors.onSurface
+                                    )
+                                    if (liveStreamStatus == LiveStreamService.STATUS_LIVE && liveStreamBitrate > 0L) {
+                                        Text("Outgoing bitrate · ${liveStreamBitrate / 1000} kb/s", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                    }
+                                    OutlinedButton(onClick = onStopLiveStream, modifier = Modifier.fillMaxWidth()) {
+                                        Text("Stop live stream")
+                                    }
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { showLiveStreamDialog = true },
+                                    enabled = !recording && !recordingStopping && !exportInProgress && recordingNoticeAccepted,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Set up live stream")
+                                }
+                            }
+                            if (liveStreamError != null) {
+                                Text(liveStreamError, color = colors.error, style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }

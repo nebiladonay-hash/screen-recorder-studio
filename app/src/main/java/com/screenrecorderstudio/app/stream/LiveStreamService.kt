@@ -36,6 +36,7 @@ class LiveStreamService : Service(), ConnectChecker {
     private var streamStatus = STATUS_IDLE
     private var currentBitrate = 0L
     @Volatile private var stopping = false
+    @Volatile private var sessionEnding = false
 
     override fun onCreate() {
         super.onCreate()
@@ -48,13 +49,18 @@ class LiveStreamService : Service(), ConnectChecker {
         when (intent?.action) {
             ACTION_START -> startStreamSession(intent, startId)
             ACTION_STOP -> stopStreamSession(STATUS_IDLE, null, startId)
-            ACTION_QUERY -> publishState()
+            ACTION_QUERY -> {
+                publishState()
+                if (stream == null) stopSelf(startId)
+            }
         }
         return START_NOT_STICKY
     }
 
     private fun startStreamSession(intent: Intent, startId: Int) {
-        if (stream != null || stopping) return
+        if (stream != null) return
+        stopping = false
+        sessionEnding = false
         val endpoint = intent.getStringExtra(EXTRA_ENDPOINT).orEmpty()
         val audioMode = intent.getStringExtra(EXTRA_AUDIO_MODE) ?: RtmpStreamPolicy.AUDIO_NONE
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
@@ -130,8 +136,9 @@ class LiveStreamService : Service(), ConnectChecker {
     }
 
     private fun stopStreamSession(status: String, error: String? = null, startId: Int? = null) {
-        if (stopping) return
+        if (stopping || sessionEnding) return
         stopping = true
+        sessionEnding = true
         val activeStream = stream
         stream = null
         runCatching {
@@ -225,7 +232,7 @@ class LiveStreamService : Service(), ConnectChecker {
     }
 
     override fun onDisconnect() {
-        if (!stopping) mainHandler.post { stopStreamSession(STATUS_IDLE) }
+        if (!stopping && !sessionEnding) mainHandler.post { stopStreamSession(STATUS_IDLE) }
     }
 
     override fun onAuthError() {
