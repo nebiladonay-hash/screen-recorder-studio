@@ -20,6 +20,7 @@ import com.screenrecorderstudio.app.R
 class VerticalExportService : Service() {
     private var exportManager: VerticalExportManager? = null
     private var gifExportManager: GifExportManager? = null
+    private var webpExportManager: AnimatedWebpExportManager? = null
     private var activeExportLabel = "vertical video"
     private var finished = false
     private var lastProgress = 0
@@ -55,9 +56,15 @@ class VerticalExportService : Service() {
                 intent.getLongExtra(EXTRA_TRIM_END_MS, 0L),
                 startId
             )
+            ACTION_EXPORT_WEBP -> startAnimatedWebpExport(
+                intent.getStringExtra(EXTRA_SOURCE_URI),
+                intent.getLongExtra(EXTRA_TRIM_START_MS, 0L),
+                intent.getLongExtra(EXTRA_TRIM_END_MS, 0L),
+                startId
+            )
             ACTION_CANCEL -> cancelExport(startId)
             ACTION_QUERY -> {
-                val active = exportManager != null || gifExportManager != null
+                val active = exportManager != null || gifExportManager != null || webpExportManager != null
                 publishState(active, lastProgress)
                 if (!active) stopSelf(startId)
             }
@@ -69,7 +76,7 @@ class VerticalExportService : Service() {
         source: String?, startMs: Long, endMs: Long, highResolution: Boolean,
         cropToShorts: Boolean, cropCenterX: Float, cropCenterY: Float, startId: Int
     ) {
-        if (exportManager != null || gifExportManager != null) return
+        if (exportManager != null || gifExportManager != null || webpExportManager != null) return
         activeExportLabel = if (cropToShorts) "Shorts crop" else "vertical video"
         val sourceUri = runCatching { Uri.parse(source ?: error("No source video was supplied")) }
             .getOrElse {
@@ -199,11 +206,73 @@ class VerticalExportService : Service() {
         }
     }
 
+    private fun startAnimatedWebpExport(source: String?, startMs: Long, endMs: Long, startId: Int) {
+        if (exportManager != null || gifExportManager != null || webpExportManager != null) return
+        activeExportLabel = "animated WebP"
+        val sourceUri = runCatching { Uri.parse(source ?: error("No source video was supplied")) }
+            .getOrElse {
+                publishFailure(it.message ?: "The source video is invalid")
+                stopSelf(startId)
+                return
+            }
+        finished = false
+        lastProgress = 0
+        publishState(true, 0)
+        try {
+            ServiceCompat.startForeground(
+                this, NOTIFICATION_ID, buildNotification(0),
+                if (Build.VERSION.SDK_INT >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else 0
+            )
+        } catch (error: Exception) {
+            finished = true
+            publishState(false, lastProgress)
+            publishFailure(error.message ?: "Android could not start animated WebP export")
+            stopSelf(startId)
+            return
+        }
+        val manager = AnimatedWebpExportManager(
+            this,
+            onProgress = { progress ->
+                lastProgress = progress
+                publishProgress(progress)
+                publishState(true, progress)
+                updateNotification(progress)
+            },
+            onCompleted = { outputUri ->
+                finished = true
+                webpExportManager = null
+                publishState(false, 100)
+                sendBroadcast(
+                    Intent(ACTION_WEBP_COMPLETED).setPackage(packageName)
+                        .putExtra(EXTRA_OUTPUT_URI, outputUri.toString())
+                )
+                stopExportService()
+            },
+            onError = { message ->
+                finished = true
+                webpExportManager = null
+                publishState(false, lastProgress)
+                publishFailure(message)
+                stopExportService()
+            }
+        )
+        webpExportManager = manager
+        if (!manager.export(sourceUri, startMs, endMs) && webpExportManager === manager) {
+            webpExportManager = null
+            finished = true
+            publishState(false, lastProgress)
+            publishFailure("Unable to start animated WebP export")
+            stopExportService()
+        }
+    }
+
     private fun cancelExport(startId: Int) {
         exportManager?.cancel()
         exportManager = null
         gifExportManager?.cancel()
         gifExportManager = null
+        webpExportManager?.cancel()
+        webpExportManager = null
         finished = true
         publishState(false, lastProgress)
         sendBroadcast(Intent(ACTION_CANCELLED).setPackage(packageName))
@@ -258,6 +327,7 @@ class VerticalExportService : Service() {
             .setContentText(
                 when (activeExportLabel) {
                     "GIF" -> "Encoding a 5 fps GIF (maximum 10 seconds) · $progress%"
+                    "animated WebP" -> "Encoding 5 fps animated WebP (maximum 10 seconds) · $progress%"
                     "Shorts crop" -> "Cropping and composing a 9:16 video · $progress%"
                     else -> "Composing a 9:16 video · $progress%"
                 }
@@ -298,15 +368,19 @@ class VerticalExportService : Service() {
         if (!finished) {
             exportManager?.cancel()
             gifExportManager?.cancel()
+            webpExportManager?.cancel()
         }
         exportManager = null
         gifExportManager = null
+        webpExportManager = null
         super.onDestroy()
     }
 
     companion object {
         const val ACTION_EXPORT = "com.screenrecorderstudio.app.export.START"
         const val ACTION_EXPORT_GIF = "com.screenrecorderstudio.app.export.START_GIF"
+        const val ACTION_EXPORT_WEBP = "com.screenrecorderstudio.app.export.START_WEBP"
+        const val ACTION_WEBP_COMPLETED = "com.screenrecorderstudio.app.export.WEBP_COMPLETED"
         const val ACTION_EXPORT_SHORTS_CROP = "com.screenrecorderstudio.app.export.START_SHORTS_CROP"
         const val EXTRA_CROP_CENTER_X = "crop_center_x"
         const val EXTRA_CROP_CENTER_Y = "crop_center_y"
