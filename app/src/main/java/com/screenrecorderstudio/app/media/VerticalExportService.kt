@@ -19,6 +19,8 @@ import com.screenrecorderstudio.app.R
 @androidx.annotation.OptIn(UnstableApi::class)
 class VerticalExportService : Service() {
     private var exportManager: VerticalExportManager? = null
+    private var gifExportManager: GifExportManager? = null
+    private var activeExportLabel = "vertical video"
     private var finished = false
     private var lastProgress = 0
 
@@ -38,17 +40,25 @@ class VerticalExportService : Service() {
                 intent.getBooleanExtra(EXTRA_HIGH_RESOLUTION, false),
                 startId
             )
+            ACTION_EXPORT_GIF -> startGifExport(
+                intent.getStringExtra(EXTRA_SOURCE_URI),
+                intent.getLongExtra(EXTRA_TRIM_START_MS, 0L),
+                intent.getLongExtra(EXTRA_TRIM_END_MS, 0L),
+                startId
+            )
             ACTION_CANCEL -> cancelExport(startId)
             ACTION_QUERY -> {
-                publishState(exportManager != null, lastProgress)
-                if (exportManager == null) stopSelf(startId)
+                val active = exportManager != null || gifExportManager != null
+                publishState(active, lastProgress)
+                if (!active) stopSelf(startId)
             }
         }
         return START_NOT_STICKY
     }
 
     private fun startExport(source: String?, startMs: Long, endMs: Long, highResolution: Boolean, startId: Int) {
-        if (exportManager != null) return
+        if (exportManager != null || gifExportManager != null) return
+        activeExportLabel = "vertical video"
         val sourceUri = runCatching { Uri.parse(source ?: error("No source video was supplied")) }
             .getOrElse {
                 publishFailure(it.message ?: "The source video is invalid")
@@ -114,9 +124,71 @@ class VerticalExportService : Service() {
         }
     }
 
+    private fun startGifExport(source: String?, startMs: Long, endMs: Long, startId: Int) {
+        if (exportManager != null || gifExportManager != null) return
+        activeExportLabel = "GIF"
+        val sourceUri = runCatching { Uri.parse(source ?: error("No source video was supplied")) }
+            .getOrElse {
+                publishFailure(it.message ?: "The source video is invalid")
+                stopSelf(startId)
+                return
+            }
+        finished = false
+        lastProgress = 0
+        publishState(true, 0)
+        try {
+            ServiceCompat.startForeground(
+                this, NOTIFICATION_ID, buildNotification(0),
+                if (Build.VERSION.SDK_INT >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else 0
+            )
+        } catch (error: Exception) {
+            finished = true
+            publishState(false, lastProgress)
+            publishFailure(error.message ?: "Android could not start GIF export")
+            stopSelf(startId)
+            return
+        }
+        val manager = GifExportManager(
+            this,
+            onProgress = { progress ->
+                lastProgress = progress
+                publishProgress(progress)
+                publishState(true, progress)
+                updateNotification(progress)
+            },
+            onCompleted = { outputUri ->
+                finished = true
+                gifExportManager = null
+                publishState(false, 100)
+                sendBroadcast(
+                    Intent(ACTION_GIF_COMPLETED).setPackage(packageName)
+                        .putExtra(EXTRA_OUTPUT_URI, outputUri.toString())
+                )
+                stopExportService()
+            },
+            onError = { message ->
+                finished = true
+                gifExportManager = null
+                publishState(false, lastProgress)
+                publishFailure(message)
+                stopExportService()
+            }
+        )
+        gifExportManager = manager
+        if (!manager.export(sourceUri, startMs, endMs) && gifExportManager === manager) {
+            gifExportManager = null
+            finished = true
+            publishState(false, lastProgress)
+            publishFailure("Unable to start GIF export")
+            stopExportService()
+        }
+    }
+
     private fun cancelExport(startId: Int) {
         exportManager?.cancel()
         exportManager = null
+        gifExportManager?.cancel()
+        gifExportManager = null
         finished = true
         publishState(false, lastProgress)
         sendBroadcast(Intent(ACTION_CANCELLED).setPackage(packageName))
@@ -167,8 +239,11 @@ class VerticalExportService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_record_notification)
-            .setContentTitle("Preparing vertical video")
-            .setContentText("Composing a 9:16 video · $progress%")
+            .setContentTitle("Preparing $activeExportLabel")
+            .setContentText(
+                if (activeExportLabel == "GIF") "Encoding a 5 fps GIF (maximum 10 seconds) · $progress%"
+                else "Composing a 9:16 video · $progress%"
+            )
             .setProgress(100, progress, false)
             .setContentIntent(openApp)
             .setOngoing(true)
@@ -193,6 +268,8 @@ class VerticalExportService : Service() {
     override fun onTimeout(startId: Int, fgsType: Int) {
         exportManager?.cancel()
         exportManager = null
+        gifExportManager?.cancel()
+        gifExportManager = null
         finished = true
         publishState(false, lastProgress)
         publishFailure("Android stopped this export after its background processing time limit. Start the export again while the app is open.")
@@ -200,13 +277,19 @@ class VerticalExportService : Service() {
     }
 
     override fun onDestroy() {
-        if (!finished) exportManager?.cancel()
+        if (!finished) {
+            exportManager?.cancel()
+            gifExportManager?.cancel()
+        }
         exportManager = null
+        gifExportManager = null
         super.onDestroy()
     }
 
     companion object {
         const val ACTION_EXPORT = "com.screenrecorderstudio.app.export.START"
+        const val ACTION_EXPORT_GIF = "com.screenrecorderstudio.app.export.START_GIF"
+        const val ACTION_GIF_COMPLETED = "com.screenrecorderstudio.app.export.GIF_COMPLETED"
         const val ACTION_CANCEL = "com.screenrecorderstudio.app.export.CANCEL"
         const val ACTION_PROGRESS = "com.screenrecorderstudio.app.export.PROGRESS"
         const val ACTION_COMPLETED = "com.screenrecorderstudio.app.export.COMPLETED"

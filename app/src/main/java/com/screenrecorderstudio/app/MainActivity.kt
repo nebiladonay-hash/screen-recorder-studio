@@ -182,6 +182,11 @@ class MainActivity : ComponentActivity() {
                     exportProgress.value = 100
                     refreshRecordings()
                 }
+                VerticalExportService.ACTION_GIF_COMPLETED -> {
+                    exportInProgress.value = false
+                    exportProgress.value = 100
+                    Toast.makeText(this@MainActivity, "GIF saved in Pictures/Screen Recorder Studio/GIFs", Toast.LENGTH_LONG).show()
+                }
                 VerticalExportService.ACTION_FAILED -> {
                     exportInProgress.value = false
                     exportError.value = intent.getStringExtra(VerticalExportService.EXTRA_ERROR) ?: "Vertical export failed"
@@ -224,6 +229,7 @@ class MainActivity : ComponentActivity() {
             addAction(VerticalExportService.ACTION_STATE)
             addAction(VerticalExportService.ACTION_PROGRESS)
             addAction(VerticalExportService.ACTION_COMPLETED)
+            addAction(VerticalExportService.ACTION_GIF_COMPLETED)
             addAction(VerticalExportService.ACTION_FAILED)
             addAction(VerticalExportService.ACTION_CANCELLED)
         }
@@ -271,6 +277,25 @@ class MainActivity : ComponentActivity() {
         } catch (error: Exception) {
             exportInProgress.value = false
             exportError.value = error.message ?: "Vertical export could not start"
+        }
+    }
+
+    private fun startGifExport(uri: Uri, startMs: Long, endMs: Long) {
+        if (exportInProgress.value) return
+        exportInProgress.value = true
+        exportProgress.value = 0
+        exportError.value = null
+        val intent = Intent(this, VerticalExportService::class.java).apply {
+            action = VerticalExportService.ACTION_EXPORT_GIF
+            putExtra(VerticalExportService.EXTRA_SOURCE_URI, uri.toString())
+            putExtra(VerticalExportService.EXTRA_TRIM_START_MS, startMs)
+            putExtra(VerticalExportService.EXTRA_TRIM_END_MS, endMs)
+        }
+        try {
+            ContextCompat.startForegroundService(this, intent)
+        } catch (error: Exception) {
+            exportInProgress.value = false
+            exportError.value = error.message ?: "GIF export could not start"
         }
     }
 
@@ -562,6 +587,7 @@ class MainActivity : ComponentActivity() {
                         startVerticalExport(uri, startMs, endMs, highResolution = true)
                     },
                     onExportVertical = { uri, startMs, endMs -> startVerticalExport(uri, startMs, endMs) },
+                    onExportGif = { uri, startMs, endMs -> startGifExport(uri, startMs, endMs) },
                     onOpenRecording = { uri ->
                         startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                     },
@@ -681,6 +707,7 @@ private fun RecorderHome(
     canExport4k: Boolean,
     onExportVertical4k: (Uri, Long, Long) -> Unit,
     onExportVertical: (Uri, Long, Long) -> Unit,
+    onExportGif: (Uri, Long, Long) -> Unit,
     onOpenRecording: (Uri) -> Unit,
     onShareRecording: (Uri) -> Unit,
     onDeleteRecording: (Uri) -> Unit,
@@ -896,13 +923,22 @@ private fun RecorderHome(
                 }
             },
             confirmButton = {
-                TextButton(
-                    enabled = trimEndMs - trimStartMs >= minGap,
-                    onClick = {
-                        onExportVertical(selected.uri, trimStartMs.toLong(), trimEndMs.toLong())
-                        trimRecording = null
-                    }
-                ) { Text("Export vertical") }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        enabled = trimEndMs - trimStartMs >= minGap,
+                        onClick = {
+                            onExportVertical(selected.uri, trimStartMs.toLong(), trimEndMs.toLong())
+                            trimRecording = null
+                        }
+                    ) { Text("Export vertical") }
+                    TextButton(
+                        enabled = !exportInProgress && trimEndMs - trimStartMs >= minGap,
+                        onClick = {
+                            onExportGif(selected.uri, trimStartMs.toLong(), trimEndMs.toLong())
+                            trimRecording = null
+                        }
+                    ) { Text("Create 10s GIF") }
+                }
             },
             dismissButton = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
