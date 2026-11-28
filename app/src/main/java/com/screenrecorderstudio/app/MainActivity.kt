@@ -1022,6 +1022,16 @@ private fun RecorderHome(
             Toast.makeText(context, "Audio permission was denied. Choose No audio or grant microphone permission to stream.", Toast.LENGTH_LONG).show()
         }
     }
+    fun openNotificationSettings() {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra("android.provider.extra.APP_PACKAGE", context.packageName)
+            )
+        }.onFailure {
+            Toast.makeText(context, "Enable Screen Recorder Studio notifications in Android Settings.", Toast.LENGTH_LONG).show()
+        }
+    }
     val liveStreamNotificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -1045,16 +1055,6 @@ private fun RecorderHome(
             microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         } else {
             captureLauncher.launch(createProjectionIntent())
-        }
-    }
-    fun openNotificationSettings() {
-        runCatching {
-            context.startActivity(
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra("android.provider.extra.APP_PACKAGE", context.packageName)
-            )
-        }.onFailure {
-            Toast.makeText(context, "Enable Screen Recorder Studio notifications in Android Settings.", Toast.LENGTH_LONG).show()
         }
     }
     val notificationLauncher = rememberLauncherForActivityResult(
