@@ -381,16 +381,17 @@ class ScreenCaptureService : Service() {
             sendCaptureError("Enable Display over other apps to use screen drawing.")
             return
         }
-        val overlay = drawingOverlay ?: ScreenDrawingOverlayController(this) { message ->
-            sendCaptureError(message)
-        }.also { drawingOverlay = it }
-        if (overlay === drawingOverlay) {
-            if (!overlay.show()) {
-                drawingOverlay = null
-                return
+        val existing = drawingOverlay
+        if (existing == null) {
+            val created = ScreenDrawingOverlayController(this) { message ->
+                sendCaptureError(message)
             }
+            if (created.show()) {
+                drawingOverlay = created
+            }
+            return
         }
-        overlay.toggleDrawingMode()
+        existing.toggleDrawingMode()
     }
 
     @Synchronized
