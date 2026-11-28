@@ -36,7 +36,8 @@ class ScreenCaptureEngine(
     private val captureMicrophone: Boolean = false,
     private val qualityMode: String = "auto",
     requestedFrameRate: Int = 30,
-    private val bitrateMode: String = "auto"
+    private val bitrateMode: String = "auto",
+    private val captureInternalAudio: Boolean = false
 ) {
     private val frameRate = CaptureQualityPolicy.normalizeFrameRate(requestedFrameRate)
     private var codec: MediaCodec? = null
@@ -45,9 +46,8 @@ class ScreenCaptureEngine(
     private var muxer: MediaMuxer? = null
     private var outputUri: Uri? = null
     private var outputDescriptor: android.os.ParcelFileDescriptor? = null
-    private var mediaRecorder: MediaRecorder? = null
-    private var microphoneFile: File? = null
-    private var microphonePaused = false
+    private var audioCaptureFile: File? = null
+    private var audioPipeline: AudioCapturePipeline? = null
     private var microphoneMuted = false
     private var screenCapturePaused = false
     private var firstVideoPresentationTimeUs: Long? = null
@@ -123,7 +123,11 @@ class ScreenCaptureEngine(
                 null,
                 null
             ) ?: error("Unable to create virtual display")
-            if (captureMicrophone) startMicrophoneRecording()
+            if (captureMicrophone || captureInternalAudio) {
+                val file = File(context.cacheDir, "screen_recording_audio_${System.currentTimeMillis()}.m4a")
+                audioCaptureFile = file
+                audioPipeline = AudioCapturePipeline(context, projection, captureMicrophone, captureInternalAudio, file).also { it.start() }
+            }
             drainThread = Thread(::drainEncoder, "ScreenRecorder-EncoderDrain").also { it.start() }
         } catch (error: Throwable) {
             releaseAfterFailure()
@@ -134,10 +138,7 @@ class ScreenCaptureEngine(
     fun pause() {
         synchronized(pauseLock) {
             if (stopping.get() || pauseTimeline.isPaused) return
-            if (captureMicrophone && !microphoneMuted && !microphonePaused) {
-                mediaRecorder?.pause()
-                microphonePaused = true
-            }
+            audioPipeline?.setPaused(true)
             screenCapturePaused = true
             virtualDisplay?.setSurface(null)
             pauseTimeline.pause(System.nanoTime() / 1_000L)
@@ -148,10 +149,7 @@ class ScreenCaptureEngine(
         synchronized(pauseLock) {
             if (stopping.get()) return
             val pauseEnd = System.nanoTime() / 1_000L
-            if (captureMicrophone && microphonePaused && !microphoneMuted) {
-                mediaRecorder?.resume()
-                microphonePaused = false
-            }
+            audioPipeline?.setPaused(false)
             screenCapturePaused = false
             pauseTimeline.resume(pauseEnd)
             virtualDisplay?.setSurface(inputSurface)
@@ -161,37 +159,21 @@ class ScreenCaptureEngine(
     fun setMicrophoneMuted(muted: Boolean) {
         synchronized(pauseLock) {
             if (!captureMicrophone || stopping.get() || microphoneMuted == muted) return
-            if (muted) {
-                if (!microphonePaused) {
-                    mediaRecorder?.pause()
-                    microphonePaused = true
-                }
-                microphoneMuted = true
-            } else {
-                microphoneMuted = false
-                if (!screenCapturePaused && microphonePaused) {
-                    mediaRecorder?.resume()
-                    microphonePaused = false
-                }
-            }
+            microphoneMuted = muted
+            audioPipeline?.setMicrophoneMuted(muted)
         }
     }
 
     fun stop() {
         if (!stopping.compareAndSet(false, true)) return
-        var microphoneStopFailure: Throwable? = null
-        if (captureMicrophone) {
+        var audioStopFailure: Throwable? = null
+        if (audioPipeline != null) {
             try {
-                if (microphonePaused) {
-                    mediaRecorder?.resume()
-                    microphonePaused = false
-                }
-                mediaRecorder?.stop()
+                audioPipeline?.stop()
             } catch (error: Throwable) {
-                microphoneStopFailure = error
+                audioStopFailure = error
             } finally {
-                runCatching { mediaRecorder?.release() }
-                mediaRecorder = null
+                audioPipeline = null
             }
         }
         synchronized(pauseLock) {
@@ -212,16 +194,16 @@ class ScreenCaptureEngine(
             deletePendingOutput()
             throw IllegalStateException("Video encoding failed", it)
         }
-        if (captureMicrophone) {
-            if (microphoneStopFailure != null) {
+        if (captureMicrophone || captureInternalAudio) {
+            if (audioStopFailure != null) {
                 deletePendingOutput()
-                throw IllegalStateException("Microphone audio could not be finalized", microphoneStopFailure)
+                throw IllegalStateException("Audio could not be finalized", audioStopFailure)
             }
             try {
-                muxMicrophoneAudioIntoVideo()
+                muxCapturedAudioIntoVideo()
             } catch (error: Throwable) {
                 deletePendingOutput()
-                throw IllegalStateException("Microphone audio could not be added to the recording", error)
+                throw IllegalStateException("Captured audio could not be added to the recording", error)
             }
         }
     }
@@ -263,7 +245,7 @@ class ScreenCaptureEngine(
             releaseCodecAndMuxer()
             val uri = outputUri
             if (drainFailure == null && outputWasMuxed && uri != null) {
-                if (!captureMicrophone) {
+                if (audioPipeline == null) {
                     try {
                         publishPendingOutput(uri)
                     } catch (error: Throwable) {
@@ -295,28 +277,6 @@ class ScreenCaptureEngine(
         }
     }
 
-    private fun startMicrophoneRecording() {
-        val file = File(context.cacheDir, "screen_recording_audio_${System.currentTimeMillis()}.m4a")
-        microphoneFile = file
-        val recorder = if (Build.VERSION.SDK_INT >= 31) {
-            MediaRecorder(context)
-        } else {
-            @Suppress("DEPRECATION")
-            MediaRecorder()
-        }
-        mediaRecorder = recorder
-        if (Build.VERSION.SDK_INT >= 30) recorder.setPrivacySensitive(true)
-        recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
-        recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-        recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-        recorder.setAudioSamplingRate(48_000)
-        recorder.setAudioChannels(1)
-        recorder.setAudioEncodingBitRate(128_000)
-        recorder.setOutputFile(file.absolutePath)
-        recorder.prepare()
-        recorder.start()
-    }
-
     private fun publishPendingOutput(uri: Uri) {
         val update = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
         val updated = context.contentResolver.update(uri, update, null, null)
@@ -325,13 +285,13 @@ class ScreenCaptureEngine(
 
     private fun deletePendingOutput() {
         outputUri?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
-        microphoneFile?.delete()
+        audioCaptureFile?.delete()
     }
 
-    private fun muxMicrophoneAudioIntoVideo() {
+    private fun muxCapturedAudioIntoVideo() {
         val uri = outputUri ?: error("Recording output is unavailable")
-        val audioFile = microphoneFile ?: error("Microphone audio file is unavailable")
-        check(audioFile.isFile && audioFile.length() > 0L) { "Microphone audio file is empty" }
+        val audioFile = audioCaptureFile ?: error("Captured audio file is unavailable")
+        check(audioFile.isFile && audioFile.length() > 0L) { "Captured audio file is empty" }
 
         val videoExtractor = MediaExtractor()
         val audioExtractor = MediaExtractor()
@@ -345,7 +305,7 @@ class ScreenCaptureEngine(
             } ?: error("Captured video track is missing")
             val audioSourceTrack = (0 until audioExtractor.trackCount).firstOrNull {
                 audioExtractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-            } ?: error("Microphone audio track is missing")
+            } ?: error("Captured audio track is missing")
             val videoFormat = videoExtractor.getTrackFormat(videoSourceTrack)
             val audioFormat = audioExtractor.getTrackFormat(audioSourceTrack)
             videoExtractor.selectTrack(videoSourceTrack)
@@ -408,7 +368,7 @@ class ScreenCaptureEngine(
             audioExtractor.release()
             mergedFile.delete()
             audioFile.delete()
-            microphoneFile = null
+            audioCaptureFile = null
         }
     }
 
@@ -490,11 +450,10 @@ class ScreenCaptureEngine(
         muxer = null
         outputDescriptor?.close()
         outputDescriptor = null
-        runCatching { mediaRecorder?.stop() }
-        runCatching { mediaRecorder?.release() }
-        mediaRecorder = null
-        microphoneFile?.delete()
-        microphoneFile = null
+        runCatching { audioPipeline?.stop() }
+        audioPipeline = null
+        audioCaptureFile?.delete()
+        audioCaptureFile = null
         outputUri?.let { context.contentResolver.delete(it, null, null) }
     }
 
