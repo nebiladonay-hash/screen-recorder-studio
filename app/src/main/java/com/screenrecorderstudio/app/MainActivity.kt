@@ -249,6 +249,19 @@ class MainActivity : ComponentActivity() {
 
     private val captureStateReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == ScreenCaptureService.ACTION_SCREENSHOT_SAVED) {
+                Toast.makeText(this@MainActivity, "Screenshot saved to Pictures/Screen Recorder Studio.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            if (intent?.action == ScreenshotCaptureService.ACTION_COMPLETED) {
+                val error = intent.getStringExtra(ScreenshotCaptureService.EXTRA_ERROR)
+                Toast.makeText(
+                    this@MainActivity,
+                    error ?: "Screenshot saved to Pictures/Screen Recorder Studio.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return
+            }
             captureActive.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false) ?: false
             capturePaused.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_PAUSED, false) ?: false
             captureStopping.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_STOPPING, false) ?: false
@@ -270,7 +283,11 @@ class MainActivity : ComponentActivity() {
         ContextCompat.registerReceiver(
             this,
             captureStateReceiver,
-            IntentFilter(ScreenCaptureService.ACTION_STATE_CHANGED),
+            IntentFilter().apply {
+                addAction(ScreenCaptureService.ACTION_STATE_CHANGED)
+                addAction(ScreenCaptureService.ACTION_SCREENSHOT_SAVED)
+                addAction(ScreenshotCaptureService.ACTION_COMPLETED)
+            },
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
         val exportFilter = IntentFilter().apply {
@@ -422,14 +439,17 @@ class MainActivity : ComponentActivity() {
         overlayRouteRequest.value = intent.getStringExtra(EXTRA_OPEN_OVERLAY_ROUTE)
     }
 
-    private fun launchCaptureFromOverlay() {
+    private fun launchFromFloatingControls(route: String? = null, startCapture: Boolean = false) {
         hideIdleFloatingControls()
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            putExtra(EXTRA_START_CAPTURE_FROM_OVERLAY, true)
+            if (startCapture) putExtra(EXTRA_START_CAPTURE_FROM_OVERLAY, true)
+            route?.let { putExtra(EXTRA_OPEN_OVERLAY_ROUTE, it) }
         }
         startActivity(launchIntent)
     }
+
+    private fun launchCaptureFromOverlay() = launchFromFloatingControls(startCapture = true)
 
     private fun showIdleFloatingControls() {
         if (!floatingControlsEnabled.value || captureActive.value || captureStopping.value ||
@@ -455,6 +475,10 @@ class MainActivity : ComponentActivity() {
             onStop = {},
             recording = false,
             onStartRecording = ::launchCaptureFromOverlay,
+            onScreenshot = { launchFromFloatingControls(OVERLAY_ROUTE_SCREENSHOT) },
+            onOpenSettings = { launchFromFloatingControls(OVERLAY_ROUTE_SETTINGS) },
+            onOpenLibrary = { launchFromFloatingControls(OVERLAY_ROUTE_LIBRARY) },
+            onOpenLiveStream = { launchFromFloatingControls(OVERLAY_ROUTE_LIVE_STREAM) },
             onStartRecordingWithMicrophone = {
                 getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
                     .putBoolean("microphone_enabled", true)
@@ -463,15 +487,7 @@ class MainActivity : ComponentActivity() {
                 idleFloatingControls?.setMicrophoneMuted(false)
                 launchCaptureFromOverlay()
             },
-            onOpenApp = {
-                startActivity(
-                    Intent(this, MainActivity::class.java).addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    )
-                )
-            },
+            onOpenApp = { launchFromFloatingControls() },
             onError = { message, error ->
                 if (error != null) android.util.Log.e("MainActivity", "Capture service request failed (${error.javaClass.simpleName})")
                 Toast.makeText(this, message, Toast.LENGTH_LONG).show()
@@ -848,6 +864,20 @@ class MainActivity : ComponentActivity() {
                         Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
                             PackageManager.PERMISSION_GRANTED
                     },
+                    onTakeScreenshot = { resultCode, data ->
+                        try {
+                            val screenshotIntent = Intent(this, ScreenshotCaptureService::class.java).apply {
+                                action = ScreenshotCaptureService.ACTION_CAPTURE
+                                putExtra(ScreenshotCaptureService.EXTRA_RESULT_CODE, resultCode)
+                                putExtra(ScreenshotCaptureService.EXTRA_RESULT_DATA, data)
+                            }
+                            ContextCompat.startForegroundService(this, screenshotIntent)
+                            true
+                        } catch (error: Exception) {
+                            Toast.makeText(this, error.message ?: "Screenshot capture could not start", Toast.LENGTH_LONG).show()
+                            false
+                        }
+                    },
                     onStartCapture = { resultCode, data ->
                         if (liveStreamActive.value) {
                             Toast.makeText(this, "Stop the live stream before starting a local recording.", Toast.LENGTH_LONG).show()
@@ -904,6 +934,8 @@ private fun RecorderHome(
     darkTheme: Boolean,
     onThemeChanged: (Boolean) -> Unit,
     recording: Boolean,
+    overlayRouteRequest: String?,
+    onConsumeOverlayRouteRequest: () -> Unit,
     recordingPaused: Boolean,
     recordingStopping: Boolean,
     recordingElapsedMs: Long,
@@ -972,6 +1004,7 @@ private fun RecorderHome(
     termsOfUseUrl: String,
     hasNotificationPermission: () -> Boolean,
     onStartCapture: (Int, Intent) -> Boolean,
+    onTakeScreenshot: (Int, Intent) -> Boolean,
     createProjectionIntent: () -> Intent,
     startCaptureRequest: Boolean,
     onConsumeStartCaptureRequest: () -> Unit,
@@ -993,6 +1026,7 @@ private fun RecorderHome(
     var previewVideoHeight by remember { mutableStateOf(0) }
     var cropCenterY by remember { mutableStateOf(0.5f) }
     var countdownRemaining by remember { mutableStateOf(0) }
+    var screenshotRequestPending by remember { mutableStateOf(false) }
     var showLiveStreamDialog by remember { mutableStateOf(false) }
     var streamServerUrl by remember { mutableStateOf("") }
     var streamKey by remember { mutableStateOf("") }
@@ -1007,6 +1041,15 @@ private fun RecorderHome(
         }
     }
     val context = LocalContext.current
+    LaunchedEffect(overlayRouteRequest) {
+        when (overlayRouteRequest) {
+            OVERLAY_ROUTE_SETTINGS -> showSettings = true
+            OVERLAY_ROUTE_LIBRARY -> showAllRecordings = true
+            OVERLAY_ROUTE_LIVE_STREAM -> showLiveStreamDialog = true
+            OVERLAY_ROUTE_SCREENSHOT -> screenshotRequestPending = true
+        }
+        if (overlayRouteRequest != null) onConsumeOverlayRouteRequest()
+    }
     val secureScreen = showLegal || showSettings || trimRecording != null || pendingDelete != null || showLiveStreamDialog || !recordingNoticeAccepted
     DisposableEffect(secureScreen) {
         val activityWindow = context.findActivity()?.window
@@ -1084,6 +1127,18 @@ private fun RecorderHome(
             }
         } else {
             Toast.makeText(context, "Live-stream screen-sharing permission was cancelled.", Toast.LENGTH_LONG).show()
+        }
+    }
+    val screenshotProjectionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            if (!onTakeScreenshot(result.resultCode, data)) {
+                Toast.makeText(context, "Screenshot capture could not start.", Toast.LENGTH_LONG).show()
+            }
+        } else {
+            Toast.makeText(context, "Screenshot permission was cancelled.", Toast.LENGTH_SHORT).show()
         }
     }
     val liveStreamAudioPermissionLauncher = rememberLauncherForActivityResult(
@@ -1178,6 +1233,24 @@ private fun RecorderHome(
         }
     }
 
+    fun beginScreenshot() {
+        if (!recordingNoticeAccepted) {
+            Toast.makeText(context, "Read and accept the recording notice before capturing the screen.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!ScreenCaptureService.canShowPersistentNotification(context)) {
+            Toast.makeText(context, "Enable notifications before taking a screenshot.", Toast.LENGTH_LONG).show()
+            openNotificationSettings()
+            return
+        }
+        screenshotProjectionLauncher.launch(createProjectionIntent())
+    }
+    LaunchedEffect(screenshotRequestPending) {
+        if (screenshotRequestPending) {
+            screenshotRequestPending = false
+            beginScreenshot()
+        }
+    }
     fun beginCapture() {
         showQualityMenu = false
         if (liveStreamActive) {
