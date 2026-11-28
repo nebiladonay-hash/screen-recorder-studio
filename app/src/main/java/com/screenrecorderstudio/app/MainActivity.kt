@@ -117,6 +117,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.screenrecorderstudio.app.capture.CaptureQualityPolicy
 import com.screenrecorderstudio.app.capture.ScreenCaptureService
+import com.screenrecorderstudio.app.capture.ScreenshotCaptureService
 import com.screenrecorderstudio.app.capture.FloatingControlsController
 import com.screenrecorderstudio.app.diagnostics.DiagnosticsReporter
 import com.screenrecorderstudio.app.legal.LegalScreen
@@ -138,6 +139,11 @@ import kotlinx.coroutines.withContext
 
 private val Accent = Color(0xFFE53935)
 private const val RECORDING_NOTICE_VERSION = 3
+internal const val EXTRA_OPEN_OVERLAY_ROUTE = "open_floating_route"
+internal const val OVERLAY_ROUTE_SETTINGS = "settings"
+internal const val OVERLAY_ROUTE_LIBRARY = "library"
+internal const val OVERLAY_ROUTE_LIVE_STREAM = "live_stream"
+internal const val OVERLAY_ROUTE_SCREENSHOT = "screenshot"
 
 private fun Context.findActivity(): Activity? {
     var current: Context = this
@@ -158,6 +164,7 @@ private fun formatDuration(durationMs: Long): String {
 @androidx.annotation.OptIn(UnstableApi::class)
 class MainActivity : ComponentActivity() {
     private val EXTRA_START_CAPTURE_FROM_OVERLAY = "start_capture_from_overlay"
+    private val overlayRouteRequest = mutableStateOf<String?>(null)
     private val captureActive = mutableStateOf(false)
     private val startCaptureRequested = mutableStateOf(false)
     private var idleFloatingControls: FloatingControlsController? = null
@@ -412,6 +419,7 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_START_CAPTURE_FROM_OVERLAY, false)) {
             startCaptureRequested.value = true
         }
+        overlayRouteRequest.value = intent.getStringExtra(EXTRA_OPEN_OVERLAY_ROUTE)
     }
 
     private fun launchCaptureFromOverlay() {
@@ -541,6 +549,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         startCaptureRequested.value = intent?.getBooleanExtra(EXTRA_START_CAPTURE_FROM_OVERLAY, false) == true
+        overlayRouteRequest.value = intent?.getStringExtra(EXTRA_OPEN_OVERLAY_ROUTE)
         darkTheme.value = getSharedPreferences("recorder_settings", MODE_PRIVATE).getBoolean("dark_theme", true)
         val privacyPreferences = getSharedPreferences("privacy", MODE_PRIVATE)
         recordingNoticeAccepted.value = privacyPreferences.getInt(
@@ -580,6 +589,8 @@ class MainActivity : ComponentActivity() {
                         darkTheme.value = enabled
                     },
                     recording = captureActive.value,
+                    overlayRouteRequest = overlayRouteRequest.value,
+                    onConsumeOverlayRouteRequest = { overlayRouteRequest.value = null },
                     recordingPaused = capturePaused.value,
                     recordingStopping = captureStopping.value,
                     recordingElapsedMs = recordingElapsedMs.value,
