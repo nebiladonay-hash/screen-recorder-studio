@@ -1,6 +1,7 @@
 package com.screenrecorderstudio.app.stream
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,4 +31,22 @@ class RtmpStreamPolicyTest {
         assertTrue(width % 2 == 0 && height % 2 == 0)
         assertEquals(1280, maxOf(width, height))
     }
+    @Test fun composesServerUrlAndSeparateStreamKey() {
+        assertEquals(
+            "rtmps://live.example.com:443/app/my-secret-key",
+            RtmpStreamPolicy.composeEndpoint("rtmps://live.example.com:443/app/", "my-secret-key")
+        )
+        assertEquals(
+            "rtmp://live.example.com/live/key",
+            RtmpStreamPolicy.composeEndpoint("rtmp://live.example.com/live", "key")
+        )
+    }
+
+    @Test fun rejectsMissingOrMalformedStreamKey() {
+        assertNull(RtmpStreamPolicy.composeEndpoint("rtmp://live.example.com/app", ""))
+        assertNull(RtmpStreamPolicy.composeEndpoint("https://live.example.com/app", "key"))
+        assertNull(RtmpStreamPolicy.composeEndpoint("rtmp://live.example.com/app", "key with spaces"))
+        assertNull(RtmpStreamPolicy.composeEndpoint("rtmp://live.example.com/app", "/key"))
+    }
+
 }
