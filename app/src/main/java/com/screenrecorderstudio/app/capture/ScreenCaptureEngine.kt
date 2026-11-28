@@ -22,6 +22,7 @@ import android.provider.MediaStore
 import android.util.DisplayMetrics
 import android.view.Surface
 import android.view.WindowManager
+import com.screenrecorderstudio.app.media.StorageLocationPolicy
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -84,7 +85,14 @@ class ScreenCaptureEngine(
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, "ScreenRecording_${System.currentTimeMillis()}.mp4")
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Screen Recorder Studio")
+            put(
+                MediaStore.Video.Media.RELATIVE_PATH,
+                StorageLocationPolicy.relativePath(
+                    context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE)
+                        .getString("recording_storage_location", StorageLocationPolicy.MOVIES)
+                        ?: StorageLocationPolicy.MOVIES
+                )
+            )
             put(MediaStore.Video.Media.IS_PENDING, 1)
         }
         val uri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)

@@ -333,7 +333,14 @@ class VerticalExportManager(
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, "ScreenRecording_Vertical_${System.currentTimeMillis()}.mp4")
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Screen Recorder Studio")
+            put(
+                MediaStore.Video.Media.RELATIVE_PATH,
+                StorageLocationPolicy.relativePath(
+                    appContext.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE)
+                        .getString("recording_storage_location", StorageLocationPolicy.MOVIES)
+                        ?: StorageLocationPolicy.MOVIES
+                )
+            )
             put(MediaStore.Video.Media.IS_PENDING, 1)
         }
         val uri = appContext.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)

@@ -55,9 +55,10 @@ class RecordingRepository(private val context: Context) {
 
     private fun cleanupStalePendingRecordings() {
         val cutoff = System.currentTimeMillis() / 1000 - 24 * 60 * 60
-        val selection = "${MediaStore.Video.Media.RELATIVE_PATH} = ? AND ${MediaStore.Video.Media.IS_PENDING} = 1 AND ${MediaStore.Video.Media.DATE_ADDED} < ?"
+        val selection = "${MediaStore.Video.Media.RELATIVE_PATH} IN (?, ?) AND ${MediaStore.Video.Media.IS_PENDING} = 1 AND ${MediaStore.Video.Media.DATE_ADDED} < ?"
         val args = arrayOf(
-            Environment.DIRECTORY_MOVIES + "/Screen Recorder Studio/",
+            StorageLocationPolicy.queryPath(StorageLocationPolicy.MOVIES),
+            StorageLocationPolicy.queryPath(StorageLocationPolicy.DCIM),
             cutoff.toString()
         )
         context.contentResolver.query(
@@ -93,9 +94,10 @@ class RecordingRepository(private val context: Context) {
             MediaStore.Video.Media.DATE_ADDED,
             MediaStore.Video.Media.SIZE
         )
-        val selection = "${MediaStore.Video.Media.RELATIVE_PATH} = ? AND ${MediaStore.Video.Media.DISPLAY_NAME} LIKE ? AND ${MediaStore.Video.Media.IS_PENDING} = 0"
+        val selection = "${MediaStore.Video.Media.RELATIVE_PATH} IN (?, ?) AND ${MediaStore.Video.Media.DISPLAY_NAME} LIKE ? AND ${MediaStore.Video.Media.IS_PENDING} = 0"
         val selectionArgs = arrayOf(
-            Environment.DIRECTORY_MOVIES + "/Screen Recorder Studio/",
+            StorageLocationPolicy.queryPath(StorageLocationPolicy.MOVIES),
+            StorageLocationPolicy.queryPath(StorageLocationPolicy.DCIM),
             "ScreenRecording_%"
         )
         val result = mutableListOf<RecordingItem>()

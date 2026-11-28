@@ -63,7 +63,7 @@ jobs:
           grep -Fq 'android.permission.SYSTEM_ALERT_WINDOW' "$MANIFEST"
           grep -Fq 'android:foregroundServiceType="mediaProjection|microphone"' "$MANIFEST"
           grep -Fq 'android:foregroundServiceType="mediaProcessing"' "$MANIFEST"
-          if grep -R -n -E 'com\\.google\\.android\\.gms\\.ads|com\\.google\\.android\\.ump|play-services-ads|user-messaging-platform|AdsController|ca-app-pub-[0-9]{16,}' app/src/main app/build.gradle.kts gradle/libs.versions.toml; then
+          if grep -R -n -E 'com.google.android.gms.ads|com.google.android.ump|play-services-ads|user-messaging-platform|AdsController|MobileAds|UserMessagingPlatform|ca-app-pub-[0-9]{16,}' app/src/main app/build.gradle.kts gradle/libs.versions.toml; then
             echo "Advertising SDKs and ad identifiers are intentionally excluded from this build." >&2
             exit 1
           fi

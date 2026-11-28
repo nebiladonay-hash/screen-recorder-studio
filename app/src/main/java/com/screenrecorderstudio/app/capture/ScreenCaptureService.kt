@@ -10,6 +10,8 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.content.Intent
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -21,6 +23,7 @@ import org.json.JSONObject
 import java.io.File
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import com.screenrecorderstudio.app.MainActivity
@@ -39,6 +42,14 @@ class ScreenCaptureService : Service() {
     private var captureInitializing = false
     private var totalPausedMs = 0L
     private val markerOffsetsMs = mutableListOf<Long>()
+    private var screenOffReceiverRegistered = false
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_OFF && engine != null && !shuttingDown) {
+                stopCapture()
+            }
+        }
+    }
     private var floatingControls: FloatingControlsController? = null
     private var overlayDismissed = false
     private lateinit var mainHandler: android.os.Handler
@@ -69,6 +80,13 @@ class ScreenCaptureService : Service() {
         super.onCreate()
         mainHandler = android.os.Handler(mainLooper)
         createNotificationChannel()
+        ContextCompat.registerReceiver(
+            this,
+            screenOffReceiver,
+            IntentFilter(Intent.ACTION_SCREEN_OFF),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        screenOffReceiverRegistered = true
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -464,6 +482,10 @@ class ScreenCaptureService : Service() {
     }
 
     override fun onDestroy() {
+        if (screenOffReceiverRegistered) {
+            runCatching { unregisterReceiver(screenOffReceiver) }
+            screenOffReceiverRegistered = false
+        }
         floatingControls?.hide()
         floatingControls = null
         if (engine != null || projection != null) stopCapture()

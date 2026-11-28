@@ -112,6 +112,7 @@ import com.screenrecorderstudio.app.diagnostics.DiagnosticsReporter
 import com.screenrecorderstudio.app.legal.LegalScreen
 import com.screenrecorderstudio.app.media.RecordingItem
 import com.screenrecorderstudio.app.media.RecordingRepository
+import com.screenrecorderstudio.app.media.StorageLocationPolicy
 import com.screenrecorderstudio.app.media.VerticalExportService
 import com.screenrecorderstudio.app.ui.theme.ScreenRecorderTheme
 import androidx.media3.common.util.UnstableApi
@@ -158,6 +159,7 @@ class MainActivity : ComponentActivity() {
     private val captureFrameRate = mutableStateOf(30)
     private val captureBitrateMode = mutableStateOf("auto")
     private val captureCountdownSeconds = mutableStateOf(3)
+    private val captureStorageLocation = mutableStateOf(StorageLocationPolicy.MOVIES)
     private val recordings = mutableStateOf<List<RecordingItem>>(emptyList())
     private val recordingNoticeAccepted = mutableStateOf(false)
     private val diagnosticsEnabled = mutableStateOf(false)
@@ -416,6 +418,10 @@ class MainActivity : ComponentActivity() {
         captureFrameRate.value = CaptureQualityPolicy.normalizeFrameRate(recorderPreferences.getInt("capture_frame_rate", 30))
         captureBitrateMode.value = recorderPreferences.getString("capture_bitrate_mode", "auto") ?: "auto"
         captureCountdownSeconds.value = recorderPreferences.getInt("capture_countdown_seconds", 3).coerceIn(0, 5)
+        captureStorageLocation.value = StorageLocationPolicy.normalize(
+            recorderPreferences.getString("recording_storage_location", StorageLocationPolicy.MOVIES)
+                ?: StorageLocationPolicy.MOVIES
+        )
         setContent {
             ScreenRecorderTheme(darkTheme = darkTheme.value) {
                 RecorderHome(
@@ -480,6 +486,12 @@ class MainActivity : ComponentActivity() {
                         val normalized = value.coerceIn(0, 5).let { if (it == 1 || it == 2 || it == 4) 3 else it }
                         recorderPreferences.edit().putInt("capture_countdown_seconds", normalized).apply()
                         captureCountdownSeconds.value = normalized
+                    },
+                    recordingStorageLocation = captureStorageLocation.value,
+                    onRecordingStorageLocationChanged = { value ->
+                        val normalized = StorageLocationPolicy.normalize(value)
+                        recorderPreferences.edit().putString("recording_storage_location", normalized).apply()
+                        captureStorageLocation.value = normalized
                     },
                     onCaptureQualityChanged = { mode ->
                         getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
@@ -644,6 +656,8 @@ private fun RecorderHome(
     onCaptureBitrateModeChanged: (String) -> Unit,
     captureCountdownSeconds: Int,
     onCaptureCountdownChanged: (Int) -> Unit,
+    recordingStorageLocation: String,
+    onRecordingStorageLocationChanged: (String) -> Unit,
     onCaptureQualityChanged: (String) -> Unit,
     onMicrophoneEnabledChanged: (Boolean) -> Unit,
     onEnableFloatingControls: () -> Unit,
@@ -1014,6 +1028,8 @@ private fun RecorderHome(
             onCaptureBitrateModeChanged = onCaptureBitrateModeChanged,
             captureCountdownSeconds = captureCountdownSeconds,
             onCaptureCountdownChanged = onCaptureCountdownChanged,
+            recordingStorageLocation = recordingStorageLocation,
+            onRecordingStorageLocationChanged = onRecordingStorageLocationChanged,
             onCaptureQualityChanged = onCaptureQualityChanged,
             floatingControlsEnabled = floatingControlsEnabled,
             onFloatingControlsChanged = { enabled ->
@@ -1342,10 +1358,12 @@ private fun RecorderSettingsScreen(
     var videoExpanded by remember { mutableStateOf(true) }
     var audioExpanded by remember { mutableStateOf(true) }
     var controlsExpanded by remember { mutableStateOf(true) }
+    var storageExpanded by remember { mutableStateOf(true) }
     var qualityMenu by remember { mutableStateOf(false) }
     var frameRateMenu by remember { mutableStateOf(false) }
     var bitrateMenu by remember { mutableStateOf(false) }
     var countdownMenu by remember { mutableStateOf(false) }
+    var storageMenu by remember { mutableStateOf(false) }
     Surface(Modifier.fillMaxSize(), color = colors.background) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 24.dp),
@@ -1420,6 +1438,52 @@ private fun RecorderSettingsScreen(
                         Text("Microphone", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         Switch(checked = microphoneEnabled, onCheckedChange = onMicrophoneEnabledChanged, enabled = !recording)
                     }
+                }
+                SettingsGroup("Storage location", storageExpanded, { storageExpanded = !storageExpanded }) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Save recordings to", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                if (recordingStorageLocation == StorageLocationPolicy.DCIM) {
+                                    "DCIM/Screen Recorder Studio"
+                                } else {
+                                    "Movies/Screen Recorder Studio"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
+                        Box {
+                            TextButton(onClick = { storageMenu = true }, enabled = !recording) {
+                                Text(if (recordingStorageLocation == StorageLocationPolicy.DCIM) "DCIM" else "Movies")
+                            }
+                            DropdownMenu(expanded = storageMenu, onDismissRequest = { storageMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Movies") },
+                                    onClick = {
+                                        onRecordingStorageLocationChanged(StorageLocationPolicy.MOVIES)
+                                        storageMenu = false
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("DCIM") },
+                                    onClick = {
+                                        onRecordingStorageLocationChanged(StorageLocationPolicy.DCIM)
+                                        storageMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        "The library shows recordings from both folders. Existing videos are not moved.",
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
                 }
                 SettingsGroup("Floating controls", controlsExpanded, { controlsExpanded = !controlsExpanded }) {
                     Row(
