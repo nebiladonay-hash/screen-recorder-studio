@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.view.View
 import android.widget.TextView
@@ -139,6 +140,15 @@ class FloatingControlsController(
                 )
             }
         }
+        overlay.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> view.alpha = 1f
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> view.postDelayed({
+                    if (window === view) view.alpha = IDLE_ALPHA
+                }, 220L)
+            }
+            false
+        }
         val layout = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -157,6 +167,7 @@ class FloatingControlsController(
             owner.start()
             windowManager.addView(overlay, layout)
             window = overlay
+            overlay.alpha = IDLE_ALPHA
             params = layout
             lifecycleOwner = owner
             overlay.post { restorePositionAndClamp() }
