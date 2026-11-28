@@ -52,7 +52,6 @@ jobs:
           set -euo pipefail
           MANIFEST=app/src/main/AndroidManifest.xml
           APP=app/build.gradle.kts
-          ADS=app/src/main/java/com/screenrecorderstudio/app/ads/AdsController.kt
           grep -Fq 'android:targetSdkVersion' "$MANIFEST" || true
           grep -Fq 'targetSdk = 36' "$APP"
           grep -Fq '"arm64-v8a"' "$APP"
@@ -64,11 +63,8 @@ jobs:
           grep -Fq 'android.permission.SYSTEM_ALERT_WINDOW' "$MANIFEST"
           grep -Fq 'android:foregroundServiceType="mediaProjection|microphone"' "$MANIFEST"
           grep -Fq 'android:foregroundServiceType="mediaProcessing"' "$MANIFEST"
-          grep -Fq 'ca-app-pub-3940256099942544~3347511713' "$MANIFEST"
-          grep -Fq 'ca-app-pub-3940256099942544/5224354917' "$ADS"
-          grep -Fq 'ca-app-pub-3940256099942544/1033173712' "$ADS"
-          if grep -R -n -E 'ca-app-pub-[0-9]{16,}' app/src/main | grep -vF 'ca-app-pub-3940256099942544'; then
-            echo "Only Google sample test ad IDs are permitted in this build." >&2
+          if grep -R -n -E 'com\\.google\\.android\\.gms\\.ads|com\\.google\\.android\\.ump|play-services-ads|user-messaging-platform|AdsController|ca-app-pub-[0-9]{16,}' app/src/main app/build.gradle.kts gradle/libs.versions.toml; then
+            echo "Advertising SDKs and ad identifiers are intentionally excluded from this build." >&2
             exit 1
           fi
       - name: Assemble debug APK
