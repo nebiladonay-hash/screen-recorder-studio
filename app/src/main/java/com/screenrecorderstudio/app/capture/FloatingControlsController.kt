@@ -2,11 +2,14 @@ package com.screenrecorderstudio.app.capture
 
 import android.content.Context
 import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.os.Build
 import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
+import android.view.View
 import android.widget.TextView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,6 +100,9 @@ class FloatingControlsController(
 
         val owner = OverlayLifecycleOwner()
         val overlay = ComposeView(appContext).apply {
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            background = null
+            clipToOutline = false
             setViewTreeLifecycleOwner(owner)
             setViewTreeSavedStateRegistryOwner(owner)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -127,7 +133,7 @@ class FloatingControlsController(
                     onOpenLibrary = onOpenLibrary,
                     onOpenLiveStream = onOpenLiveStream,
                     onDragWindow = ::moveWindow,
-                    onDragStart = {},
+                    onDragStart = ::startDrag,
                     onDragEnd = ::finishDrag,
                     onWindowSizeChanged = ::resizeAroundCenter
                 )
@@ -143,8 +149,8 @@ class FloatingControlsController(
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dp(64)
-            y = dp(168)
+            x = safeBounds().left + dp(8)
+            y = safeBounds().top + dp(168)
         }
 
         return try {
@@ -153,6 +159,7 @@ class FloatingControlsController(
             window = overlay
             params = layout
             lifecycleOwner = owner
+            overlay.post { restorePositionAndClamp() }
             true
         } catch (error: Exception) {
             owner.destroy()
@@ -194,6 +201,25 @@ class FloatingControlsController(
         lifecycleOwner = null
     }
 
+    private fun startDrag() {
+        window?.alpha = 1f
+    }
+
+    private fun restorePositionAndClamp() {
+        val layout = params ?: return
+        val current = window ?: return
+        val bounds = safeBounds()
+        val prefs = appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE)
+        val fraction = prefs.getFloat(KEY_VERTICAL_FRACTION, 0.38f).coerceIn(0f, 1f)
+        val left = prefs.getBoolean(KEY_SNAP_LEFT, false)
+        val width = current.width.takeIf { it > 0 } ?: dp(56)
+        val height = current.height.takeIf { it > 0 } ?: dp(56)
+        layout.x = if (left) bounds.left else (bounds.right - width)
+        layout.y = bounds.top + ((bounds.height() - height).coerceAtLeast(0) * fraction).roundToInt()
+        clampPosition(layout, width, height)
+        runCatching { windowManager.updateViewLayout(current, layout) }
+    }
+
     private fun resizeAroundCenter(width: Int, height: Int) {
         val layout = params ?: run {
             overlayWidthPx = width
@@ -212,6 +238,8 @@ class FloatingControlsController(
         }
         overlayWidthPx = width
         overlayHeightPx = height
+        clampPosition(layout, width, height)
+        runCatching { windowManager.updateViewLayout(current, layout) }
     }
 
     private fun showDismissTarget() {
@@ -263,21 +291,34 @@ class FloatingControlsController(
     }
 
     private fun finishDrag() {
-        val layout = params
-        val metrics = appContext.resources.displayMetrics
-        val width = window?.width?.takeIf { it > 0 } ?: overlayWidthPx.takeIf { it > 0 } ?: dp(56)
-        val height = window?.height?.takeIf { it > 0 } ?: overlayHeightPx.takeIf { it > 0 } ?: dp(56)
-        val centerX = (layout?.x ?: 0) + width / 2
-        val centerY = (layout?.y ?: 0) + height / 2
-        val targetCenterX = metrics.widthPixels / 2.0
-        val targetCenterY = (metrics.heightPixels - dp(52) - dp(22)).toDouble()
+        val layout = params ?: return
+        val current = window ?: return
+        val bounds = safeBounds()
+        val width = current.width.takeIf { it > 0 } ?: overlayWidthPx.takeIf { it > 0 } ?: dp(56)
+        val height = current.height.takeIf { it > 0 } ?: overlayHeightPx.takeIf { it > 0 } ?: dp(56)
+        val centerX = layout.x + width / 2
+        val centerY = layout.y + height / 2
+        val targetCenterX = appContext.resources.displayMetrics.widthPixels / 2.0
+        val targetCenterY = (appContext.resources.displayMetrics.heightPixels - dp(52) - dp(22)).toDouble()
         val distance = hypot(centerX.toDouble() - targetCenterX, centerY.toDouble() - targetCenterY)
         val shouldRemove = dismissTarget != null && distance <= dp(76).toDouble()
         hideDismissTarget()
         if (shouldRemove) {
             hide()
             onDismiss()
+            return
         }
+        val snapLeft = centerX < targetCenterX
+        layout.x = if (snapLeft) bounds.left else bounds.right - width
+        clampPosition(layout, width, height)
+        val verticalRange = (bounds.height() - height).coerceAtLeast(1)
+        val fraction = ((layout.y - bounds.top).toFloat() / verticalRange).coerceIn(0f, 1f)
+        appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_SNAP_LEFT, snapLeft)
+            .putFloat(KEY_VERTICAL_FRACTION, fraction)
+            .apply()
+        runCatching { windowManager.updateViewLayout(current, layout) }
+        current.alpha = IDLE_ALPHA
     }
 
     private fun hideDismissTarget() {
@@ -303,13 +344,33 @@ class FloatingControlsController(
         }
     }
 
-    private fun clampPosition(layout: WindowManager.LayoutParams, width: Int, height: Int) {
+    private fun safeBounds(): Rect {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val metrics = windowManager.currentWindowMetrics
+            val insets = metrics.windowInsets.getInsets(
+                android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()
+            )
+            return Rect(
+                metrics.bounds.left + insets.left,
+                metrics.bounds.top + insets.top,
+                metrics.bounds.right - insets.right,
+                metrics.bounds.bottom - insets.bottom
+            )
+        }
         val metrics = appContext.resources.displayMetrics
-        val margin = dp(8)
-        val maxX = (metrics.widthPixels - width - margin).coerceAtLeast(margin)
-        val maxY = (metrics.heightPixels - height - margin).coerceAtLeast(margin)
-        layout.x = layout.x.coerceIn(margin, maxX)
-        layout.y = layout.y.coerceIn(margin, maxY)
+        val statusId = appContext.resources.getIdentifier("status_bar_height", "dimen", "android")
+        val navId = appContext.resources.getIdentifier("navigation_bar_height", "dimen", "android")
+        val top = if (statusId > 0) appContext.resources.getDimensionPixelSize(statusId) else dp(24)
+        val bottom = if (navId > 0) appContext.resources.getDimensionPixelSize(navId) else dp(24)
+        return Rect(0, top, metrics.widthPixels, (metrics.heightPixels - bottom).coerceAtLeast(top + dp(56)))
+    }
+
+    private fun clampPosition(layout: WindowManager.LayoutParams, width: Int, height: Int) {
+        val bounds = safeBounds()
+        val maxX = (bounds.right - width).coerceAtLeast(bounds.left)
+        val maxY = (bounds.bottom - height).coerceAtLeast(bounds.top)
+        layout.x = layout.x.coerceIn(bounds.left, maxX)
+        layout.y = layout.y.coerceIn(bounds.top, maxY)
     }
 
     private fun dp(value: Int): Int =
@@ -329,6 +390,10 @@ class FloatingControlsController(
 
     companion object {
         private const val TAG = "FloatingControls"
+        private const val POSITION_PREFS = "floating_control_position"
+        private const val KEY_SNAP_LEFT = "snap_left"
+        private const val KEY_VERTICAL_FRACTION = "vertical_fraction"
+        private const val IDLE_ALPHA = 0.72f
         private const val COLOR_REMOVE_IDLE = 0xFF343438.toInt()
         private const val COLOR_REMOVE_ACTIVE = 0xFFE53935.toInt()
     }
