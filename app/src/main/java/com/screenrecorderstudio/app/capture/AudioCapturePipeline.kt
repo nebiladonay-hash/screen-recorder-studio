@@ -1,6 +1,5 @@
 package com.screenrecorderstudio.app.capture
 
-import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioPlaybackCaptureConfiguration
@@ -25,15 +24,20 @@ internal object PcmAudioMixer {
         return ShortArray(size) { i ->
             val m = mic?.getOrNull(i)?.toInt() ?: 0
             val s = system?.getOrNull(i)?.toInt() ?: 0
-            (if (both) (m + s) / 2 else if (mic != null) m else s)
-                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            val combined = when {
+                mic == null -> s
+                system == null -> m
+                m == 0 -> s
+                s == 0 -> m
+                else -> (m + s) / 2
+            }
+            combined.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
     }
 }
 
 /** Captures microphone and Android-permitted app playback into one AAC track. */
 internal class AudioCapturePipeline(
-    context: Context,
     private val projection: MediaProjection,
     private val captureMicrophone: Boolean,
     private val capturePlayback: Boolean,
