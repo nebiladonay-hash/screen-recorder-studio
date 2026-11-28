@@ -1302,20 +1302,32 @@ private fun RecorderHome(
                     }
                     BoxWithConstraints(Modifier.fillMaxWidth().height(180.dp)) {
                         val targetAspect = 9f / 16f
+                        val containerAspect = maxWidth.value / maxHeight.value
                         val sourceAspect = if (previewVideoWidth > 0 && previewVideoHeight > 0)
-                            previewVideoWidth.toFloat() / previewVideoHeight else maxWidth.value / maxHeight.value
+                            previewVideoWidth.toFloat() / previewVideoHeight else containerAspect
+                        val videoContentWidth: Dp
+                        val videoContentHeight: Dp
+                        if (sourceAspect >= containerAspect) {
+                            videoContentWidth = maxWidth
+                            videoContentHeight = maxWidth / sourceAspect
+                        } else {
+                            videoContentHeight = maxHeight
+                            videoContentWidth = maxHeight * sourceAspect
+                        }
                         val frameWidth: Dp
                         val frameHeight: Dp
                         if (sourceAspect >= targetAspect) {
-                            frameWidth = maxHeight * targetAspect
-                            frameHeight = maxHeight
+                            frameWidth = videoContentHeight * targetAspect
+                            frameHeight = videoContentHeight
                         } else {
-                            frameWidth = maxWidth
-                            frameHeight = maxWidth / targetAspect
+                            frameWidth = videoContentWidth
+                            frameHeight = videoContentWidth / targetAspect
                         }
+                        val contentLeft = (maxWidth - videoContentWidth) / 2
+                        val contentTop = (maxHeight - videoContentHeight) / 2
                         val density = LocalDensity.current
-                        val dragRangeXpx = with(density) { (maxWidth - frameWidth).toPx() }.coerceAtLeast(1f)
-                        val dragRangeYpx = with(density) { (maxHeight - frameHeight).toPx() }.coerceAtLeast(1f)
+                        val dragRangeXpx = with(density) { (videoContentWidth - frameWidth).toPx() }.coerceAtLeast(1f)
+                        val dragRangeYpx = with(density) { (videoContentHeight - frameHeight).toPx() }.coerceAtLeast(1f)
                         AndroidView(
                             factory = { previewView },
                             modifier = Modifier.fillMaxSize()
@@ -1323,8 +1335,8 @@ private fun RecorderHome(
                         Box(
                             modifier = Modifier
                                 .offset(
-                                    x = (maxWidth - frameWidth) * cropCenterX,
-                                    y = (maxHeight - frameHeight) * cropCenterY
+                                    x = contentLeft + (videoContentWidth - frameWidth) * cropCenterX,
+                                    y = contentTop + (videoContentHeight - frameHeight) * cropCenterY
                                 )
                                 .width(frameWidth)
                                 .height(frameHeight)
