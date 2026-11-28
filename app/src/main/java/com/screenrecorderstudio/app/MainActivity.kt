@@ -983,11 +983,12 @@ private fun RecorderHome(
     var cropCenterY by remember { mutableStateOf(0.5f) }
     var countdownRemaining by remember { mutableStateOf(0) }
     var showLiveStreamDialog by remember { mutableStateOf(false) }
-    var streamEndpoint by remember { mutableStateOf("") }
+    var streamServerUrl by remember { mutableStateOf("") }
+    var streamKey by remember { mutableStateOf("") }
     var streamAudioMode by remember { mutableStateOf(RtmpStreamPolicy.AUDIO_NONE) }
     var pendingStreamEndpoint by remember { mutableStateOf("") }
     var pendingStreamAudioMode by remember { mutableStateOf(RtmpStreamPolicy.AUDIO_NONE) }
-    var revealStreamEndpoint by remember { mutableStateOf(false) }
+    var revealStreamKey by remember { mutableStateOf(false) }
     val captureScope = rememberCoroutineScope()
     LaunchedEffect(exportInProgress) {
         if (exportInProgress) {
@@ -1066,8 +1067,9 @@ private fun RecorderHome(
         if (result.resultCode == Activity.RESULT_OK && data != null) {
             if (onStartLiveStream(result.resultCode, data, pendingStreamEndpoint, pendingStreamAudioMode)) {
                 showLiveStreamDialog = false
-                streamEndpoint = ""
-                revealStreamEndpoint = false
+                streamServerUrl = ""
+                streamKey = ""
+                revealStreamKey = false
             }
         } else {
             Toast.makeText(context, "Live-stream screen-sharing permission was cancelled.", Toast.LENGTH_LONG).show()
@@ -1140,11 +1142,12 @@ private fun RecorderHome(
             Toast.makeText(context, "Stop recording or exporting before starting a live stream.", Toast.LENGTH_LONG).show()
             return
         }
-        if (!RtmpStreamPolicy.isValidEndpoint(streamEndpoint)) {
-            Toast.makeText(context, "Enter a valid RTMP or RTMPS server URL, including the application path and stream key.", Toast.LENGTH_LONG).show()
+        val endpoint = RtmpStreamPolicy.composeEndpoint(streamServerUrl, streamKey)
+        if (endpoint == null) {
+            Toast.makeText(context, "Enter a valid RTMP/RTMPS server URL and a separate stream key.", Toast.LENGTH_LONG).show()
             return
         }
-        pendingStreamEndpoint = streamEndpoint.trim()
+        pendingStreamEndpoint = endpoint
         pendingStreamAudioMode = streamAudioMode
         if (Build.VERSION.SDK_INT >= 33 && !hasNotificationPermission()) {
             liveStreamNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -1219,15 +1222,23 @@ private fun RecorderHome(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
-                        value = streamEndpoint,
-                        onValueChange = { streamEndpoint = it.take(512) },
-                        label = { Text("RTMP / RTMPS URL and stream key") },
-                        placeholder = { Text("rtmps://server/app/stream-key") },
+                        value = streamServerUrl,
+                        onValueChange = { streamServerUrl = it.take(384) },
+                        label = { Text("RTMP / RTMPS server URL") },
+                        placeholder = { Text("rtmps://server/app") },
                         singleLine = true,
-                        visualTransformation = if (revealStreamEndpoint) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = streamKey,
+                        onValueChange = { streamKey = it.take(256) },
+                        label = { Text("Stream key") },
+                        placeholder = { Text("Paste your stream key") },
+                        singleLine = true,
+                        visualTransformation = if (revealStreamKey) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
-                            TextButton(onClick = { revealStreamEndpoint = !revealStreamEndpoint }) {
-                                Text(if (revealStreamEndpoint) "Hide" else "Show")
+                            TextButton(onClick = { revealStreamKey = !revealStreamKey }) {
+                                Text(if (revealStreamKey) "Hide" else "Show")
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -1256,7 +1267,7 @@ private fun RecorderHome(
                         )
                     }
                     Text(
-                        "The stream URL and key are used for this session only and are not saved. Android may block protected or opted-out app audio.",
+                        "Enter the server URL and stream key separately. The key is hidden and used only for this session; it is not saved. Android may block protected or opted-out app audio.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant
                     )
@@ -1264,7 +1275,7 @@ private fun RecorderHome(
             },
             confirmButton = {
                 TextButton(
-                    enabled = streamEndpoint.isNotBlank() && !liveStreamActive && !recording && !exportInProgress,
+                    enabled = streamServerUrl.isNotBlank() && streamKey.isNotBlank() && !liveStreamActive && !recording && !exportInProgress,
                     onClick = { beginLiveStream() }
                 ) { Text("Continue") }
             },
