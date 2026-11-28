@@ -95,6 +95,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
@@ -1020,6 +1021,7 @@ private fun RecorderHome(
 ) {
     val colors = MaterialTheme.colorScheme
     var showQualityMenu by remember { mutableStateOf(false) }
+    var showPowerTools by remember { mutableStateOf(false) }
     var showLegal by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showAllRecordings by remember { mutableStateOf(false) }
@@ -1734,93 +1736,104 @@ private fun RecorderHome(
                         }
                     }
                 }
+
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(26.dp),
                         colors = CardDefaults.cardColors(containerColor = colors.surface),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(24.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 22.dp),
+                            verticalArrangement = Arrangement.spacedBy(18.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text("Recording cockpit", style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
                                     Text(
                                         when {
-                                            recordingStopping -> "Saving recording"
-                                            recordingPaused -> "Recording paused"
-                                            recording -> "Recording in progress"
+                                            recordingStopping -> "Finalizing your recording"
+                                            recordingPaused -> "Recording paused · ${formatDuration(recordingElapsedMs)}"
+                                            recording -> "Recording · ${formatDuration(recordingElapsedMs)}"
                                             else -> "Ready when you are"
                                         },
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = colors.onSurface
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onSurfaceVariant
                                     )
-                                    if (recording) {
-                                        Text(
-                                            formatDuration(recordingElapsedMs),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = colors.onSurfaceVariant
-                                        )
-                                    }
                                 }
-                                if (recording) {
-                                    Box(Modifier.size(8.dp).background(Accent, CircleShape))
-                                }
+                                if (recording) Box(Modifier.size(9.dp).background(Accent, CircleShape))
                             }
                             Button(
                                 onClick = { if (recording) onStopCapture() else beginCapture() },
                                 enabled = !recordingStopping && !liveStreamActive && (recording || recordingNoticeAccepted),
-                                modifier = Modifier.fillMaxWidth().height(56.dp),
-                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier.fillMaxWidth().height(68.dp),
+                                shape = RoundedCornerShape(22.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White)
                             ) {
                                 Icon(
                                     if (recording) Icons.Filled.Stop else Icons.Filled.Circle,
                                     contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(22.dp)
                                 )
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(10.dp))
                                 Text(
                                     when {
-                                        recordingStopping -> "Saving…"
+                                        recordingStopping -> "Saving recording…"
                                         recording -> "Stop recording"
                                         else -> "Record screen"
                                     },
-                                    style = MaterialTheme.typography.titleMedium
+                                    style = MaterialTheme.typography.titleLarge
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                FilterChip(
-                                    selected = microphoneEnabled,
+                            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.75f))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
                                     onClick = { if (!recording) onMicrophoneEnabledChanged(!microphoneEnabled) },
-                                    enabled = !recording,
-                                    label = { Text(if (microphoneEnabled) "Mic on" else "Mic off") },
-                                    leadingIcon = {
+                                    enabled = !recording && !recordingStopping,
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(
+                                        if (microphoneEnabled) Icons.Filled.Mic else Icons.Filled.MicOff,
+                                        contentDescription = if (microphoneEnabled) "Microphone on — tap to turn off" else "Microphone off — tap to turn on",
+                                        tint = if (microphoneEnabled) Accent else colors.onSurfaceVariant,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        if (facecamEnabled) onFacecamEnabledChanged(false)
+                                        else if (!Settings.canDrawOverlays(context)) facecamOverlayPermissionLauncher.launch(
+                                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                        ) else facecamCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                    },
+                                    enabled = !recordingStopping && !exportInProgress,
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Videocam,
+                                        contentDescription = if (facecamEnabled) "Facecam on — tap to turn off" else "Facecam off — tap to turn on",
+                                        tint = if (facecamEnabled) Accent else colors.onSurfaceVariant,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                Box {
+                                    IconButton(
+                                        onClick = { showQualityMenu = true },
+                                        enabled = !recording && !recordingStopping,
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
                                         Icon(
-                                            if (microphoneEnabled) Icons.Filled.Mic else Icons.Filled.MicOff,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
+                                            Icons.Filled.Tune,
+                                            contentDescription = "Change resolution: ${when (captureQualityMode) { "720" -> "720p"; "1080" -> "1080p"; else -> "Auto" }}",
+                                            tint = colors.onSurfaceVariant,
+                                            modifier = Modifier.size(24.dp)
                                         )
                                     }
-                                )
-                                Box {
-                                    FilterChip(
-                                        selected = showQualityMenu,
-                                        onClick = { showQualityMenu = true },
-                                        enabled = !recording,
-                                        label = {
-                                            Text(
-                                                when (captureQualityMode) {
-                                                    "720" -> "720p"
-                                                    "1080" -> "1080p"
-                                                    else -> "Auto"
-                                                }
-                                            )
-                                        },
-                                        leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                                    )
                                     DropdownMenu(expanded = showQualityMenu, onDismissRequest = { showQualityMenu = false }) {
                                         DropdownMenuItem(text = { Text("Auto") }, onClick = { onCaptureQualityChanged("auto"); showQualityMenu = false })
                                         DropdownMenuItem(text = { Text("720p") }, onClick = { onCaptureQualityChanged("720"); showQualityMenu = false })
@@ -1828,58 +1841,88 @@ private fun RecorderHome(
                                     }
                                 }
                             }
-                            HorizontalDivider()
-                            if (liveStreamActive) {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        when (liveStreamStatus) {
-                                            LiveStreamService.STATUS_LIVE -> "Live stream is active"
-                                            LiveStreamService.STATUS_CONNECTING -> "Connecting to live stream"
-                                            LiveStreamService.STATUS_FAILED -> "Live stream failed"
-                                            else -> "Live stream"
-                                        },
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (liveStreamStatus == LiveStreamService.STATUS_LIVE) colors.primary else colors.onSurface
-                                    )
-                                    if (liveStreamStatus == LiveStreamService.STATUS_LIVE && liveStreamBitrate > 0L) {
-                                        Text("Outgoing bitrate · ${liveStreamBitrate / 1000} kb/s", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                                    }
-                                    OutlinedButton(onClick = onStopLiveStream, modifier = Modifier.fillMaxWidth()) {
-                                        Text("Stop live stream")
-                                    }
+                        }
+                    }
+                }
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant.copy(alpha = 0.48f))
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable { showPowerTools = !showPowerTools },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Live & Assist", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                                    Text("Streaming, captions and camera tools", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                                 }
-                            } else {
-                                OutlinedButton(
-                                    onClick = { showLiveStreamDialog = true },
-                                    enabled = !recording && !recordingStopping && !exportInProgress && recordingNoticeAccepted,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text("Set up live stream")
-                                }
+                                Icon(
+                                    if (showPowerTools) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                    contentDescription = if (showPowerTools) "Collapse tools" else "Expand tools",
+                                    tint = colors.onSurfaceVariant
+                                )
                             }
-                            OutlinedButton(
-                                onClick = {
-                                    if (liveCaptionsEnabled) onLiveCaptionsEnabledChanged(false)
-                                    else if (!Settings.canDrawOverlays(context)) liveCaptionOverlayLauncher.launch(
-                                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
-                                    ) else liveCaptionMicrophoneLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                },
-                                enabled = !recordingStopping && !exportInProgress,
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text(if (liveCaptionsEnabled) "Turn live captions off" else "Enable live captions") }
-                            Text("Live captions use speech recognition and a draggable on-screen caption bar.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                            OutlinedButton(
-                                onClick = {
-                                    if (facecamEnabled) onFacecamEnabledChanged(false)
-                                    else if (!Settings.canDrawOverlays(context)) facecamOverlayPermissionLauncher.launch(
-                                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
-                                    ) else facecamCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                                },
-                                enabled = !recordingStopping && !exportInProgress,
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text(if (facecamEnabled) "Turn facecam off" else "Enable facecam overlay") }
-                            if (liveStreamError != null) {
-                                Text(liveStreamError, color = colors.error, style = MaterialTheme.typography.bodySmall)
+                            if (showPowerTools) {
+                                HorizontalDivider(Modifier.padding(vertical = 10.dp), color = colors.outlineVariant)
+                                if (liveStreamActive) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            when (liveStreamStatus) {
+                                                LiveStreamService.STATUS_LIVE -> "Live stream is active"
+                                                LiveStreamService.STATUS_CONNECTING -> "Connecting to live stream"
+                                                LiveStreamService.STATUS_FAILED -> "Live stream failed"
+                                                else -> "Live stream"
+                                            },
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (liveStreamStatus == LiveStreamService.STATUS_LIVE) colors.primary else colors.onSurface
+                                        )
+                                        if (liveStreamStatus == LiveStreamService.STATUS_LIVE && liveStreamBitrate > 0L) {
+                                            Text("Outgoing bitrate · ${liveStreamBitrate / 1000} kb/s", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                        }
+                                        TextButton(onClick = onStopLiveStream) { Text("Stop live stream") }
+                                    }
+                                } else {
+                                    TextButton(
+                                        onClick = { showLiveStreamDialog = true },
+                                        enabled = !recording && !recordingStopping && !exportInProgress && recordingNoticeAccepted
+                                    ) {
+                                        Icon(Icons.Filled.Cast, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Set up live stream")
+                                    }
+                                }
+                                TextButton(
+                                    onClick = {
+                                        if (liveCaptionsEnabled) onLiveCaptionsEnabledChanged(false)
+                                        else if (!Settings.canDrawOverlays(context)) liveCaptionOverlayLauncher.launch(
+                                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                        ) else liveCaptionMicrophoneLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    },
+                                    enabled = !recordingStopping && !exportInProgress
+                                ) {
+                                    Icon(Icons.Filled.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(if (liveCaptionsEnabled) "Disable live captions" else "Enable live captions")
+                                }
+                                TextButton(
+                                    onClick = {
+                                        if (facecamEnabled) onFacecamEnabledChanged(false)
+                                        else if (!Settings.canDrawOverlays(context)) facecamOverlayPermissionLauncher.launch(
+                                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                        ) else facecamCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                    },
+                                    enabled = !recordingStopping && !exportInProgress
+                                ) {
+                                    Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(if (facecamEnabled) "Turn facecam off" else "Enable facecam overlay")
+                                }
+                                if (liveStreamError != null) {
+                                    Text(liveStreamError, color = colors.error, style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
                     }
