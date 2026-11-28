@@ -117,6 +117,7 @@ import com.screenrecorderstudio.app.media.RecordingRepository
 import com.screenrecorderstudio.app.media.StorageLocationPolicy
 import com.screenrecorderstudio.app.media.VerticalExportService
 import com.screenrecorderstudio.app.stream.LiveStreamService
+import com.screenrecorderstudio.app.capture.LiveCaptionOverlayService
 import com.screenrecorderstudio.app.stream.RtmpStreamPolicy
 import com.screenrecorderstudio.app.ui.theme.ScreenRecorderTheme
 import androidx.media3.common.util.UnstableApi
@@ -179,6 +180,7 @@ class MainActivity : ComponentActivity() {
     private val liveStreamStatus = mutableStateOf(LiveStreamService.STATUS_IDLE)
     private val liveStreamBitrate = mutableStateOf(0L)
     private val liveStreamError = mutableStateOf<String?>(null)
+    private val liveCaptionsEnabled = mutableStateOf(false)
     private val exportStateReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
@@ -720,6 +722,19 @@ class MainActivity : ComponentActivity() {
                     termsOfUseUrl = BuildConfig.TERMS_OF_USE_URL,
                     onCancelExport = { cancelVerticalExport() },
                     canExport4k = canExport4k(),
+                    liveCaptionsEnabled = liveCaptionsEnabled.value,
+                    onLiveCaptionsEnabledChanged = { enabled ->
+                        try {
+                            val serviceIntent = Intent(this, LiveCaptionOverlayService::class.java).setAction(
+                                if (enabled) LiveCaptionOverlayService.ACTION_START else LiveCaptionOverlayService.ACTION_STOP
+                            )
+                            if (enabled) ContextCompat.startForegroundService(this, serviceIntent) else startService(serviceIntent)
+                            liveCaptionsEnabled.value = enabled
+                        } catch (error: Exception) {
+                            liveCaptionsEnabled.value = false
+                            Toast.makeText(this, error.message ?: "Live captions could not be started", Toast.LENGTH_LONG).show()
+                        }
+                    },
                     liveStreamActive = liveStreamActive.value,
                     liveStreamStatus = liveStreamStatus.value,
                     liveStreamBitrate = liveStreamBitrate.value,
@@ -893,6 +908,8 @@ private fun RecorderHome(
     onDismissExportError: () -> Unit,
     onCancelExport: () -> Unit,
     canExport4k: Boolean,
+    liveCaptionsEnabled: Boolean,
+    onLiveCaptionsEnabledChanged: (Boolean) -> Unit,
     liveStreamActive: Boolean,
     liveStreamStatus: String,
     liveStreamBitrate: Long,
@@ -998,6 +1015,14 @@ private fun RecorderHome(
             Toast.makeText(context, "Audio permission was denied. Continuing without audio capture.", Toast.LENGTH_LONG).show()
             captureLauncher.launch(createProjectionIntent())
         }
+    }
+    val liveCaptionMicrophoneLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) onLiveCaptionsEnabledChanged(true)
+        else Toast.makeText(context, "Microphone permission is required for live captions.", Toast.LENGTH_LONG).show()
+    }
+    val liveCaptionOverlayLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (Settings.canDrawOverlays(context)) liveCaptionMicrophoneLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        else Toast.makeText(context, "Allow display over other apps to show the caption overlay.", Toast.LENGTH_LONG).show()
     }
     val liveStreamProjectionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -1645,6 +1670,17 @@ private fun RecorderHome(
                                     Text("Set up live stream")
                                 }
                             }
+                            OutlinedButton(
+                                onClick = {
+                                    if (liveCaptionsEnabled) onLiveCaptionsEnabledChanged(false)
+                                    else if (!Settings.canDrawOverlays(context)) liveCaptionOverlayLauncher.launch(
+                                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                    ) else liveCaptionMicrophoneLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                },
+                                enabled = !recordingStopping && !exportInProgress,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (liveCaptionsEnabled) "Turn live captions off" else "Enable live captions") }
+                            Text("Live captions use speech recognition and a draggable on-screen caption bar.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                             if (liveStreamError != null) {
                                 Text(liveStreamError, color = colors.error, style = MaterialTheme.typography.bodySmall)
                             }
