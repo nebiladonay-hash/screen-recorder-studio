@@ -74,7 +74,7 @@ class AnimatedWebpContainerTest {
 
     @Test
     fun rejectsRiffLengthLargerThanAvailableBytes() {
-        val bytes = staticWebp("VP8 " to byteArrayOf(1, 2, 3))
+        val bytes = staticWebp("VP8 ", byteArrayOf(1, 2, 3))
         bytes[4] = (bytes[4].toInt() + 10).toByte()
         assertTrue(runCatching { AnimatedWebpContainer.extractFrame(bytes) }.isFailure)
     }
