@@ -479,6 +479,13 @@ class MainActivity : ComponentActivity() {
             onOpenSettings = { launchFromFloatingControls(OVERLAY_ROUTE_SETTINGS) },
             onOpenLibrary = { launchFromFloatingControls(OVERLAY_ROUTE_LIBRARY) },
             onOpenLiveStream = { launchFromFloatingControls(OVERLAY_ROUTE_LIVE_STREAM) },
+            onHide = {
+                idleFloatingControls?.hide()
+                idleFloatingControls = null
+                getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
+                    .putBoolean("floating_controls_hidden_for_session", true)
+                    .apply()
+            },
             onStartRecordingWithMicrophone = {
                 getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
                     .putBoolean("microphone_enabled", true)
