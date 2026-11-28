@@ -1051,7 +1051,7 @@ private fun RecorderHome(
         if (Settings.canDrawOverlays(context)) facecamCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
         else Toast.makeText(context, "Allow display over other apps to show the facecam bubble.", Toast.LENGTH_LONG).show()
     }
-    val liveCaptionMicrophoneLauncher = rememberLauncherForActivityForResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val liveCaptionMicrophoneLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) onLiveCaptionsEnabledChanged(true)
         else Toast.makeText(context, "Microphone permission is required for live captions.", Toast.LENGTH_LONG).show()
     }
