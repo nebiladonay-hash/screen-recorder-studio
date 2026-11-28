@@ -28,6 +28,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
@@ -1288,10 +1294,28 @@ private fun RecorderHome(
                     LaunchedEffect(trimStartMs) {
                         if (previewView.isPlaying) previewView.seekTo(trimStartMs.toInt())
                     }
-                    AndroidView(
-                        factory = { previewView },
-                        modifier = Modifier.fillMaxWidth().height(180.dp)
-                    )
+                    BoxWithConstraints(Modifier.fillMaxWidth().height(180.dp)) {
+                        val frameWidth: Dp = maxHeight * (9f / 16f)
+                        val dragRangePx = with(LocalDensity.current) { (maxWidth - frameWidth).toPx() }.coerceAtLeast(1f)
+                        AndroidView(
+                            factory = { previewView },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .offset(x = (maxWidth - frameWidth) * cropCenterX)
+                                .width(frameWidth)
+                                .fillMaxHeight()
+                                .border(2.dp, Color.White, RoundedCornerShape(8.dp))
+                                .pointerInput(Unit) {
+                                    detectDragGestures { change, drag ->
+                                        change.consume()
+                                        cropCenterX = (cropCenterX + drag.x / dragRangePx).coerceIn(0f, 1f)
+                                    }
+                                }
+                        )
+                    }
+                    Text("Drag the 9:16 frame left or right to set Shorts framing.", fontSize = 12.sp, color = colors.onSurfaceVariant)
                     Text("Start · ${formatDuration(trimStartMs.toLong())}", fontWeight = FontWeight.SemiBold)
                     Slider(
                         value = trimStartMs.coerceIn(0f, maxStart),
