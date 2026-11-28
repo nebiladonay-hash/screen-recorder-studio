@@ -435,6 +435,7 @@ class ScreenCaptureEngine(
             CaptureQualityPolicy.maxShortSide(qualityMode, lowMemoryDevice, thermalLimited),
             CaptureQualityPolicy.maxLongSide(qualityMode, lowMemoryDevice, thermalLimited)
         ).let { it.width to it.height }
+    }
 
     private data class EncoderConfig(val codecName: String, val width: Int, val height: Int)
 
