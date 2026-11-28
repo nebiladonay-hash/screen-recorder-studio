@@ -245,7 +245,14 @@ class ScreenCaptureEngine(
         }
         timeout = Runnable { finish(null, "The screenshot timed out. Try again.") }
         reader.setOnImageAvailableListener({ source ->
-            val bitmap = runCatching { source.acquireLatestImage()?.use(::imageToBitmap) }.getOrNull()
+            val bitmap = runCatching {
+                val image = source.acquireLatestImage()
+                if (image == null) null else try {
+                    imageToBitmap(image)
+                } finally {
+                    image.close()
+                }
+            }.getOrNull()
             if (bitmap != null) finish(bitmap) else finish(null, "Android did not return a screen image.")
         }, handler)
         try {
