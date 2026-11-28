@@ -113,7 +113,7 @@ class ScreenshotCaptureService : Service() {
                 if (bitmap == null) {
                     complete(null, "Android did not return a screenshot image.", startId)
                 } else {
-                    timeout?.let(mainHandler::removeCallbacks)
+                    timeout?.let { mainHandler.removeCallbacks(it) }
                     timeout = null
                     Thread({
                         val result = runCatching { saveScreenshot(bitmap) }
