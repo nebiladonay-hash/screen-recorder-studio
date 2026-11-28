@@ -5,6 +5,10 @@ import android.content.ContentValues
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.media.Image
+import android.media.ImageReader
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
@@ -15,6 +19,8 @@ import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.Environment
 import android.os.PowerManager
 import android.os.StatFs
@@ -28,6 +34,9 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.abs
 
 class ScreenCaptureEngine(
@@ -53,6 +62,9 @@ class ScreenCaptureEngine(
     private var firstVideoPresentationTimeUs: Long? = null
     private var drainThread: Thread? = null
     private val stopping = AtomicBoolean(false)
+    private val screenshotInProgress = AtomicBoolean(false)
+    private var captureWidth = 0
+    private var captureHeight = 0
     private val pauseLock = Any()
     private val pauseTimeline = PauseTimeline()
     private var presentationTimeUsesSystemClock: Boolean? = null
@@ -98,6 +110,8 @@ class ScreenCaptureEngine(
         val requestedSize = captureSize()
         val encoder = hardwareAvcEncoder(requestedSize.first, requestedSize.second, frameRate)
         val size = encoder.width to encoder.height
+        captureWidth = size.first
+        captureHeight = size.second
         val encoderName = encoder.codecName
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, "ScreenRecording_${System.currentTimeMillis()}.mp4")
@@ -173,6 +187,107 @@ class ScreenCaptureEngine(
         }
     }
 
+    /**
+     * Capture a still through the already-approved MediaProjection. During recording
+     * the virtual display is briefly routed to an ImageReader, then restored to the
+     * video encoder surface so a second projection permission is not required.
+     */
+    fun captureScreenshot(onComplete: (Uri?, String?) -> Unit) {
+        val activeDisplay = virtualDisplay
+        if (activeDisplay == null || stopping.get() || !screenshotInProgress.compareAndSet(false, true)) {
+            onComplete(null, "A screenshot cannot be captured right now.")
+            return
+        }
+        val width = captureWidth
+        val height = captureHeight
+        if (width <= 0 || height <= 0) {
+            screenshotInProgress.set(false)
+            onComplete(null, "The current screen dimensions are unavailable.")
+            return
+        }
+        val wasPaused = screenCapturePaused
+        val reader = runCatching { ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2) }.getOrElse {
+            screenshotInProgress.set(false)
+            onComplete(null, "The screenshot buffer could not be created.")
+            return
+        }
+        val handler = Handler(Looper.getMainLooper())
+        val completed = AtomicBoolean(false)
+        lateinit var timeout: Runnable
+        fun finish(bitmap: Bitmap?, error: String? = null) {
+            if (!completed.compareAndSet(false, true)) {
+                bitmap?.recycle()
+                return
+            }
+            handler.removeCallbacks(timeout)
+            reader.setOnImageAvailableListener(null, null)
+            runCatching { activeDisplay.setSurface(if (wasPaused) null else inputSurface) }
+            runCatching { reader.close() }
+            if (bitmap == null) {
+                screenshotInProgress.set(false)
+                onComplete(null, error ?: "The screen image was unavailable.")
+                return
+            }
+            Thread({
+                val saved = runCatching { saveScreenshot(bitmap) }
+                bitmap.recycle()
+                screenshotInProgress.set(false)
+                handler.post {
+                    saved.fold(
+                        onSuccess = { onComplete(it, null) },
+                        onFailure = { onComplete(null, it.message ?: "The screenshot could not be saved.") }
+                    )
+                }
+            }, "ScreenRecorder-ScreenshotSave").start()
+        }
+        timeout = Runnable { finish(null, "The screenshot timed out. Try again.") }
+        reader.setOnImageAvailableListener({ source ->
+            val bitmap = runCatching { source.acquireLatestImage()?.use(::imageToBitmap) }.getOrNull()
+            if (bitmap != null) finish(bitmap) else finish(null, "Android did not return a screen image.")
+        }, handler)
+        try {
+            activeDisplay.setSurface(reader.surface)
+            handler.postDelayed(timeout, 3_000L)
+        } catch (_: Exception) {
+            finish(null, "The screenshot surface could not be attached.")
+        }
+    }
+
+    private fun imageToBitmap(image: Image): Bitmap {
+        val plane = image.planes.firstOrNull() ?: error("Screenshot image has no pixel plane")
+        val pixelStride = plane.pixelStride
+        val rowStride = plane.rowStride
+        val rowPadding = rowStride - pixelStride * image.width
+        val paddedWidth = image.width + rowPadding / pixelStride
+        val padded = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
+        padded.copyPixelsFromBuffer(plane.buffer)
+        val cropped = Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
+        if (cropped !== padded) padded.recycle()
+        return cropped
+    }
+
+    private fun saveScreenshot(bitmap: Bitmap): Uri {
+        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "Screenshot_$timestamp.jpg")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Screen Recorder Studio")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: error("Unable to create a screenshot in Pictures")
+        try {
+            context.contentResolver.openOutputStream(uri, "w")?.use { output ->
+                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 94, output)) { "The screenshot image could not be encoded" }
+            } ?: error("Unable to open the screenshot output")
+            val published = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+            check(context.contentResolver.update(uri, published, null, null) == 1) { "The screenshot could not be published" }
+            return uri
+        } catch (error: Throwable) {
+            runCatching { context.contentResolver.delete(uri, null, null) }
+            throw error
+        }
+    }
     fun setMicrophoneMuted(muted: Boolean) {
         synchronized(pauseLock) {
             if (!captureMicrophone || stopping.get() || microphoneMuted == muted) return
