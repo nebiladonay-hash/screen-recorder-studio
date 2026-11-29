@@ -62,6 +62,9 @@ android {
 
     buildTypes {
         debug {
+            manifestPlaceholders["admobAppId"] = debugAdmobAppId
+            buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", quotedBuildConfig(debugRewardedAdUnitId))
+            buildConfigField("boolean", "ADMOB_ENABLED", "true")
             buildConfigField("String", "ENVIRONMENT", "\"debug\"")
             buildConfigField("String", "PRIVACY_POLICY_URL", quotedBuildConfig(providers.environmentVariable("PRIVACY_POLICY_URL_DEBUG").orNull?.takeIf { it.isNotBlank() } ?: defaultPrivacyPolicyUrl))
             buildConfigField("String", "TERMS_OF_USE_URL", quotedBuildConfig(providers.environmentVariable("TERMS_OF_USE_URL_DEBUG").orNull?.takeIf { it.isNotBlank() } ?: defaultTermsOfUseUrl))
@@ -74,6 +77,9 @@ android {
             applicationIdSuffix = ".staging"
             versionNameSuffix = "-staging"
             isDebuggable = true
+            manifestPlaceholders["admobAppId"] = debugAdmobAppId
+            buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", quotedBuildConfig(debugRewardedAdUnitId))
+            buildConfigField("boolean", "ADMOB_ENABLED", "true")
             signingConfig = signingConfigs.getByName("debug")
             buildConfigField("String", "ENVIRONMENT", "\"staging\"")
             buildConfigField("String", "PRIVACY_POLICY_URL", quotedBuildConfig(providers.environmentVariable("PRIVACY_POLICY_URL_STAGING").orNull?.takeIf { it.isNotBlank() } ?: defaultPrivacyPolicyUrl))
@@ -128,6 +134,7 @@ dependencies {
     implementation(libs.androidx.media3.effect)
     implementation(libs.androidx.media3.transformer)
     implementation(libs.sentry.android)
+    implementation(libs.google.play.services.ads)
     implementation(libs.gifencoder)
     implementation(libs.rootencoder.library)
     implementation(platform(libs.androidx.compose.bom))
