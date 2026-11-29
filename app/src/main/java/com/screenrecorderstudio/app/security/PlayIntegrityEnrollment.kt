@@ -34,7 +34,7 @@ class PlayIntegrityEnrollment(context: Context) {
             .takeIf { it.startsWith("https://") }
             ?: error("Security backend HTTPS URL is not configured.")
 
-        val deviceId = installationId()
+        val deviceId = getOrCreateInstallationId()
         val challengeResponse = postJson(
             "$baseUrl/v1/integrity/challenge",
             JSONObject().put("deviceId", deviceId)
@@ -92,7 +92,7 @@ class PlayIntegrityEnrollment(context: Context) {
         )
     }
 
-    private fun installationId(): String {
+    fun getOrCreateInstallationId(): String {
         val preferences = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val existing = preferences.getString(KEY_DEVICE_ID, null)
         if (!existing.isNullOrBlank()) return existing
