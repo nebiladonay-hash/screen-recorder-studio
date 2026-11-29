@@ -34,10 +34,26 @@ class PlayIntegrityEnrollment(context: Context) {
             ?: error("Security backend HTTPS URL is not configured.")
 
         val deviceId = getOrCreateInstallationId()
-        val challengeResponse = httpClient.postJson(
+        val challengeBody = JSONObject()
+            .put("deviceId", deviceId)
+            .toString()
+            .toByteArray(Charsets.UTF_8)
+        val challengeHeaders = if (deviceHmacSigner.hasProvisionedKey()) {
+            deviceHmacSigner.sign(
+                deviceId = deviceId,
+                method = "POST",
+                pathAndQuery = "/v1/integrity/challenge",
+                body = challengeBody
+            ).asMap()
+        } else {
+            emptyMap()
+        }
+        val challengeResponse = httpClient.post(
             "/v1/integrity/challenge",
-            JSONObject().put("deviceId", deviceId)
+            challengeBody,
+            challengeHeaders
         )
+        challengeBody.fill(0)
         val challenge = challengeResponse.getString("challenge")
 
         val requestHash = sha256Hex(
