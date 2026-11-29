@@ -13,7 +13,7 @@ sentry = "8.64.0"
 gifencoder = "0.10.1"
 rootEncoder = "2.8.2"
 googleMobileAds = "25.5.0"
-playIntegrity = "1.4.0"
+playIntegrity = "1.6.0"
 coroutinesPlayServices = "1.10.2"
 okhttp = "4.12.0"
 
