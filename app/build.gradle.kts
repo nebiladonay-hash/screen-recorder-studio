@@ -22,8 +22,9 @@ val debugAdmobAppId = providers.environmentVariable("ADMOB_APP_ID_DEBUG").orNull
 val debugRewardedAdUnitId = providers.environmentVariable("ADMOB_REWARDED_AD_UNIT_ID_DEBUG").orNull?.takeIf { it.isNotBlank() } ?: testRewardedAdUnitId
 val releaseAdmobAppId = providers.environmentVariable("ADMOB_APP_ID_RELEASE").orNull?.takeIf { it.isNotBlank() }
 val releaseRewardedAdUnitId = providers.environmentVariable("ADMOB_REWARDED_AD_UNIT_ID_RELEASE").orNull?.takeIf { it.isNotBlank() }
+val releaseUmpConsentReady = providers.environmentVariable("ADMOB_UMP_CONSENT_READY").orNull == "true"
 val releaseAdmobEnabled = providers.environmentVariable("ADMOB_ENABLE_IN_RELEASE").orNull == "true" &&
-    !releaseAdmobAppId.isNullOrBlank() && !releaseRewardedAdUnitId.isNullOrBlank()
+    releaseUmpConsentReady && !releaseAdmobAppId.isNullOrBlank() && !releaseRewardedAdUnitId.isNullOrBlank()
 require(appVersionCode > 0) { "VERSION_CODE must be a positive integer" }
 require(appVersionName.isNotBlank()) { "VERSION_NAME must not be blank" }
 
@@ -91,7 +92,7 @@ android {
         release {
             manifestPlaceholders["admobAppId"] = releaseAdmobAppId ?: testAdmobAppId
             buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", quotedBuildConfig(releaseRewardedAdUnitId ?: testRewardedAdUnitId))
-            // Keep production ads disabled until real IDs and the UMP consent flow are configured.
+            // Release ads stay off until real IDs and the User Messaging Platform consent flow are integrated.
             buildConfigField("boolean", "ADMOB_ENABLED", releaseAdmobEnabled.toString())
             isMinifyEnabled = true
             isShrinkResources = true
