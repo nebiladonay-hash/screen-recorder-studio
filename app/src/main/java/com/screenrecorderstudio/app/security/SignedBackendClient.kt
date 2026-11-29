@@ -1,5 +1,6 @@
 package com.screenrecorderstudio.app.security
 
+import android.content.Context
 import com.screenrecorderstudio.app.BuildConfig
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -15,10 +16,12 @@ import kotlinx.coroutines.withContext
  * the authenticated account, entitlement and operation-specific permissions.
  */
 class SignedBackendClient(
+    context: Context,
     private val signer: DeviceHmacSigner = DeviceHmacSigner()
 ) {
+    private val enrollment = PlayIntegrityEnrollment(context.applicationContext)
+
     suspend fun executeOperation(
-        deviceId: String,
         operation: String,
         payload: JSONObject = JSONObject()
     ): JSONObject = withContext(Dispatchers.IO) {
@@ -29,8 +32,12 @@ class SignedBackendClient(
         require(baseUrl.startsWith("https://")) {
             "A first-party HTTPS security backend must be configured."
         }
-        require(signer.hasProvisionedKey()) {
-            "This installation must pass Play Integrity enrollment before protected requests."
+        val deviceId = enrollment.getOrCreateInstallationId()
+        if (!signer.hasProvisionedKey()) {
+            val result = enrollment.attestInstallation()
+            require(result.trusted) {
+                "This installation failed Play Integrity verification or device-key provisioning."
+            }
         }
 
         val body = JSONObject()
