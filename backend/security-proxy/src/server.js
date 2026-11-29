@@ -263,6 +263,7 @@ async function handleIntegrityChallenge(request, response) {
         path: request.url,
         body: rawBody,
         keys: new Map([[deviceId, existingKey]]),
+        replayStore: new Map(),
       });
       existingKey.fill(0);
       if (!auth.ok) return sendJson(response, 401, { error: "existing_device_proof_required" });
