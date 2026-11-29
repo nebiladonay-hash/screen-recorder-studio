@@ -63,10 +63,22 @@ jobs:
           grep -Fq 'android.permission.SYSTEM_ALERT_WINDOW' "$MANIFEST"
           grep -Fq 'android:foregroundServiceType="mediaProjection|microphone"' "$MANIFEST"
           grep -Fq 'android:foregroundServiceType="mediaProcessing"' "$MANIFEST"
-          if grep -R -n -E 'com.google.android.gms.ads|com.google.android.ump|play-services-ads|user-messaging-platform|AdsController|MobileAds|UserMessagingPlatform|ca-app-pub-[0-9]{16,}' app/src/main app/build.gradle.kts gradle/libs.versions.toml; then
-            echo "Advertising SDKs and ad identifiers are intentionally excluded from this build." >&2
-            exit 1
-          fi
+          # Allow the Google Mobile Ads SDK with Google's official test IDs only.
+          grep -Fq 'googleMobileAds = "25.5.0"' gradle/libs.versions.toml
+          grep -Fq 'val testAdmobAppId = "ca-app-pub-3940256099942544~3347511713"' "$APP"
+          grep -Fq 'val testRewardedAdUnitId = "ca-app-pub-3940256099942544/5224354917"' "$APP"
+          grep -Fq 'val releaseUmpConsentReady = false' "$APP"
+          grep -Fq 'buildConfigField("boolean", "ADMOB_ENABLED", releaseAdmobEnabled.toString())' "$APP"
+          IDS="$(grep -RhoE 'ca-app-pub-[0-9]{16,}([~/][0-9]+)?' app/src/main app/build.gradle.kts | sort -u || true)"
+          while IFS= read -r AD_ID; do
+            [[ -z "$AD_ID" ]] && continue
+            case "$AD_ID" in
+              ca-app-pub-3940256099942544~3347511713|ca-app-pub-3940256099942544/5224354917) ;;
+              *) echo "Unapproved hard-coded AdMob ID: $AD_ID" >&2; exit 1 ;;
+            esac
+          done <<< "$IDS"
+          grep -Fq 'android:name="com.google.android.gms.ads.APPLICATION_ID"' "$MANIFEST"
+          grep -Fq 'implementation(libs.google.play.services.ads)' "$APP"
       - name: Assemble debug APK
         run: gradle --no-daemon :app:assembleDebug
       - name: Assemble staging APK
@@ -118,6 +130,9 @@ jobs:
           PRIVACY_POLICY_URL_RELEASE: ${{ vars.PRIVACY_POLICY_URL_RELEASE }}
           TERMS_OF_USE_URL_RELEASE: ${{ vars.TERMS_OF_USE_URL_RELEASE }}
           STRIPE_PUBLISHABLE_KEY_RELEASE: ${{ vars.STRIPE_PUBLISHABLE_KEY_RELEASE }}
+          ADMOB_APP_ID_RELEASE: ${{ vars.ADMOB_APP_ID_RELEASE }}
+          ADMOB_REWARDED_AD_UNIT_ID_RELEASE: ${{ vars.ADMOB_REWARDED_AD_UNIT_ID_RELEASE }}
+          ADMOB_ENABLE_IN_RELEASE: ${{ vars.ADMOB_ENABLE_IN_RELEASE }}
         run: gradle --no-daemon :app:assembleRelease
       - name: Run JVM unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
