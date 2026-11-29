@@ -73,6 +73,8 @@ jobs:
           grep -Fq 'redis.getDel' backend/security-proxy/src/server.js
           grep -Fq 'verifyExistingDeviceProof' backend/security-proxy/src/server.js
           grep -Fq 'existing_device_proof_required' backend/security-proxy/src/server.js
+          grep -Fq 'device_revoked' backend/security-proxy/src/server.js
+          grep -Fq 'REVOKED_DEVICE_PREFIX' backend/security-proxy/src/server.js
           grep -Fq 'playIntegrity = "1.6.0"' gradle/libs.versions.toml
           # Confirm every MediaProjection service enters foreground before consuming consent.
           python3 - <<'PY'
