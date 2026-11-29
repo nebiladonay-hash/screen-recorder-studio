@@ -169,6 +169,7 @@ class MainActivity : ComponentActivity() {
     private val captureActive = mutableStateOf(false)
     private val startCaptureRequested = mutableStateOf(false)
     private var idleFloatingControls: FloatingControlsController? = null
+    private lateinit var rewardManager: RewardManager
     private val darkTheme = mutableStateOf(true)
     private val capturePaused = mutableStateOf(false)
     private val captureStopping = mutableStateOf(false)
@@ -263,10 +264,37 @@ class MainActivity : ComponentActivity() {
                 ).show()
                 return
             }
-            captureActive.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false) ?: false
+            val wasRecording = captureActive.value
+            val nextRecording = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false) ?: false
+            val nextStopping = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_STOPPING, false) ?: false
+            captureActive.value = nextRecording
             capturePaused.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_PAUSED, false) ?: false
-            captureStopping.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_STOPPING, false) ?: false
+            captureStopping.value = nextStopping
             recordingElapsedMs.value = intent?.getLongExtra(ScreenCaptureService.EXTRA_ELAPSED_MS, 0L) ?: 0L
+
+            if (!wasRecording && nextRecording) {
+                rewardManager.beginRecordingSession()
+            } else if (wasRecording && !nextRecording && !nextStopping) {
+                rewardManager.endRecordingSession()
+                val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
+                if (captureQualityMode.value == "1080" || captureQualityMode.value == "4k") {
+                    captureQualityMode.value = "720"
+                    preferences.edit().putString("capture_quality_mode", "720").apply()
+                }
+                if (captureFrameRate.value == 60) {
+                    captureFrameRate.value = 30
+                    preferences.edit().putInt("capture_frame_rate", 30).apply()
+                }
+                if (internalAudioEnabled.value) {
+                    internalAudioEnabled.value = false
+                    preferences.edit().putBoolean("internal_audio_enabled", false).apply()
+                }
+                if (liveCaptionsEnabled.value) {
+                    startService(Intent(this@MainActivity, LiveCaptionOverlayService::class.java)
+                        .setAction(LiveCaptionOverlayService.ACTION_STOP))
+                    liveCaptionsEnabled.value = false
+                }
+            }
             intent?.getStringExtra(ScreenCaptureService.EXTRA_ERROR)?.let {
                 captureError.value = it
                 Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show()
@@ -428,6 +456,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         hideIdleFloatingControls()
+        if (::rewardManager.isInitialized) rewardManager.dispose()
         super.onDestroy()
     }
 
@@ -572,6 +601,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        rewardManager = RewardManager(this)
+        rewardManager.initialize()
         val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         startCaptureRequested.value = intent?.getBooleanExtra(EXTRA_START_CAPTURE_FROM_OVERLAY, false) == true
         overlayRouteRequest.value = intent?.getStringExtra(EXTRA_OPEN_OVERLAY_ROUTE)
@@ -594,9 +625,17 @@ class MainActivity : ComponentActivity() {
             !Settings.canDrawOverlays(this) &&
             !startCaptureRequested.value
         microphoneEnabled.value = recorderPreferences.getBoolean("microphone_enabled", false)
-        internalAudioEnabled.value = recorderPreferences.getBoolean("internal_audio_enabled", false)
-        captureQualityMode.value = recorderPreferences.getString("capture_quality_mode", "auto") ?: "auto"
-        captureFrameRate.value = CaptureQualityPolicy.normalizeFrameRate(recorderPreferences.getInt("capture_frame_rate", 30))
+        // Internal audio and high-quality capture are session rewards, never persisted as permanent access.
+        internalAudioEnabled.value = false
+        recorderPreferences.edit().putBoolean("internal_audio_enabled", false).apply()
+        val savedQuality = recorderPreferences.getString("capture_quality_mode", "720") ?: "720"
+        captureQualityMode.value = savedQuality.takeIf { it in setOf("auto", "480", "720") } ?: "720"
+        if (captureQualityMode.value != savedQuality) {
+            recorderPreferences.edit().putString("capture_quality_mode", captureQualityMode.value).apply()
+        }
+        val savedFrameRate = CaptureQualityPolicy.normalizeFrameRate(recorderPreferences.getInt("capture_frame_rate", 30))
+        captureFrameRate.value = if (savedFrameRate == 60) 30 else savedFrameRate
+        if (captureFrameRate.value != savedFrameRate) recorderPreferences.edit().putInt("capture_frame_rate", 30).apply()
         captureBitrateMode.value = recorderPreferences.getString("capture_bitrate_mode", "auto") ?: "auto"
         captureCountdownSeconds.value = recorderPreferences.getInt("capture_countdown_seconds", 3).coerceIn(0, 5)
         captureStorageLocation.value = StorageLocationPolicy.normalize(
@@ -608,6 +647,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             ScreenRecorderTheme(darkTheme = darkTheme.value) {
                 RecorderHome(
+                    rewardManager = rewardManager,
                     darkTheme = darkTheme.value,
                     onThemeChanged = { enabled ->
                         getSharedPreferences("recorder_settings", MODE_PRIVATE).edit().putBoolean("dark_theme", enabled).apply()
