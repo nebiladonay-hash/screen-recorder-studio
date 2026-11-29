@@ -21,6 +21,8 @@ jobs:
       SENTRY_DSN_DEBUG: ${{ vars.SENTRY_DSN_DEBUG }}
       SENTRY_DSN_STAGING: ${{ vars.SENTRY_DSN_STAGING }}
       SENTRY_DSN_RELEASE: ${{ vars.SENTRY_DSN_RELEASE }}
+      PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER: ${{ vars.PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER }}
+      SECURITY_BACKEND_BASE_URL: ${{ vars.SECURITY_BACKEND_BASE_URL }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -78,8 +80,15 @@ jobs:
           assert "createScreenCaptureIntent(" in activity, "Missing per-session user consent request"
           PY
           bash scripts/check-client-secrets.sh
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Install backend security dependencies
+        working-directory: backend/security-proxy
+        run: npm install --no-audit --no-fund
       - name: Run backend security unit tests
-        run: node --test backend/security-proxy/test/*.test.js
+        working-directory: backend/security-proxy
+        run: npm test
 
       - name: Verify publication safety configuration
         shell: bash
