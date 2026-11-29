@@ -75,3 +75,10 @@ The repository implementation is prepared, but no live production security servi
 - Production deployment and reverse-proxy/network restrictions.
 
 The proxy has a configurable allowlisted operation map, but the app currently has no first-party business API or account system wired to it. Do not treat device attestation as account authentication or use it alone to authorize user-owned resources. AdMob Server-Side Verification remains out of scope as requested; client-side AdMob rewards must not represent server-side monetary value.
+
+## Device revocation and key renewal
+The backend checks a device revocation marker on challenge, verdict verification and every signed proxy request. Revoke a compromised installation by setting the following key in the managed Redis instance with no expiry:
+
+    SET screenrecorder:device:revoked:<device-id> 1
+
+A revoked installation cannot request a new challenge or obtain another HMAC key. Existing installations must prove possession of their current HMAC key before requesting a renewal challenge; knowing the public installation ID alone is insufficient. Remove a revocation marker only after a security review. The backend also applies per-device enrollment rate limits.
