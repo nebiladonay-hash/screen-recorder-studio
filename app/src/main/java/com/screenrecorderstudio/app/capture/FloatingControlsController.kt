@@ -10,7 +10,6 @@ import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.TextView
 import androidx.compose.runtime.getValue
@@ -148,15 +147,6 @@ class FloatingControlsController(
                 )
             }
         }
-        overlay.setOnTouchListener { view, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> view.alpha = 1f
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> view.postDelayed({
-                    if (window === view) view.alpha = IDLE_ALPHA
-                }, 220L)
-            }
-            false
-        }
         val layout = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -177,7 +167,7 @@ class FloatingControlsController(
             appContext.registerComponentCallbacks(configurationCallbacks)
             configurationCallbacksRegistered = true
             window = overlay
-            overlay.alpha = IDLE_ALPHA
+            overlay.alpha = 1f
             params = layout
             lifecycleOwner = owner
             overlay.post { restorePositionAndClamp() }
@@ -228,6 +218,7 @@ class FloatingControlsController(
 
     private fun startDrag() {
         window?.alpha = 1f
+        showDismissTarget()
     }
 
     private fun restorePositionAndClamp() {
@@ -343,7 +334,7 @@ class FloatingControlsController(
             .putFloat(KEY_VERTICAL_FRACTION, fraction)
             .apply()
         runCatching { windowManager.updateViewLayout(current, layout) }
-        current.alpha = IDLE_ALPHA
+        current.alpha = 1f
     }
 
     private fun hideDismissTarget() {
@@ -356,7 +347,6 @@ class FloatingControlsController(
     private fun moveWindow(deltaX: Int, deltaY: Int) {
         val current = window ?: return
         val layout = params ?: return
-        if (deltaY > 0) showDismissTarget()
         val width = current.width.takeIf { it > 0 } ?: overlayWidthPx.takeIf { it > 0 } ?: dp(56)
         val height = current.height.takeIf { it > 0 } ?: overlayHeightPx.takeIf { it > 0 } ?: dp(56)
         layout.x += deltaX
@@ -418,7 +408,6 @@ class FloatingControlsController(
         private const val POSITION_PREFS = "floating_control_position"
         private const val KEY_SNAP_LEFT = "snap_left"
         private const val KEY_VERTICAL_FRACTION = "vertical_fraction"
-        private const val IDLE_ALPHA = 0.72f
         private const val COLOR_REMOVE_IDLE = 0xFF343438.toInt()
         private const val COLOR_REMOVE_ACTIVE = 0xFFE53935.toInt()
     }
