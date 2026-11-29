@@ -23,6 +23,7 @@ jobs:
       SENTRY_DSN_RELEASE: ${{ vars.SENTRY_DSN_RELEASE }}
       PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER: ${{ vars.PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER }}
       SECURITY_BACKEND_BASE_URL: ${{ vars.SECURITY_BACKEND_BASE_URL }}
+      SECURITY_BACKEND_SPKI_PINS: ${{ vars.SECURITY_BACKEND_SPKI_PINS }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -63,6 +64,13 @@ jobs:
           grep -Fq 'isShrinkResources = true' "$APP"
           grep -Fq -- '-repackageclasses' app/proguard-rules.pro
           grep -Fq 'AndroidKeyStore' app/src/main/java/com/screenrecorderstudio/app/security/DeviceHmacSigner.kt
+          grep -Fq 'CertificatePinner' app/src/main/java/com/screenrecorderstudio/app/security/SecurityHttpClient.kt
+          grep -Fq 'SECURITY_BACKEND_SPKI_PINS' app/build.gradle.kts
+          grep -Fq 'PLAY_RECOGNIZED' backend/security-proxy/src/integrity.js
+          grep -Fq 'MEETS_DEVICE_INTEGRITY' backend/security-proxy/src/integrity.js
+          grep -Fq 'LICENSED' backend/security-proxy/src/integrity.js
+          grep -Fq 'DEVICE_KEY_ENCRYPTION_SECRET_B64' backend/security-proxy/src/server.js
+          grep -Fq 'redis.getDel' backend/security-proxy/src/server.js
           # Confirm every MediaProjection service enters foreground before consuming consent.
           python3 - <<'PY'
           from pathlib import Path
@@ -86,6 +94,13 @@ jobs:
       - name: Install backend security dependencies
         working-directory: backend/security-proxy
         run: npm install --no-audit --no-fund
+      - name: Check backend JavaScript syntax
+        run: |
+          node --check backend/security-proxy/src/server.js
+          node --check backend/security-proxy/src/integrity.js
+          node --check backend/security-proxy/src/security.js
+          node --check backend/security-proxy/test/integrity.test.js
+          node --check backend/security-proxy/test/security.test.js
       - name: Run backend security unit tests
         working-directory: backend/security-proxy
         run: npm test
