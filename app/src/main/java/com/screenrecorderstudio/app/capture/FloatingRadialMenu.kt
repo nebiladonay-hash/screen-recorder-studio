@@ -2,7 +2,7 @@ package com.screenrecorderstudio.app.capture
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
@@ -95,13 +95,27 @@ fun FloatingRadialMenu(
     )
 
     val dragModifier = Modifier.pointerInput(recording) {
-        detectDragGestures(
-            onDragStart = { onDragStart() },
+        var remainderX = 0f
+        var remainderY = 0f
+        detectDragGesturesAfterLongPress(
+            onDragStart = {
+                remainderX = 0f
+                remainderY = 0f
+                onDragStart()
+            },
             onDragEnd = onDragEnd,
             onDragCancel = onDragEnd
         ) { change, amount ->
             change.consume()
-            onDragWindow(amount.x.toInt(), amount.y.toInt())
+            remainderX += amount.x
+            remainderY += amount.y
+            val deltaX = remainderX.toInt()
+            val deltaY = remainderY.toInt()
+            if (deltaX != 0 || deltaY != 0) {
+                onDragWindow(deltaX, deltaY)
+                remainderX -= deltaX
+                remainderY -= deltaY
+            }
         }
     }
 
