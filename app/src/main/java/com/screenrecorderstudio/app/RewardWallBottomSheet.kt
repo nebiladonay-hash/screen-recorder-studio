@@ -1,5 +1,10 @@
 package com.screenrecorderstudio.app
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,9 +14,14 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
@@ -46,58 +56,89 @@ internal fun RewardWallBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().navigationBarsPadding()
-                .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 24.dp)
+                .animateContentSize(),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text("CREATOR REWARD", style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-            Text(feature.title, style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold)
-            Text(feature.benefit, style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Unlock Pro Quality",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Filled.Close, contentDescription = "Close")
+                }
+            }
+            Text(
+                "Watch a short video to unlock 1080p and 4K for this recording session.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                BenefitLine("Record in 1080p high definition")
+                BenefitLine("Capture in 4K on supported devices")
+                BenefitLine("Unlock applies to this recording session")
+            }
             when (status) {
-                RewardWallStatus.SKIPPED -> Unit
                 RewardWallStatus.UNAVAILABLE -> Text(
-                    "Ad currently unavailable. Try again later or Upgrade to Pro.",
+                    "A video is unavailable right now. Try again later or upgrade to Pro.",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium
                 )
                 else -> Unit
             }
-
             SnackbarHost(hostState = snackbarHostState)
             Button(
                 onClick = onWatchAd,
                 enabled = status != RewardWallStatus.LOADING && status != RewardWallStatus.SHOWING,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
-                if (status == RewardWallStatus.LOADING) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                    Spacer(Modifier.size(10.dp))
-                    Text("Loading ad…")
-                } else {
-                    Text(if (status == RewardWallStatus.SHOWING) "Ad in progress…" else "Watch Ad to Unlock")
+                AnimatedContent(
+                    targetState = status,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "rewardActionState"
+                ) { current ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (current == RewardWallStatus.LOADING) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                            Spacer(Modifier.size(10.dp))
+                            Text("Loading video…")
+                        } else {
+                            Text(if (current == RewardWallStatus.SHOWING) "Video in progress…" else "Watch Ad to Unlock")
+                        }
+                    }
                 }
             }
             TextButton(
                 onClick = onUpgradeToPro,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             ) {
-                Text("Upgrade to Pro (No Ads)")
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                TextButton(onClick = onDismiss) { Text("Not now") }
+                Text("Upgrade to Pro", color = MaterialTheme.colorScheme.primary)
             }
         }
+    }
+}
+
+@Composable
+private fun BenefitLine(label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("✓", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.size(10.dp))
+        Text(label, style = MaterialTheme.typography.bodyMedium)
     }
 }
