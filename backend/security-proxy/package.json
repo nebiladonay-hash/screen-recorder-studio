@@ -9,5 +9,8 @@
   "scripts": {
     "start": "node src/server.js",
     "test": "node --test"
+  },
+  "dependencies": {
+    "google-auth-library": "^10.3.0"
   }
 }
