@@ -2214,6 +2214,7 @@ private fun RecorderSettingsScreen(
     orientationLockEnabled: Boolean,
     onOrientationLockChanged: (Boolean) -> Unit,
     onCaptureQualityChanged: (String) -> Unit,
+    onRequestFeatureUnlock: (RewardFeature, () -> Unit) -> Unit,
     floatingControlsEnabled: Boolean,
     onFloatingControlsChanged: (Boolean) -> Unit,
     onOpenPrivacy: () -> Unit,
@@ -2232,6 +2233,23 @@ private fun RecorderSettingsScreen(
     var bitrateMenu by remember { mutableStateOf(false) }
     var countdownMenu by remember { mutableStateOf(false) }
     var storageMenu by remember { mutableStateOf(false) }
+
+    fun chooseQuality(mode: String) {
+        if (mode == "1080" || mode == "4k") {
+            onRequestFeatureUnlock(RewardFeature.HIGH_QUALITY_CAPTURE) { onCaptureQualityChanged(mode) }
+        } else {
+            onCaptureQualityChanged(mode)
+        }
+    }
+
+    fun chooseFrameRate(value: Int) {
+        if (value == 60) {
+            onRequestFeatureUnlock(RewardFeature.HIGH_QUALITY_CAPTURE) { onCaptureFrameRateChanged(value) }
+        } else {
+            onCaptureFrameRateChanged(value)
+        }
+    }
+
     Surface(Modifier.fillMaxSize(), color = colors.background) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 24.dp),
@@ -2249,11 +2267,11 @@ private fun RecorderSettingsScreen(
                                 Text(when (captureQualityMode) { "480" -> "480p"; "720" -> "720p"; "1080" -> "1080p"; "4k" -> "4K"; else -> "Auto" })
                             }
                             DropdownMenu(expanded = qualityMenu, onDismissRequest = { qualityMenu = false }) {
-                                DropdownMenuItem(text = { Text("Auto") }, onClick = { onCaptureQualityChanged("auto"); qualityMenu = false })
-                                DropdownMenuItem(text = { Text("480p") }, onClick = { onCaptureQualityChanged("480"); qualityMenu = false })
-                                DropdownMenuItem(text = { Text("720p") }, onClick = { onCaptureQualityChanged("720"); qualityMenu = false })
-                                DropdownMenuItem(text = { Text("1080p") }, onClick = { onCaptureQualityChanged("1080"); qualityMenu = false })
-                                DropdownMenuItem(text = { Text("4K (device permitting)") }, onClick = { onCaptureQualityChanged("4k"); qualityMenu = false })
+                                DropdownMenuItem(text = { Text("Auto · up to 720p") }, onClick = { chooseQuality("auto"); qualityMenu = false })
+                                DropdownMenuItem(text = { Text("480p") }, onClick = { chooseQuality("480"); qualityMenu = false })
+                                DropdownMenuItem(text = { Text("720p") }, onClick = { chooseQuality("720"); qualityMenu = false })
+                                DropdownMenuItem(text = { Text("1080p · Reward") }, onClick = { chooseQuality("1080"); qualityMenu = false })
+                                DropdownMenuItem(text = { Text("4K · Reward (device permitting)") }, onClick = { chooseQuality("4k"); qualityMenu = false })
                             }
                         }
                     }
@@ -2263,7 +2281,10 @@ private fun RecorderSettingsScreen(
                             TextButton(onClick = { frameRateMenu = true }, enabled = !recording) { Text("$captureFrameRate FPS") }
                             DropdownMenu(expanded = frameRateMenu, onDismissRequest = { frameRateMenu = false }) {
                                 listOf(24, 30, 60).forEach { fps ->
-                                    DropdownMenuItem(text = { Text("$fps FPS") }, onClick = { onCaptureFrameRateChanged(fps); frameRateMenu = false })
+                                    DropdownMenuItem(
+                                        text = { Text(if (fps == 60) "60 FPS · Reward" else "$fps FPS") },
+                                        onClick = { chooseFrameRate(fps); frameRateMenu = false }
+                                    )
                                 }
                             }
                         }
@@ -2308,7 +2329,19 @@ private fun RecorderSettingsScreen(
                     }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("App audio", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        Switch(checked = internalAudioEnabled, onCheckedChange = onInternalAudioEnabledChanged, enabled = !recording)
+                        Switch(
+                            checked = internalAudioEnabled,
+                            onCheckedChange = { enabled ->
+                                if (enabled) {
+                                    onRequestFeatureUnlock(RewardFeature.INTERNAL_AUDIO) {
+                                        onInternalAudioEnabledChanged(true)
+                                    }
+                                } else {
+                                    onInternalAudioEnabledChanged(false)
+                                }
+                            },
+                            enabled = !recording
+                        )
                     }
                     Text(
                         "App audio is limited to playback that Android and the source app allow to be captured. Protected audio may be silent.",
