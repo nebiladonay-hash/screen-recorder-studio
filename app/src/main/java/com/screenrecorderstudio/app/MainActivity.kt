@@ -1857,7 +1857,7 @@ private fun RecorderHome(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text("Recording cockpit", style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
+                                    Text("Recording controls", style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
                                     Text(
                                         when {
                                             recordingStopping -> "Finalizing your recording"
