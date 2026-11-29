@@ -46,6 +46,41 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.11.1"
+      - name: Verify mobile security baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          MANIFEST=app/src/main/AndroidManifest.xml
+          APP=app/build.gradle.kts
+          NET=app/src/main/res/xml/network_security_config.xml
+          grep -Fq 'android:networkSecurityConfig="@xml/network_security_config"' "$MANIFEST"
+          grep -Fq 'android:usesCleartextTraffic="false"' "$MANIFEST"
+          grep -Fq 'cleartextTrafficPermitted="false"' "$NET"
+          grep -Fq 'android:allowBackup="false"' "$MANIFEST"
+          grep -Fq 'isMinifyEnabled = true' "$APP"
+          grep -Fq 'isShrinkResources = true' "$APP"
+          grep -Fq -- '-repackageclasses' app/proguard-rules.pro
+          grep -Fq 'AndroidKeyStore' app/src/main/java/com/screenrecorderstudio/app/security/DeviceHmacSigner.kt
+          # Confirm every MediaProjection service enters foreground before consuming consent.
+          python3 - <<'PY'
+          from pathlib import Path
+          paths = [
+              "app/src/main/java/com/screenrecorderstudio/app/capture/ScreenCaptureService.kt",
+              "app/src/main/java/com/screenrecorderstudio/app/capture/ScreenshotCaptureService.kt",
+              "app/src/main/java/com/screenrecorderstudio/app/stream/LiveStreamService.kt",
+          ]
+          for name in paths:
+              source = Path(name).read_text()
+              fg = source.find("ServiceCompat.startForeground")
+              projection = source.find("getMediaProjection(")
+              assert fg >= 0 and projection > fg, f"Invalid MediaProjection ordering: {name}"
+          activity = Path("app/src/main/java/com/screenrecorderstudio/app/MainActivity.kt").read_text()
+          assert "createScreenCaptureIntent(" in activity, "Missing per-session user consent request"
+          PY
+          bash scripts/check-client-secrets.sh
+      - name: Run backend security unit tests
+        run: node --test backend/security-proxy/test/*.test.js
+
       - name: Verify publication safety configuration
         shell: bash
         run: |
