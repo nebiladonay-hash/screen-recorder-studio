@@ -35,8 +35,8 @@ if (securityBackendBaseUrl.isNotBlank()) {
 }
 val testAdmobAppId = "ca-app-pub-3940256099942544~3347511713"
 val testRewardedAdUnitId = "ca-app-pub-3940256099942544/5224354917"
-val debugAdmobAppId = providers.environmentVariable("ADMOB_APP_ID_DEBUG").orNull?.takeIf { it.isNotBlank() } ?: testAdmobAppId
-val debugRewardedAdUnitId = providers.environmentVariable("ADMOB_REWARDED_AD_UNIT_ID_DEBUG").orNull?.takeIf { it.isNotBlank() } ?: testRewardedAdUnitId
+val debugAdmobAppId = testAdmobAppId
+val debugRewardedAdUnitId = testRewardedAdUnitId
 val releaseAdmobAppId = providers.environmentVariable("ADMOB_APP_ID_RELEASE").orNull?.takeIf { it.isNotBlank() }
 val releaseRewardedAdUnitId = providers.environmentVariable("ADMOB_REWARDED_AD_UNIT_ID_RELEASE").orNull?.takeIf { it.isNotBlank() }
 // Hard-off until the UMP SDK and an actual consent flow are added and verified in code.
