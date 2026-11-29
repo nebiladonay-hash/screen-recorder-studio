@@ -1,6 +1,7 @@
 FROM node:22-bookworm-slim
 
 ENV NODE_ENV=production
+ENV HOST=0.0.0.0
 WORKDIR /srv/security-proxy
 
 COPY package.json ./
