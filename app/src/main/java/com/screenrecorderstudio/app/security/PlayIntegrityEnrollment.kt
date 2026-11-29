@@ -5,7 +5,6 @@ import com.google.android.play.core.integrity.IntegrityManagerFactory
 import com.google.android.play.core.integrity.PrepareIntegrityTokenRequest
 import com.google.android.play.core.integrity.StandardIntegrityTokenRequest
 import com.screenrecorderstudio.app.BuildConfig
-import com.screenrecorderstudio.app.security.DeviceHmacSigner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -18,9 +17,9 @@ import java.util.UUID
 /**
  * Performs a server-verified Play Integrity check for a sensitive operation.
  *
- * This class deliberately does not grant premium entitlements or store a device
- * HMAC key. Only the backend can decide whether the verified verdict is enough
- * to authorize an operation. Keep it off the UI thread.
+ * This class does not grant premium entitlements. The backend verifies the token,
+ * then provisions a per-installation HMAC key that the app imports into Android
+ * Keystore. Keep this flow off the UI thread.
  */
 class PlayIntegrityEnrollment(context: Context) {
     private val appContext = context.applicationContext
@@ -140,7 +139,8 @@ data class AttestationResult(
     val deviceId: String,
     val appRecognized: Boolean,
     val deviceRecognized: Boolean,
-    val licensed: Boolean
+    val licensed: Boolean,
+    val hmacKeyProvisioned: Boolean
 ) {
     val trusted: Boolean
         get() = appRecognized && deviceRecognized && licensed && hmacKeyProvisioned
