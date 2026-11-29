@@ -27,9 +27,9 @@ export function signRequest({ key, method, path, timestamp, nonce, body }) {
 }
 
 /**
- * Verifies the per-device signature and consumes its nonce only after a valid
- * MAC. replayStore is process-local; production multi-instance deployments
- * must replace it with an atomic Redis SET NX + TTL operation.
+ * Verifies a per-device signature with constant-time MAC comparison.
+ * The caller must atomically consume the nonce in its shared replay store after
+ * this MAC check succeeds (the HTTP server uses Redis SET NX + TTL in production).
  */
 export function verifySignedRequest({
   headers,
