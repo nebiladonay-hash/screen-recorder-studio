@@ -631,17 +631,29 @@ class MainActivity : ComponentActivity() {
             !Settings.canDrawOverlays(this) &&
             !startCaptureRequested.value
         microphoneEnabled.value = recorderPreferences.getBoolean("microphone_enabled", false)
-        // Internal audio and high-quality capture are session rewards, never persisted as permanent access.
-        internalAudioEnabled.value = false
-        recorderPreferences.edit().putBoolean("internal_audio_enabled", false).apply()
+        // Restore a paid/rewarded setting across configuration changes only while its session grant survives.
+        val hasHighQualityReward = rewardManager.hasUnlock(RewardFeature.HIGH_QUALITY_CAPTURE)
+        val hasInternalAudioReward = rewardManager.hasUnlock(RewardFeature.INTERNAL_AUDIO)
+        val savedInternalAudio = recorderPreferences.getBoolean("internal_audio_enabled", false)
+        internalAudioEnabled.value = savedInternalAudio && hasInternalAudioReward
+        if (savedInternalAudio != internalAudioEnabled.value) {
+            recorderPreferences.edit().putBoolean("internal_audio_enabled", internalAudioEnabled.value).apply()
+        }
         val savedQuality = recorderPreferences.getString("capture_quality_mode", "720") ?: "720"
-        captureQualityMode.value = savedQuality.takeIf { it in setOf("auto", "480", "720") } ?: "720"
+        val allowedQualityModes = if (hasHighQualityReward) {
+            setOf("auto", "480", "720", "1080", "4k")
+        } else {
+            setOf("auto", "480", "720")
+        }
+        captureQualityMode.value = savedQuality.takeIf { it in allowedQualityModes } ?: "720"
         if (captureQualityMode.value != savedQuality) {
             recorderPreferences.edit().putString("capture_quality_mode", captureQualityMode.value).apply()
         }
         val savedFrameRate = CaptureQualityPolicy.normalizeFrameRate(recorderPreferences.getInt("capture_frame_rate", 30))
-        captureFrameRate.value = if (savedFrameRate == 60) 30 else savedFrameRate
-        if (captureFrameRate.value != savedFrameRate) recorderPreferences.edit().putInt("capture_frame_rate", 30).apply()
+        captureFrameRate.value = if (savedFrameRate == 60 && !hasHighQualityReward) 30 else savedFrameRate
+        if (captureFrameRate.value != savedFrameRate) {
+            recorderPreferences.edit().putInt("capture_frame_rate", captureFrameRate.value).apply()
+        }
         captureBitrateMode.value = recorderPreferences.getString("capture_bitrate_mode", "auto") ?: "auto"
         captureCountdownSeconds.value = recorderPreferences.getInt("capture_countdown_seconds", 3).coerceIn(0, 5)
         captureStorageLocation.value = StorageLocationPolicy.normalize(
