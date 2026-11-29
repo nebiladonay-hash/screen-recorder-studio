@@ -5,6 +5,7 @@ import {
   signRequest,
   verifySignedRequest,
   parseDeviceKeys,
+  verifyExistingDeviceProof,
 } from "../src/security.js";
 
 const key = crypto.randomBytes(32);
@@ -64,4 +65,51 @@ test("rejects a replayed nonce", () => {
 
 test("rejects malformed or undersized provisioned device keys", () => {
   assert.throws(() => parseDeviceKeys(JSON.stringify({ [deviceId]: "deadbeef" })));
+});
+
+test("existing device proof must match the same installation ID", () => {
+  const result = verifyExistingDeviceProof({
+    headers: { ...headers, "x-device-id": "install_otherdevice123456789012345678" },
+    deviceId,
+    method: "POST",
+    path,
+    body,
+    key,
+  });
+  assert.equal(result.reason, "device_id_mismatch");
+});
+
+test("existing device proof is bound to method, path and exact payload", () => {
+  const valid = verifyExistingDeviceProof({
+    headers,
+    deviceId,
+    method: "POST",
+    path,
+    body,
+    key,
+    nowSeconds: timestamp,
+  });
+  assert.equal(valid.ok, true);
+
+  const wrongPath = verifyExistingDeviceProof({
+    headers,
+    deviceId,
+    method: "POST",
+    path: "/v1/other",
+    body,
+    key,
+    nowSeconds: timestamp,
+  });
+  assert.equal(wrongPath.reason, "invalid_signature");
+
+  const wrongMethod = verifyExistingDeviceProof({
+    headers,
+    deviceId,
+    method: "PUT",
+    path,
+    body,
+    key,
+    nowSeconds: timestamp,
+  });
+  assert.equal(wrongMethod.reason, "invalid_signature");
 });
