@@ -123,7 +123,7 @@ decode the token.
    Git or the Android app.
 4. Configure the backend environment variables from
    `backend/security-proxy/.env.integrity.example`.
-5. Set `PLAY_INTEGRITY_CERT_SHA256` to the SHA-256 digest of the **Play App
+5. Set `PLAY_INTEGRITY_CERT_SHA256_B64` to the SHA-256 digest of the **Play App
    Signing certificate**, not the upload certificate. Add a separate allowlisted
    digest if you intentionally support multiple signing certificates.
 6. Configure Android Gradle project properties:
