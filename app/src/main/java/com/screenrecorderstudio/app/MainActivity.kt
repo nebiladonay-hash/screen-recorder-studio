@@ -454,9 +454,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onRetainCustomNonConfigurationInstance(): Any? =
+        if (::rewardManager.isInitialized) rewardManager else null
+
     override fun onDestroy() {
         hideIdleFloatingControls()
-        if (::rewardManager.isInitialized) rewardManager.dispose()
+        if (::rewardManager.isInitialized) {
+            if (isChangingConfigurations) rewardManager.cancelPendingReward()
+            else rewardManager.dispose()
+        }
         super.onDestroy()
     }
 
@@ -601,7 +607,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        rewardManager = RewardManager(this)
+        rewardManager = lastCustomNonConfigurationInstance as? RewardManager ?: RewardManager(this)
         rewardManager.initialize()
         val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         startCaptureRequested.value = intent?.getBooleanExtra(EXTRA_START_CAPTURE_FROM_OVERLAY, false) == true
