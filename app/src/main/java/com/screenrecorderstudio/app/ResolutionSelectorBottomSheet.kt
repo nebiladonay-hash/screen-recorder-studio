@@ -1,5 +1,9 @@
 package com.screenrecorderstudio.app
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -78,6 +82,7 @@ private fun ResolutionOption(
     val selected = selectedMode == mode
     Row(
         modifier = Modifier.fillMaxWidth()
+            .animateContentSize()
             .clickable { onSelect(mode) }
             .padding(vertical = 12.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -86,17 +91,24 @@ private fun ResolutionOption(
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        when {
-            selected -> Icon(
-                Icons.Filled.Check,
-                contentDescription = "Selected",
-                tint = MaterialTheme.colorScheme.primary
-            )
-            premium -> Icon(
-                Icons.Outlined.Lock,
-                contentDescription = "Premium option",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        AnimatedContent(
+            targetState = selected,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "resolutionEntitlementIcon"
+        ) { isSelected ->
+            when {
+                isSelected -> Icon(
+                    Icons.Filled.Check,
+                    contentDescription = "Selected",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                premium -> Icon(
+                    Icons.Outlined.Lock,
+                    contentDescription = "Premium option",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                else -> Spacer(Modifier.size(24.dp))
+            }
         }
     }
 }
