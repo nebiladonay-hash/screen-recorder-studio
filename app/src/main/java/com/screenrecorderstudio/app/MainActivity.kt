@@ -1942,11 +1942,15 @@ private fun RecorderHome(
                                             modifier = Modifier.size(24.dp)
                                         )
                                     }
-                                    DropdownMenu(expanded = showQualityMenu, onDismissRequest = { showQualityMenu = false }) {
-                                        DropdownMenuItem(text = { Text("Auto · up to 720p") }, onClick = { chooseCaptureQuality("auto"); showQualityMenu = false })
-                                        DropdownMenuItem(text = { Text("720p") }, onClick = { chooseCaptureQuality("720"); showQualityMenu = false })
-                                        DropdownMenuItem(text = { Text("1080p · Reward") }, onClick = { chooseCaptureQuality("1080"); showQualityMenu = false })
-                                        DropdownMenuItem(text = { Text("4K · Reward") }, onClick = { chooseCaptureQuality("4k"); showQualityMenu = false })
+                                    if (showQualityMenu) {
+                                        ResolutionSelectorBottomSheet(
+                                            selectedMode = captureQualityMode,
+                                            onSelect = { mode ->
+                                                showQualityMenu = false
+                                                chooseCaptureQuality(mode)
+                                            },
+                                            onDismiss = { showQualityMenu = false }
+                                        )
                                     }
                                 }
                             }
@@ -2296,12 +2300,16 @@ private fun RecorderSettingsScreen(
                             TextButton(onClick = { qualityMenu = true }, enabled = !recording) {
                                 Text(when (captureQualityMode) { "480" -> "480p"; "720" -> "720p"; "1080" -> "1080p"; "4k" -> "4K"; else -> "Auto" })
                             }
-                            DropdownMenu(expanded = qualityMenu, onDismissRequest = { qualityMenu = false }) {
-                                DropdownMenuItem(text = { Text("Auto · up to 720p") }, onClick = { chooseQuality("auto"); qualityMenu = false })
-                                DropdownMenuItem(text = { Text("480p") }, onClick = { chooseQuality("480"); qualityMenu = false })
-                                DropdownMenuItem(text = { Text("720p") }, onClick = { chooseQuality("720"); qualityMenu = false })
-                                DropdownMenuItem(text = { Text("1080p · Reward") }, onClick = { chooseQuality("1080"); qualityMenu = false })
-                                DropdownMenuItem(text = { Text("4K · Reward (device permitting)") }, onClick = { chooseQuality("4k"); qualityMenu = false })
+                            if (qualityMenu) {
+                                ResolutionSelectorBottomSheet(
+                                    selectedMode = captureQualityMode,
+                                    include480p = true,
+                                    onSelect = { mode ->
+                                        qualityMenu = false
+                                        chooseQuality(mode)
+                                    },
+                                    onDismiss = { qualityMenu = false }
+                                )
                             }
                         }
                     }
