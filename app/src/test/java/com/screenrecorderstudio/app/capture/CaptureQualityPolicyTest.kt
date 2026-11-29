@@ -5,8 +5,8 @@ import org.junit.Test
 
 class CaptureQualityPolicyTest {
     @Test
-    fun autoUses1080OnUnconstrainedDevice() {
-        assertEquals(1080, CaptureQualityPolicy.maxShortSide("auto", false, false))
+    fun autoUses720OnUnconstrainedDevice() {
+        assertEquals(720, CaptureQualityPolicy.maxShortSide("auto", false, false))
     }
 
     @Test
