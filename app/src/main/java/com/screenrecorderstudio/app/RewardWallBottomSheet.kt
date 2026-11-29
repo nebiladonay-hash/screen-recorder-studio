@@ -48,6 +48,7 @@ internal fun RewardWallBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val snackbarHostState = remember { SnackbarHostState() }
+    val isQualityUnlock = feature == RewardFeature.HIGH_QUALITY_CAPTURE
     LaunchedEffect(status) {
         if (status == RewardWallStatus.SKIPPED) {
             snackbarHostState.showSnackbar("Ad skipped. Feature remains locked.")
@@ -69,7 +70,7 @@ internal fun RewardWallBottomSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "Unlock Pro Quality",
+                    if (isQualityUnlock) "Unlock Pro Quality" else feature.title,
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
@@ -79,14 +80,20 @@ internal fun RewardWallBottomSheet(
                 }
             }
             Text(
-                "Watch a short video to unlock 1080p and 4K for this recording session.",
+                if (isQualityUnlock) {
+                    "Watch a short video to unlock 1080p and 4K for this recording session."
+                } else {
+                    feature.benefit
+                },
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                BenefitLine("Record in 1080p high definition")
-                BenefitLine("Capture in 4K on supported devices")
-                BenefitLine("Unlock applies to this recording session")
+            if (isQualityUnlock) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BenefitLine("Record in 1080p high definition")
+                    BenefitLine("Capture in 4K on supported devices")
+                    BenefitLine("Unlock applies to this recording session")
+                }
             }
             when (status) {
                 RewardWallStatus.UNAVAILABLE -> Text(
