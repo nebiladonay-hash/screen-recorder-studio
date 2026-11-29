@@ -71,7 +71,8 @@ class PlayIntegrityEnrollment(context: Context) {
                 .put("integrityToken", integrityToken)
         )
 
-        val trusted = verdict.optString("deviceId") == deviceId &&\n            verdict.optBoolean("attested", false) &&
+        val trusted = verdict.optString("deviceId") == deviceId &&
+            verdict.optBoolean("attested", false) &&
             verdict.optBoolean("appRecognized", false) &&
             verdict.optBoolean("deviceRecognized", false) &&
             verdict.optBoolean("licensed", false)
