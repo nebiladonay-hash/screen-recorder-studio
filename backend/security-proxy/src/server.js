@@ -93,6 +93,17 @@ function sendJson(response, status, payload) {
   response.end(data);
 }
 
+function clientIp(request) {
+  if (process.env.TRUSTED_TLS_TERMINATION === "true") {
+    const forwarded = request.headers["x-forwarded-for"];
+    if (typeof forwarded === "string") {
+      const candidate = forwarded.split(",")[0].trim();
+      if (candidate && candidate.length <= 64) return candidate;
+    }
+  }
+  return request.socket.remoteAddress || "unknown";
+}
+
 function isHttps(request) {
   // TRUSTED_TLS_TERMINATION is safe only when this process is private and
   // reachable solely through the TLS-terminating reverse proxy.
@@ -222,7 +233,7 @@ async function decodePlayIntegrityToken(token) {
 
 async function handleIntegrityChallenge(request, response) {
   if (!isHttps(request)) return sendJson(response, 400, { error: "https_required" });
-  const ip = request.socket.remoteAddress || "unknown";
+  const ip = clientIp(request);
   if (!await rateAllowed("integrity-ip", ip, 20, 60)) {
     return sendJson(response, 429, { error: "rate_limited" });
   }
