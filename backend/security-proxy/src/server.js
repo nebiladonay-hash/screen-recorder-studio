@@ -10,6 +10,7 @@ const WINDOW_SECONDS = 60;
 const MAX_REQUESTS_PER_WINDOW = 30;
 const replayStore = new Map();
 const rateBuckets = new Map();
+const integrityRateBuckets = new Map();
 
 const upstreamBase = process.env.UPSTREAM_API_BASE_URL
   ? new URL(process.env.UPSTREAM_API_BASE_URL)
@@ -72,6 +73,15 @@ function readBody(request) {
   });
 }
 
+function allowIntegrityRate(ip, nowSeconds) {
+  const current = integrityRateBuckets.get(ip);
+  if (!current || nowSeconds - current.startedAt >= 60) {
+    integrityRateBuckets.set(ip, { startedAt: nowSeconds, count: 1 });
+    return true;
+  }
+  current.count += 1;
+  return current.count <= 20;
+}
 function allowRate(deviceId, nowSeconds) {
   const current = rateBuckets.get(deviceId);
   if (!current || nowSeconds - current.startedAt >= WINDOW_SECONDS) {
@@ -105,6 +115,9 @@ const server = http.createServer(async (request, response) => {
   }
 
   if (request.url === "/v1/integrity/challenge" && request.method === "POST") {
+    const tlsActive = Boolean(request.socket.encrypted) || (process.env.TRUSTED_TLS_TERMINATION === "true" && request.headers["x-forwarded-proto"] === "https");
+    if (!tlsActive) return sendJson(response, 400, { error: "https_required" });
+    if (!allowIntegrityRate(request.socket.remoteAddress || "unknown", Math.floor(Date.now() / 1000))) return sendJson(response, 429, { error: "rate_limited" });
     let raw;
     try { raw = await readBody(request); } catch { return sendJson(response, 400, { error: "invalid_request_body" }); }
     let input;
@@ -114,6 +127,9 @@ const server = http.createServer(async (request, response) => {
   }
 
   if (request.url === "/v1/integrity/verify" && request.method === "POST") {
+    const tlsActive = Boolean(request.socket.encrypted) || (process.env.TRUSTED_TLS_TERMINATION === "true" && request.headers["x-forwarded-proto"] === "https");
+    if (!tlsActive) return sendJson(response, 400, { error: "https_required" });
+    if (!allowIntegrityRate(request.socket.remoteAddress || "unknown", Math.floor(Date.now() / 1000))) return sendJson(response, 429, { error: "rate_limited" });
     if (!integrityPackageName || !/^[a-f0-9]{64}$/i.test(integrityCertificateSha256)) {
       return sendJson(response, 503, { error: "play_integrity_not_configured" });
     }
