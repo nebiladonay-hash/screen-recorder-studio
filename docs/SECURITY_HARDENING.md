@@ -91,3 +91,61 @@ A fresh system consent result is requested for each new capture session. Do not 
 - Add AdMob Server-Side Verification before trusting rewards for server-backed value. Local reward callbacks are not server authority.
 - Add first-party SPKI pins only after obtaining and verifying primary and backup certificate hashes.
 - Run OWASP MASVS checks and physical-device abuse testing (rooted device, debugger/hooking, tampered APK, replay, clock skew, key revocation, network interception, certificate rotation).
+
+
+## 7. Play Integrity installation attestation (next security milestone)
+
+The Android client now has a Standard Play Integrity API flow in
+`security/PlayIntegrityEnrollment.kt`. It requests a short-lived server challenge,
+binds the challenge, package name and installation identifier into a SHA-256
+`requestHash`, obtains a Standard Integrity token, and sends that token to the
+backend. The backend calls Google's `decodeIntegrityToken` API using its server
+identity and validates:
+
+- `requestPackageName` and the exact request hash
+- `PLAY_RECOGNIZED` app verdict
+- expected package name and Play App Signing certificate SHA-256 digest
+- `MEETS_DEVICE_INTEGRITY` device verdict
+- `LICENSED` Play account verdict
+
+Challenges expire after two minutes, are installation-bound, and are single-use.
+Both endpoints require HTTPS and have basic per-IP rate limits. The verifier
+fails closed if package/certificate configuration is absent or Google cannot
+decode the token.
+
+### Required Google / Play Console setup
+
+1. Create or select a Google Cloud project and enable the Play Integrity API.
+2. In Play Console, link that Cloud project to this application under **Test and
+   release / App integrity / Play Integrity** (the exact navigation label can vary).
+3. Create a backend service identity with permission to decode Play Integrity
+   tokens. Prefer a workload-attached service account; do not put its JSON key in
+   Git or the Android app.
+4. Configure the backend environment variables from
+   `backend/security-proxy/.env.integrity.example`.
+5. Set `PLAY_INTEGRITY_CERT_SHA256` to the SHA-256 digest of the **Play App
+   Signing certificate**, not the upload certificate. Add a separate allowlisted
+   digest if you intentionally support multiple signing certificates.
+6. Configure Android Gradle project properties:
+   `PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER=<numeric-cloud-project-number>` and
+   `SECURITY_BACKEND_BASE_URL=https://<your-real-api-host>`. The backend URL
+   must be HTTPS. These values are configuration, not secrets.
+7. Install the app from a Play internal-testing track to test the
+   `PLAY_RECOGNIZED` and `LICENSED` verdicts. A sideloaded debug APK may
+   correctly fail the strict licensing/app-recognition policy.
+
+### Important current limitation
+
+The attestation class is implemented but is not yet called by an existing
+sensitive app action, because this repository still has no configured production
+backend URL or linked Play Integrity Cloud project. The server verifies a token
+and returns a verdict, but it does **not** yet provision/persist a device HMAC key
+or bind the device to a signed-in user. Do not treat a successful client-side
+attestation response as authorization. The next integration step is to connect
+this verified verdict to a persistent device registry and an authenticated
+account session, then provision a unique device key into Android Keystore and
+require both the integrity enrollment and HMAC signature for protected backend
+operations.
+
+For production, move the in-memory challenge and IP-rate-limit stores to a
+shared atomic store (for example Redis) before deploying multiple instances.
