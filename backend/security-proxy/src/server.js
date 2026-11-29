@@ -1,48 +1,76 @@
 import http from "node:http";
+import crypto from "node:crypto";
 import { GoogleAuth } from "google-auth-library";
-import { createIntegrityChallenge, consumeIntegrityChallenge, expectedIntegrityRequestHash, validateIntegrityPayload } from "./integrity.js";
-import { parseDeviceKeys, verifySignedRequest } from "./security.js";
+import { createClient } from "redis";
+import {
+  createIntegrityChallenge,
+  expectedIntegrityRequestHash,
+  validateIntegrityPayload,
+  DEVICE_KEY_TTL_SECONDS,
+} from "./integrity.js";
+import { verifySignedRequest } from "./security.js";
 
 const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.HOST || "127.0.0.1";
 const BODY_LIMIT = 1_048_576;
-const WINDOW_SECONDS = 60;
-const MAX_REQUESTS_PER_WINDOW = 30;
-const replayStore = new Map();
-const rateBuckets = new Map();
-const integrityRateBuckets = new Map();
+const MAX_CLOCK_SKEW_SECONDS = 300;
+const NONCE_TTL_SECONDS = MAX_CLOCK_SKEW_SECONDS * 2;
+const DEVICE_KEY_PREFIX = "screenrecorder:device:hmac:";
+const CHALLENGE_PREFIX = "screenrecorder:integrity:challenge:";
+const NONCE_PREFIX = "screenrecorder:hmac:nonce:";
+const RATE_PREFIX = "screenrecorder:rate:";
 
 const upstreamBase = process.env.UPSTREAM_API_BASE_URL
   ? new URL(process.env.UPSTREAM_API_BASE_URL)
   : null;
 const upstreamApiKey = process.env.UPSTREAM_API_KEY || "";
 const operations = JSON.parse(process.env.UPSTREAM_OPERATIONS_JSON || "{}");
-const deviceKeys = parseDeviceKeys(process.env.DEVICE_HMAC_KEYS_JSON || "{}");
 const integrityPackageName = process.env.PLAY_INTEGRITY_PACKAGE_NAME || "";
-const integrityCertificateSha256 = process.env.PLAY_INTEGRITY_CERT_SHA256 || "";
-const integrityRequireLicensed = process.env.PLAY_INTEGRITY_REQUIRE_LICENSED !== "false";
-const integrityRequireDevice = process.env.PLAY_INTEGRITY_REQUIRE_DEVICE !== "false";
+const integrityCertificateDigests = (process.env.PLAY_INTEGRITY_CERT_SHA256_B64 || "")
+  .split(",").map((value) => value.trim()).filter(Boolean);
 const googleAuth = new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/playintegrity"] });
 
 if (upstreamBase && upstreamBase.protocol !== "https:") {
   throw new Error("UPSTREAM_API_BASE_URL must use HTTPS.");
 }
-for (const [operation, config] of Object.entries(operations)) {
+for (const [operationName, config] of Object.entries(operations)) {
   if (
-    !/^[A-Za-z0-9_-]{1,40}$/.test(operation) ||
+    !/^[A-Za-z0-9_-]{1,40}$/.test(operationName) ||
     !config ||
     typeof config.path !== "string" ||
     !config.path.startsWith("/") ||
     config.path.startsWith("//") ||
     !["POST", "PUT"].includes(String(config.method).toUpperCase())
-  ) {
-    throw new Error("Invalid UPSTREAM_OPERATIONS_JSON allowlist entry.");
-  }
+  ) throw new Error("Invalid UPSTREAM_OPERATIONS_JSON allowlist entry.");
   const target = new URL(config.path, upstreamBase || "https://invalid.example");
   if (upstreamBase && target.origin !== upstreamBase.origin) {
     throw new Error("Configured upstream operation escaped the fixed upstream origin.");
   }
 }
+if (integrityCertificateDigests.some((digest) => !/^[A-Za-z0-9_-]{20,100}$/.test(digest))) {
+  throw new Error("PLAY_INTEGRITY_CERT_SHA256_B64 must contain comma-separated URL-safe Base64 certificate digests.");
+}
+if (process.env.NODE_ENV === "production" && !process.env.REDIS_URL) {
+  throw new Error("REDIS_URL is mandatory in production for durable challenges, device keys and replay protection.");
+}
+if (process.env.NODE_ENV === "production" && (!integrityPackageName || integrityCertificateDigests.length === 0)) {
+  throw new Error("Play Integrity package name and Play App Signing certificate digest must be configured in production.");
+}
+
+const redis = process.env.REDIS_URL ? createClient({ url: process.env.REDIS_URL }) : null;
+if (redis) {
+  redis.on("error", (error) => {
+    // Do not print connection strings or request credentials.
+    process.stderr.write("Redis connection error: " + error.name + "\n");
+  });
+  await redis.connect();
+}
+
+// Local-only development fallbacks. Production refuses to start without Redis.
+const localChallenges = new Map();
+const localDeviceKeys = new Map();
+const localNonces = new Map();
+const localRates = new Map();
 
 function sendJson(response, status, payload) {
   const data = Buffer.from(JSON.stringify(payload));
@@ -51,11 +79,20 @@ function sendJson(response, status, payload) {
     "Content-Length": data.length,
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
   });
   response.end(data);
 }
 
-function readBody(request) {
+function isHttps(request) {
+  // TRUSTED_TLS_TERMINATION is safe only when this process is private and
+  // reachable solely through the TLS-terminating reverse proxy.
+  return Boolean(request.socket.encrypted) ||
+    (process.env.TRUSTED_TLS_TERMINATION === "true" &&
+      request.headers["x-forwarded-proto"] === "https");
+}
+
+async function readBody(request) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
@@ -73,23 +110,62 @@ function readBody(request) {
   });
 }
 
-function allowIntegrityRate(ip, nowSeconds) {
-  const current = integrityRateBuckets.get(ip);
-  if (!current || nowSeconds - current.startedAt >= 60) {
-    integrityRateBuckets.set(ip, { startedAt: nowSeconds, count: 1 });
+async function rateAllowed(scope, identity, limit, windowSeconds) {
+  const key = RATE_PREFIX + scope + ":" + identity;
+  if (redis) {
+    const count = Number(await redis.eval(
+      "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]); end; return n",
+      { keys: [key], arguments: [String(windowSeconds)] }
+    ));
+    return count <= limit;
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const prior = localRates.get(key);
+  if (!prior || now - prior.startedAt >= windowSeconds) {
+    localRates.set(key, { startedAt: now, count: 1 });
     return true;
   }
-  current.count += 1;
-  return current.count <= 20;
+  prior.count += 1;
+  return prior.count <= limit;
 }
-function allowRate(deviceId, nowSeconds) {
-  const current = rateBuckets.get(deviceId);
-  if (!current || nowSeconds - current.startedAt >= WINDOW_SECONDS) {
-    rateBuckets.set(deviceId, { startedAt: nowSeconds, count: 1 });
-    return true;
+
+async function saveChallenge(challenge, deviceId, ttlSeconds) {
+  const key = CHALLENGE_PREFIX + challenge;
+  if (redis) return (await redis.set(key, deviceId, { EX: ttlSeconds, NX: true })) === "OK";
+  if (localChallenges.has(key)) return false;
+  localChallenges.set(key, { deviceId, expiresAt: Date.now() + ttlSeconds * 1000 });
+  return true;
+}
+
+async function consumeChallenge(challenge, deviceId) {
+  const key = CHALLENGE_PREFIX + challenge;
+  let registeredDevice;
+  if (redis) {
+    registeredDevice = await redis.getDel(key);
+  } else {
+    const entry = localChallenges.get(key);
+    if (entry) localChallenges.delete(key);
+    if (entry && entry.expiresAt > Date.now()) registeredDevice = entry.deviceId;
   }
-  current.count += 1;
-  return current.count <= MAX_REQUESTS_PER_WINDOW;
+  return registeredDevice === deviceId;
+}
+
+async function getOrCreateDeviceKey(deviceId) {
+  const key = DEVICE_KEY_PREFIX + deviceId;
+  if (redis) {
+    let encoded = await redis.get(key);
+    if (encoded) return encoded;
+    const created = crypto.randomBytes(32).toString("base64");
+    const stored = await redis.set(key, created, { EX: DEVICE_KEY_TTL_SECONDS, NX: true });
+    encoded = stored === "OK" ? created : await redis.get(key);
+    if (!encoded) throw new Error("device_key_persistence_failed");
+    return encoded;
+  }
+  const existing = localDeviceKeys.get(key);
+  if (existing) return existing;
+  const created = crypto.randomBytes(32).toString("base64");
+  localDeviceKeys.set(key, created);
+  return created;
 }
 
 async function decodePlayIntegrityToken(token) {
@@ -97,100 +173,144 @@ async function decodePlayIntegrityToken(token) {
   const tokenResult = await client.getAccessToken();
   const accessToken = typeof tokenResult === "string" ? tokenResult : tokenResult?.token;
   if (!accessToken) throw new Error("google_auth_unavailable");
-  const endpoint = "https://playintegrity.googleapis.com/v1/" + encodeURIComponent(integrityPackageName) + ":decodeIntegrityToken";
-  const result = await fetch(endpoint, {
+
+  const endpoint = "https://playintegrity.googleapis.com/v1/" +
+    encodeURIComponent(integrityPackageName) + ":decodeIntegrityToken";
+  const googleResponse = await fetch(endpoint, {
     method: "POST",
-    headers: { "Authorization": "Bearer " + accessToken, "Content-Type": "application/json" },
+    headers: {
+      "Authorization": "Bearer " + accessToken,
+      "Content-Type": "application/json",
+    },
     body: JSON.stringify({ integrity_token: token }),
     signal: AbortSignal.timeout(15_000),
   });
-  if (!result.ok) throw new Error("google_integrity_decode_failed");
-  const decoded = await result.json();
+  if (!googleResponse.ok) throw new Error("google_integrity_decode_failed");
+  const decoded = await googleResponse.json();
   return decoded.tokenPayloadExternal;
 }
 
-const server = http.createServer(async (request, response) => {
-  if (request.url === "/healthz" && request.method === "GET") {
-    return sendJson(response, 200, { ok: true });
+async function handleIntegrityChallenge(request, response) {
+  if (!isHttps(request)) return sendJson(response, 400, { error: "https_required" });
+  const ip = request.socket.remoteAddress || "unknown";
+  if (!await rateAllowed("integrity-ip", ip, 20, 60)) {
+    return sendJson(response, 429, { error: "rate_limited" });
   }
-
-  if (request.url === "/v1/integrity/challenge" && request.method === "POST") {
-    const tlsActive = Boolean(request.socket.encrypted) || (process.env.TRUSTED_TLS_TERMINATION === "true" && request.headers["x-forwarded-proto"] === "https");
-    if (!tlsActive) return sendJson(response, 400, { error: "https_required" });
-    if (!allowIntegrityRate(request.socket.remoteAddress || "unknown", Math.floor(Date.now() / 1000))) return sendJson(response, 429, { error: "rate_limited" });
-    let raw;
-    try { raw = await readBody(request); } catch { return sendJson(response, 400, { error: "invalid_request_body" }); }
-    let input;
-    try { input = JSON.parse(raw.toString("utf8")); } catch { return sendJson(response, 400, { error: "invalid_json" }); }
-    try { return sendJson(response, 200, createIntegrityChallenge(input.deviceId)); }
-    catch { return sendJson(response, 400, { error: "invalid_device_id" }); }
-  }
-
-  if (request.url === "/v1/integrity/verify" && request.method === "POST") {
-    const tlsActive = Boolean(request.socket.encrypted) || (process.env.TRUSTED_TLS_TERMINATION === "true" && request.headers["x-forwarded-proto"] === "https");
-    if (!tlsActive) return sendJson(response, 400, { error: "https_required" });
-    if (!allowIntegrityRate(request.socket.remoteAddress || "unknown", Math.floor(Date.now() / 1000))) return sendJson(response, 429, { error: "rate_limited" });
-    if (!integrityPackageName || !/^[a-f0-9]{64}$/i.test(integrityCertificateSha256)) {
-      return sendJson(response, 503, { error: "play_integrity_not_configured" });
-    }
-    let raw;
-    try { raw = await readBody(request); } catch { return sendJson(response, 400, { error: "invalid_request_body" }); }
-    let input;
-    try { input = JSON.parse(raw.toString("utf8")); } catch { return sendJson(response, 400, { error: "invalid_json" }); }
-    if (typeof input.integrityToken !== "string" || input.integrityToken.length < 100 || input.integrityToken.length > 20000 || typeof input.challenge !== "string" || typeof input.deviceId !== "string" || typeof input.requestHash !== "string") {
-      return sendJson(response, 400, { error: "invalid_integrity_request" });
-    }
-    if (!consumeIntegrityChallenge(input.challenge, input.deviceId)) {
-      return sendJson(response, 401, { error: "challenge_invalid_or_expired" });
-    }
-    const expectedHash = expectedIntegrityRequestHash({ packageName: integrityPackageName, deviceId: input.deviceId, challenge: input.challenge });
-    if (input.requestHash !== expectedHash) return sendJson(response, 401, { error: "request_hash_mismatch" });
-    try {
-      const payload = await decodePlayIntegrityToken(input.integrityToken);
-      const verdict = validateIntegrityPayload(payload, {
-        packageName: integrityPackageName,
-        certificateSha256: integrityCertificateSha256,
-        requireLicensed: integrityRequireLicensed,
-        requireDeviceIntegrity: integrityRequireDevice,
-      });
-      if (verdict.requestPackageName !== integrityPackageName || verdict.requestHash !== expectedHash || !verdict.appRecognized || !verdict.deviceRecognized || !verdict.licensed) {
-        return sendJson(response, 403, { error: "integrity_verdict_rejected" });
-      }
-      return sendJson(response, 200, { attested: true, appRecognized: true, deviceRecognized: true, licensed: true });
-    } catch {
-      return sendJson(response, 502, { error: "integrity_verification_unavailable" });
-    }
-  }
-  if (request.url !== "/v1/proxy" || request.method !== "POST") {
-    return sendJson(response, 404, { error: "not_found" });
-  }
-
-  const trustedTlsProxy = process.env.TRUSTED_TLS_TERMINATION === "true";
-  const tlsIsActive = Boolean(request.socket.encrypted) ||
-    (trustedTlsProxy && request.headers["x-forwarded-proto"] === "https");
-  if (!tlsIsActive) return sendJson(response, 400, { error: "https_required" });
-
-  let body;
+  let input;
+  try { input = JSON.parse((await readBody(request)).toString("utf8")); }
+  catch { return sendJson(response, 400, { error: "invalid_request_body" }); }
   try {
-    body = await readBody(request);
-  } catch (error) {
-    return sendJson(response, error.statusCode || 400, { error: "invalid_request_body" });
+    const issued = createIntegrityChallenge(input.deviceId);
+    if (!await saveChallenge(issued.challenge, input.deviceId, issued.ttlSeconds)) {
+      return sendJson(response, 503, { error: "challenge_collision" });
+    }
+    return sendJson(response, 200, issued);
+  } catch {
+    return sendJson(response, 400, { error: "invalid_device_id" });
+  }
+}
+
+async function handleIntegrityVerify(request, response) {
+  if (!isHttps(request)) return sendJson(response, 400, { error: "https_required" });
+  const ip = request.socket.remoteAddress || "unknown";
+  if (!await rateAllowed("integrity-ip", ip, 20, 60)) {
+    return sendJson(response, 429, { error: "rate_limited" });
+  }
+  if (!integrityPackageName || integrityCertificateDigests.length === 0) {
+    return sendJson(response, 503, { error: "play_integrity_not_configured" });
+  }
+  let input;
+  try { input = JSON.parse((await readBody(request)).toString("utf8")); }
+  catch { return sendJson(response, 400, { error: "invalid_request_body" }); }
+
+  if (
+    typeof input.integrityToken !== "string" ||
+    input.integrityToken.length < 100 ||
+    input.integrityToken.length > 20_000 ||
+    typeof input.challenge !== "string" ||
+    typeof input.deviceId !== "string" ||
+    typeof input.requestHash !== "string"
+  ) return sendJson(response, 400, { error: "invalid_integrity_request" });
+
+  // The challenge is consumed before decoding. A failed attempt must obtain a fresh challenge.
+  if (!await consumeChallenge(input.challenge, input.deviceId)) {
+    return sendJson(response, 401, { error: "challenge_invalid_or_expired" });
   }
 
-  const nowSeconds = Math.floor(Date.now() / 1000);
+  const expectedHash = expectedIntegrityRequestHash({
+    packageName: integrityPackageName,
+    deviceId: input.deviceId,
+    challenge: input.challenge,
+  });
+  if (input.requestHash !== expectedHash) {
+    return sendJson(response, 401, { error: "request_hash_mismatch" });
+  }
+
+  try {
+    const payload = await decodePlayIntegrityToken(input.integrityToken);
+    const verdict = validateIntegrityPayload(payload, {
+      packageName: integrityPackageName,
+      certificateSha256Digests: integrityCertificateDigests,
+    });
+    if (
+      verdict.requestPackageName !== integrityPackageName ||
+      verdict.requestHash !== expectedHash ||
+      !verdict.tokenFresh ||
+      !verdict.appRecognized ||
+      !verdict.deviceRecognized ||
+      !verdict.licensed
+    ) return sendJson(response, 403, { error: "integrity_verdict_rejected" });
+
+    const deviceHmacKeyBase64 = await getOrCreateDeviceKey(input.deviceId);
+    return sendJson(response, 200, {
+      attested: true,
+      deviceId: input.deviceId,
+      deviceHmacKeyBase64,
+      appRecognized: true,
+      deviceRecognized: true,
+      licensed: true,
+    });
+  } catch {
+    return sendJson(response, 502, { error: "integrity_verification_unavailable" });
+  }
+}
+
+async function handleSignedProxy(request, response) {
+  if (!isHttps(request)) return sendJson(response, 400, { error: "https_required" });
+  let body;
+  try { body = await readBody(request); }
+  catch (error) { return sendJson(response, error.statusCode || 400, { error: "invalid_request_body" }); }
+
+  const deviceId = request.headers["x-device-id"];
+  if (typeof deviceId !== "string" || !/^[A-Za-z0-9_-]{8,80}$/.test(deviceId)) {
+    return sendJson(response, 401, { error: "unauthorized" });
+  }
+  const encodedKey = redis
+    ? await redis.get(DEVICE_KEY_PREFIX + deviceId)
+    : localDeviceKeys.get(DEVICE_KEY_PREFIX + deviceId);
+  if (!encodedKey) return sendJson(response, 401, { error: "device_not_enrolled" });
+
+  const key = Buffer.from(encodedKey, "base64");
   const verification = verifySignedRequest({
     headers: request.headers,
     method: request.method,
     path: request.url,
     body,
-    keys: deviceKeys,
-    replayStore,
-    nowSeconds,
+    keys: new Map([[deviceId, key]]),
+    replayStore: new Map(),
   });
-  if (!verification.ok) {
-    return sendJson(response, 401, { error: "unauthorized" });
+  if (!verification.ok) return sendJson(response, 401, { error: "unauthorized" });
+
+  const nonceKey = NONCE_PREFIX + deviceId + ":" + request.headers["x-nonce"];
+  if (redis) {
+    const accepted = await redis.set(nonceKey, "1", { EX: NONCE_TTL_SECONDS, NX: true });
+    if (accepted !== "OK") return sendJson(response, 401, { error: "replayed_request" });
+  } else {
+    if (localNonces.has(nonceKey)) return sendJson(response, 401, { error: "replayed_request" });
+    localNonces.set(nonceKey, Date.now() + NONCE_TTL_SECONDS * 1000);
   }
-  if (!allowRate(verification.deviceId, nowSeconds)) {
+
+  if (!await rateAllowed("device", deviceId, 30, 60)) {
     return sendJson(response, 429, { error: "rate_limited" });
   }
   if (!upstreamBase || !upstreamApiKey) {
@@ -198,11 +318,8 @@ const server = http.createServer(async (request, response) => {
   }
 
   let requestJson;
-  try {
-    requestJson = JSON.parse(body.toString("utf8"));
-  } catch {
-    return sendJson(response, 400, { error: "invalid_json" });
-  }
+  try { requestJson = JSON.parse(body.toString("utf8")); }
+  catch { return sendJson(response, 400, { error: "invalid_json" }); }
   const operation = typeof requestJson.operation === "string"
     ? operations[requestJson.operation]
     : null;
@@ -221,11 +338,7 @@ const server = http.createServer(async (request, response) => {
       signal: AbortSignal.timeout(15_000),
       redirect: "error",
     });
-
-    if (!upstreamResponse.ok) {
-      // Do not relay provider error bodies, which may contain internal details.
-      return sendJson(response, 502, { error: "upstream_request_failed" });
-    }
+    if (!upstreamResponse.ok) return sendJson(response, 502, { error: "upstream_request_failed" });
     const result = await upstreamResponse.text();
     if (Buffer.byteLength(result) > BODY_LIMIT) {
       return sendJson(response, 502, { error: "upstream_response_too_large" });
@@ -239,9 +352,28 @@ const server = http.createServer(async (request, response) => {
   } catch {
     return sendJson(response, 502, { error: "upstream_unavailable" });
   }
+}
+
+const server = http.createServer(async (request, response) => {
+  try {
+    if (request.url === "/healthz" && request.method === "GET") {
+      return sendJson(response, 200, { ok: true });
+    }
+    if (request.url === "/v1/integrity/challenge" && request.method === "POST") {
+      return await handleIntegrityChallenge(request, response);
+    }
+    if (request.url === "/v1/integrity/verify" && request.method === "POST") {
+      return await handleIntegrityVerify(request, response);
+    }
+    if (request.url === "/v1/proxy" && request.method === "POST") {
+      return await handleSignedProxy(request, response);
+    }
+    return sendJson(response, 404, { error: "not_found" });
+  } catch {
+    return sendJson(response, 500, { error: "internal_error" });
+  }
 });
 
 server.listen(PORT, HOST, () => {
-  // Log only bind details. Never log keys, signed headers, request bodies or provider responses.
   process.stdout.write(`security proxy listening on ${HOST}:${PORT}\n`);
 });
