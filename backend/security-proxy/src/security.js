@@ -91,6 +91,29 @@ export function verifySignedRequest({
   return { ok: true, deviceId };
 }
 
+export function verifyExistingDeviceProof({
+  headers,
+  deviceId,
+  method,
+  path,
+  body,
+  key,
+  nowSeconds = Math.floor(Date.now() / 1000),
+}) {
+  if (headers["x-device-id"] !== deviceId) {
+    return { ok: false, reason: "device_id_mismatch" };
+  }
+  return verifySignedRequest({
+    headers,
+    method,
+    path,
+    body,
+    keys: new Map([[deviceId, key]]),
+    replayStore: new Map(),
+    nowSeconds,
+  });
+}
+
 export function parseDeviceKeys(jsonText) {
   const source = JSON.parse(jsonText || "{}");
   const result = new Map();
