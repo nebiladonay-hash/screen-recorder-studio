@@ -1,31 +1,16 @@
 import crypto from "node:crypto";
 
 const DEVICE_ID = /^install_[a-f0-9]{32}$/;
-const CHALLENGE_TTL_MS = 2 * 60 * 1000;
-const challenges = new Map();
+const CHALLENGE_TTL_SECONDS = 120;
 
-export function createIntegrityChallenge(deviceId, now = Date.now()) {
+export function createIntegrityChallenge(deviceId) {
   if (typeof deviceId !== "string" || !DEVICE_ID.test(deviceId)) {
     throw new Error("invalid_device_id");
   }
-  const challenge = crypto.randomBytes(32).toString("base64url");
-  challenges.set(challenge, { deviceId, expiresAt: now + CHALLENGE_TTL_MS });
-  for (const [key, entry] of challenges) {
-    if (entry.expiresAt <= now) challenges.delete(key);
-  }
-  return { challenge, expiresAt: now + CHALLENGE_TTL_MS };
-}
-
-export function consumeIntegrityChallenge(challenge, deviceId, now = Date.now()) {
-  const entry = challenges.get(challenge);
-  // Consume before returning any decision so a failed verification cannot retry
-  // the same challenge with a different token.
-  if (entry) challenges.delete(challenge);
-  return Boolean(
-    entry &&
-    entry.deviceId === deviceId &&
-    entry.expiresAt > now
-  );
+  return {
+    challenge: crypto.randomBytes(32).toString("base64url"),
+    ttlSeconds: CHALLENGE_TTL_SECONDS,
+  };
 }
 
 export function expectedIntegrityRequestHash({ packageName, deviceId, challenge }) {
@@ -41,35 +26,48 @@ export function expectedIntegrityRequestHash({ packageName, deviceId, challenge 
 
 export function validateIntegrityPayload(payload, {
   packageName,
-  certificateSha256,
+  certificateSha256Digests,
+  nowMillis = Date.now(),
+  maxTokenAgeMillis = 120_000,
   requireLicensed = true,
   requireDeviceIntegrity = true,
 }) {
-  const requestDetails = payload?.requestDetails;
-  const appIntegrity = payload?.appIntegrity;
-  const deviceIntegrity = payload?.deviceIntegrity;
-  const accountDetails = payload?.accountDetails;
+  const requestDetails = payload?.requestDetails ?? {};
+  const appIntegrity = payload?.appIntegrity ?? {};
+  const deviceIntegrity = payload?.deviceIntegrity ?? {};
+  const accountDetails = payload?.accountDetails ?? {};
 
+  const suppliedCertificateDigests = Array.isArray(appIntegrity.certificateSha256Digest)
+    ? appIntegrity.certificateSha256Digest
+    : [];
+
+  // Google returns signing certificate digests in URL-safe Base64, not hex.
   const appRecognized =
-    appIntegrity?.appRecognitionVerdict === "PLAY_RECOGNIZED" &&
-    appIntegrity?.packageName === packageName &&
-    Array.isArray(appIntegrity?.certificateSha256Digest) &&
-    appIntegrity.certificateSha256Digest.some(
-      (digest) => digest.toLowerCase() === certificateSha256.toLowerCase()
-    );
+    appIntegrity.appRecognitionVerdict === "PLAY_RECOGNIZED" &&
+    appIntegrity.packageName === packageName &&
+    suppliedCertificateDigests.some((digest) => certificateSha256Digests.includes(digest));
 
   const deviceRecognized =
-    Array.isArray(deviceIntegrity?.deviceRecognitionVerdict) &&
+    Array.isArray(deviceIntegrity.deviceRecognitionVerdict) &&
     deviceIntegrity.deviceRecognitionVerdict.includes("MEETS_DEVICE_INTEGRITY");
 
-  const licensed =
-    accountDetails?.appLicensingVerdict === "LICENSED";
+  const licensed = accountDetails.appLicensingVerdict === "LICENSED";
+  const requestTimestampMillis = Number(requestDetails.timestampMillis);
+  const tokenFresh =
+    Number.isFinite(requestTimestampMillis) &&
+    requestTimestampMillis > 0 &&
+    nowMillis - requestTimestampMillis >= -30_000 &&
+    nowMillis - requestTimestampMillis <= maxTokenAgeMillis;
 
   return {
     appRecognized,
     deviceRecognized: requireDeviceIntegrity ? deviceRecognized : true,
     licensed: requireLicensed ? licensed : true,
-    requestPackageName: requestDetails?.requestPackageName ?? null,
-    requestHash: requestDetails?.requestHash ?? null,
+    tokenFresh,
+    requestPackageName: requestDetails.requestPackageName ?? null,
+    requestHash: requestDetails.requestHash ?? null,
+    requestTimestampMillis: Number.isFinite(requestTimestampMillis) ? requestTimestampMillis : null,
   };
 }
+
+export const DEVICE_KEY_TTL_SECONDS = 60 * 60 * 24 * 180;
