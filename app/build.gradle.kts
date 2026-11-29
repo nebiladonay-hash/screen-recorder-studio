@@ -16,6 +16,8 @@ val appVersionCode = providers.gradleProperty("VERSION_CODE").orNull?.toIntOrNul
 val appVersionName = providers.gradleProperty("VERSION_NAME").orNull ?: "1.0.0"
 val defaultPrivacyPolicyUrl = ""
 val defaultTermsOfUseUrl = ""
+val playIntegrityCloudProjectNumber = providers.gradleProperty("PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER").orNull ?: "0"
+val securityBackendBaseUrl = providers.gradleProperty("SECURITY_BACKEND_BASE_URL").orNull ?: ""
 val testAdmobAppId = "ca-app-pub-3940256099942544~3347511713"
 val testRewardedAdUnitId = "ca-app-pub-3940256099942544/5224354917"
 val debugAdmobAppId = providers.environmentVariable("ADMOB_APP_ID_DEBUG").orNull?.takeIf { it.isNotBlank() } ?: testAdmobAppId
@@ -45,6 +47,8 @@ android {
         }
         versionCode = appVersionCode
         versionName = appVersionName
+        buildConfigField("String", "PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER", quotedBuildConfig(playIntegrityCloudProjectNumber))
+        buildConfigField("String", "SECURITY_BACKEND_BASE_URL", quotedBuildConfig(securityBackendBaseUrl))
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["admobAppId"] = testAdmobAppId
         buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", quotedBuildConfig(testRewardedAdUnitId))
@@ -137,6 +141,8 @@ dependencies {
     implementation(libs.androidx.media3.transformer)
     implementation(libs.sentry.android)
     implementation(libs.google.play.services.ads)
+    implementation(libs.play.integrity)
+    implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.gifencoder)
     implementation(libs.rootencoder.library)
     implementation(platform(libs.androidx.compose.bom))
