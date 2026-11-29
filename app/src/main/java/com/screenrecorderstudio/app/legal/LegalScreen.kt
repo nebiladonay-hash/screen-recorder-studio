@@ -27,7 +27,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -66,11 +65,11 @@ fun LegalScreen(
     val sections = listOf(
         LegalAccordion(
             "Privacy",
-            "Recordings are saved on this device in Movies/Screen Recorder Studio. The app does not upload recordings or require an account. There are no advertising SDKs in this build. Optional Sentry crash and ANR diagnostics remain off unless you explicitly enable them."
+            "Recordings are saved on this device in Movies/Screen Recorder Studio. The app does not upload recordings or require an account. Google Mobile Ads is included for rewarded-ad testing in debug and staging builds; release ads remain disabled until consent handling and production configuration are complete. The app's capture flow does not send recordings or microphone audio to the ads SDK. Optional crash and ANR diagnostics remain off unless you enable them."
         ),
         LegalAccordion(
             "Permissions",
-            "Android asks for screen-capture approval each time you start. Microphone access is optional and requested only when enabled before recording. Floating controls use the separate Display over other apps setting and appear only during an active recording. Notifications show the ongoing recording and Stop control."
+            "Android asks for screen-capture approval each time you start. Microphone access is optional and requested only when enabled before recording. The floating quick-start button requires the separate Display over other apps permission, stays visible while idle, and hides automatically when recording starts. The ongoing notification provides Pause, Resume and Stop; you can restore floating controls from that notification."
         ),
         LegalAccordion(
             "Copyright",
@@ -97,24 +96,6 @@ fun LegalScreen(
         }
         Spacer(Modifier.height(8.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    tonalElevation = 1.dp
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("TL;DR", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                        Text(
-                            "Your recordings stay on this device. No advertising SDK is included. Optional diagnostics remain off unless you enable them.",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    }
-                }
-            }
             items(sections.size) { index ->
                 LegalAccordionCard(sections[index])
             }
