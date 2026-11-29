@@ -50,7 +50,7 @@ for (const [operationName, config] of Object.entries(operations)) {
     throw new Error("Configured upstream operation escaped the fixed upstream origin.");
   }
 }
-if (integrityCertificateDigests.some((digest) => !/^[A-Za-z0-9_-]{20,100}$/.test(digest))) {
+if (integrityCertificateDigests.some((digest) => !/^[A-Za-z0-9_-]{20,100}={0,2}$/.test(digest))) {
   throw new Error("PLAY_INTEGRITY_CERT_SHA256_B64 must contain comma-separated URL-safe Base64 certificate digests.");
 }
 if (deviceKeyEncryptionSecret && deviceKeyEncryptionSecret.length !== 32) {
