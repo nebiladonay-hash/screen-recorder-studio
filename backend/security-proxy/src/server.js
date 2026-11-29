@@ -237,12 +237,48 @@ async function handleIntegrityChallenge(request, response) {
   if (!await rateAllowed("integrity-ip", ip, 20, 60)) {
     return sendJson(response, 429, { error: "rate_limited" });
   }
+  let rawBody;
   let input;
-  try { input = JSON.parse((await readBody(request)).toString("utf8")); }
-  catch { return sendJson(response, 400, { error: "invalid_request_body" }); }
   try {
-    const issued = createIntegrityChallenge(input.deviceId);
-    if (!await saveChallenge(issued.challenge, input.deviceId, issued.ttlSeconds)) {
+    rawBody = await readBody(request);
+    input = JSON.parse(rawBody.toString("utf8"));
+  } catch {
+    return sendJson(response, 400, { error: "invalid_request_body" });
+  }
+
+  try {
+    const deviceId = input.deviceId;
+    if (typeof deviceId !== "string") return sendJson(response, 400, { error: "invalid_device_id" });
+
+    // A known installation cannot be rebound to a new client merely by knowing
+    // its public installation ID. Re-enrollment requires proof of its existing key.
+    const storedDeviceKey = redis
+      ? await redis.get(DEVICE_KEY_PREFIX + deviceId)
+      : localDeviceKeys.get(DEVICE_KEY_PREFIX + deviceId);
+    if (storedDeviceKey) {
+      const existingKey = Buffer.from(decryptDeviceKey(storedDeviceKey), "base64");
+      const auth = verifySignedRequest({
+        headers: request.headers,
+        method: request.method,
+        path: request.url,
+        body: rawBody,
+        keys: new Map([[deviceId, existingKey]]),
+      });
+      existingKey.fill(0);
+      if (!auth.ok) return sendJson(response, 401, { error: "existing_device_proof_required" });
+
+      const nonceKey = NONCE_PREFIX + deviceId + ":" + request.headers["x-nonce"];
+      if (redis) {
+        const accepted = await redis.set(nonceKey, "1", { EX: NONCE_TTL_SECONDS, NX: true });
+        if (accepted !== "OK") return sendJson(response, 401, { error: "replayed_request" });
+      } else {
+        if (localNonces.has(nonceKey)) return sendJson(response, 401, { error: "replayed_request" });
+        localNonces.set(nonceKey, Date.now() + NONCE_TTL_SECONDS * 1000);
+      }
+    }
+
+    const issued = createIntegrityChallenge(deviceId);
+    if (!await saveChallenge(issued.challenge, deviceId, issued.ttlSeconds)) {
       return sendJson(response, 503, { error: "challenge_collision" });
     }
     return sendJson(response, 200, issued);
