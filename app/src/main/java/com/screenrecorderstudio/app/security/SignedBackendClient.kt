@@ -53,7 +53,22 @@ class SignedBackendClient(
         )
 
         try {
-            transport.post(requestPath, body, headers.asMap())
+            try {
+                transport.post(requestPath, body, headers.asMap())
+            } catch (firstFailure: SecurityBackendException) {
+                if (firstFailure.statusCode != 401) throw firstFailure
+                // Recover from expired server-side device keys or cleared app data.
+                signer.deleteProvisionedKey()
+                val renewed = enrollment.attestInstallation()
+                require(renewed.trusted) { "Device re-enrollment did not pass Play Integrity verification." }
+                val renewedHeaders = signer.sign(
+                    deviceId = renewed.deviceId,
+                    method = "POST",
+                    pathAndQuery = requestPath,
+                    body = body
+                )
+                transport.post(requestPath, body, renewedHeaders.asMap())
+            }
         } finally {
             body.fill(0)
         }
