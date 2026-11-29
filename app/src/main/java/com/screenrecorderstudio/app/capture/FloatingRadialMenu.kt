@@ -2,7 +2,7 @@ package com.screenrecorderstudio.app.capture
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
@@ -48,8 +48,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.screenrecorderstudio.app.ui.theme.RecorderPalette
 
-private val RecordRed = Color(0xFFE53935)
+private val RecordRed = RecorderPalette.Primary
+private val WaterGlass = Color(0x8038B6C8)
 private val MenuSurface = Color(0xFF26262A)
 private val ActionSurface = Color(0xFF38383D)
 
@@ -97,7 +99,7 @@ fun FloatingRadialMenu(
     val dragModifier = Modifier.pointerInput(recording) {
         var remainderX = 0f
         var remainderY = 0f
-        detectDragGesturesAfterLongPress(
+        detectDragGestures(
             onDragStart = {
                 remainderX = 0f
                 remainderY = 0f
@@ -328,19 +330,19 @@ fun FloatingRadialMenu(
         Surface(
             modifier = Modifier
                 .align(Alignment.Center)
-                .size(48.dp)
+                .size(46.dp)
                 .then(dragModifier)
                 .clickable { expanded = !expanded }
                 .semantics {
                     contentDescription = if (expanded) "Close floating controls" else "Open floating controls"
                 },
             shape = CircleShape,
-            color = if (recording) MenuSurface else RecordRed,
-            shadowElevation = 10.dp,
-            tonalElevation = 2.dp
+            color = if (recording) WaterGlass else RecordRed,
+            shadowElevation = if (recording) 3.dp else 6.dp,
+            tonalElevation = 0.dp
         ) {
             Box(contentAlignment = Alignment.Center) {
-                if (recording && !expanded) {
+                if (recording) {
                     Text(
                         text = formatElapsed(elapsedMs),
                         color = Color.White,

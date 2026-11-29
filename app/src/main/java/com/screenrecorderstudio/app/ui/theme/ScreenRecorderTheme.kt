@@ -14,6 +14,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.screenrecorderstudio.app.R
 
+object RecorderPalette {
+    val Primary = Color(0xFFE53935)
+    val DarkBackground = Color(0xFF121212)
+    val DarkSurface = Color(0xFF1E1E1E)
+    val LightBackground = Color(0xFFF8F9FA)
+    val LightSurface = Color.White
+}
+
 private val PlusJakartaSans = FontFamily(
     Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
     Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
@@ -28,15 +36,15 @@ fun ScreenRecorderTheme(
 ) {
     val colors = if (darkTheme) {
         darkColorScheme(
-            primary = Color(0xFFE53935),
+            primary = RecorderPalette.Primary,
             onPrimary = Color.White,
             primaryContainer = Color(0xFF7F1D1B),
             onPrimaryContainer = Color(0xFFFFDAD6),
             secondary = Color(0xFFCBC4C3),
             onSecondary = Color(0xFF332D2C),
-            background = Color(0xFF121212),
+            background = RecorderPalette.DarkBackground,
             onBackground = Color(0xFFF5F5F5),
-            surface = Color(0xFF1E1E1E),
+            surface = RecorderPalette.DarkSurface,
             onSurface = Color(0xFFF5F5F5),
             surfaceVariant = Color(0xFF2C2C2C),
             onSurfaceVariant = Color(0xFFCAC4C3),
@@ -44,15 +52,15 @@ fun ScreenRecorderTheme(
         )
     } else {
         lightColorScheme(
-            primary = Color(0xFFE53935),
+            primary = RecorderPalette.Primary,
             onPrimary = Color.White,
             primaryContainer = Color(0xFFFFDAD6),
             onPrimaryContainer = Color(0xFF410002),
             secondary = Color(0xFF625B5A),
             onSecondary = Color.White,
-            background = Color(0xFFF8F9FA),
+            background = RecorderPalette.LightBackground,
             onBackground = Color(0xFF121212),
-            surface = Color.White,
+            surface = RecorderPalette.LightSurface,
             onSurface = Color(0xFF121212),
             surfaceVariant = Color(0xFFE9EAEC),
             onSurfaceVariant = Color(0xFF62666B),
