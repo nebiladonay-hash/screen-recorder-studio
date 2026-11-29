@@ -131,6 +131,8 @@ jobs:
           grep -Fq 'googleMobileAds = "25.5.0"' gradle/libs.versions.toml
           grep -Fq 'val testAdmobAppId = "ca-app-pub-3940256099942544~3347511713"' "$APP"
           grep -Fq 'val testRewardedAdUnitId = "ca-app-pub-3940256099942544/5224354917"' "$APP"
+          grep -Fq 'val debugAdmobAppId = testAdmobAppId' "$APP"
+          grep -Fq 'val debugRewardedAdUnitId = testRewardedAdUnitId' "$APP"
           grep -Fq 'val releaseUmpConsentReady = false' "$APP"
           grep -Fq 'buildConfigField("boolean", "ADMOB_ENABLED", releaseAdmobEnabled.toString())' "$APP"
           IDS="$(grep -RhoE 'ca-app-pub-[0-9]{16,}([~/][0-9]+)?' app/src/main app/build.gradle.kts | sort -u || true)"
