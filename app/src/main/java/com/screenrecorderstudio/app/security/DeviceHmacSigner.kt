@@ -46,8 +46,8 @@ class DeviceHmacSigner {
         body: ByteArray,
         timestampSeconds: Long = System.currentTimeMillis() / 1_000L
     ): SignedRequestHeaders {
-        require(deviceId.matches(DEVICE_ID_PATTERN)) { "Invalid device identifier." }
-        require(method.matches(HTTP_METHOD_PATTERN)) { "Invalid HTTP method." }
+        require(Regex(DEVICE_ID_PATTERN).matches(deviceId)) { "Invalid device identifier." }
+        require(Regex(HTTP_METHOD_PATTERN).matches(method)) { "Invalid HTTP method." }
         require(pathAndQuery.startsWith("/") && !pathAndQuery.startsWith("//")) {
             "Request target must be an origin-form path."
         }
