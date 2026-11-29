@@ -980,6 +980,7 @@ class MainActivity : ComponentActivity() {
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun RecorderHome(
+    rewardManager: RewardManager,
     darkTheme: Boolean,
     onThemeChanged: (Boolean) -> Unit,
     recording: Boolean,
@@ -1092,6 +1093,37 @@ private fun RecorderHome(
         }
     }
     val context = LocalContext.current
+    var rewardFeature by remember { mutableStateOf<RewardFeature?>(null) }
+    var rewardWallStatus by remember { mutableStateOf(RewardWallStatus.IDLE) }
+    var pendingRewardAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    fun requestFeatureUnlock(feature: RewardFeature, onUnlocked: () -> Unit) {
+        if (rewardManager.hasUnlock(feature)) {
+            if (!feature.sessionScoped) rewardManager.consume(feature)
+            onUnlocked()
+        } else {
+            pendingRewardAction = onUnlocked
+            rewardFeature = feature
+            rewardWallStatus = RewardWallStatus.IDLE
+        }
+    }
+
+    fun chooseCaptureQuality(mode: String) {
+        if (mode == "1080" || mode == "4k") {
+            requestFeatureUnlock(RewardFeature.HIGH_QUALITY_CAPTURE) { onCaptureQualityChanged(mode) }
+        } else {
+            onCaptureQualityChanged(mode)
+        }
+    }
+
+    fun chooseCaptureFrameRate(value: Int) {
+        if (value == 60) {
+            requestFeatureUnlock(RewardFeature.HIGH_QUALITY_CAPTURE) { onCaptureFrameRateChanged(value) }
+        } else {
+            onCaptureFrameRateChanged(value)
+        }
+    }
+
     LaunchedEffect(overlayRouteRequest) {
         when (overlayRouteRequest) {
             OVERLAY_ROUTE_SETTINGS -> showSettings = true
@@ -1541,8 +1573,13 @@ private fun RecorderHome(
                         TextButton(
                             enabled = !exportInProgress && trimEndMs - trimStartMs >= minGap,
                             onClick = {
-                                onExportGif(selected.uri, trimStartMs.toLong(), trimEndMs.toLong())
+                                val gifUri = selected.uri
+                                val gifStartMs = trimStartMs.toLong()
+                                val gifEndMs = trimEndMs.toLong()
                                 trimRecording = null
+                                requestFeatureUnlock(RewardFeature.GIF_EXPORT) {
+                                    onExportGif(gifUri, gifStartMs, gifEndMs)
+                                }
                             }
                         ) { Text("Create 10s GIF") }
                         TextButton(
@@ -1706,6 +1743,7 @@ private fun RecorderHome(
             orientationLockEnabled = orientationLockEnabled,
             onOrientationLockChanged = onOrientationLockChanged,
             onCaptureQualityChanged = onCaptureQualityChanged,
+            onRequestFeatureUnlock = { feature, action -> requestFeatureUnlock(feature, action) },
             floatingControlsEnabled = floatingControlsEnabled,
             onFloatingControlsChanged = { enabled ->
                 if (enabled) {
@@ -1876,9 +1914,10 @@ private fun RecorderHome(
                                         )
                                     }
                                     DropdownMenu(expanded = showQualityMenu, onDismissRequest = { showQualityMenu = false }) {
-                                        DropdownMenuItem(text = { Text("Auto") }, onClick = { onCaptureQualityChanged("auto"); showQualityMenu = false })
-                                        DropdownMenuItem(text = { Text("720p") }, onClick = { onCaptureQualityChanged("720"); showQualityMenu = false })
-                                        DropdownMenuItem(text = { Text("1080p") }, onClick = { onCaptureQualityChanged("1080"); showQualityMenu = false })
+                                        DropdownMenuItem(text = { Text("Auto · up to 720p") }, onClick = { chooseCaptureQuality("auto"); showQualityMenu = false })
+                                        DropdownMenuItem(text = { Text("720p") }, onClick = { chooseCaptureQuality("720"); showQualityMenu = false })
+                                        DropdownMenuItem(text = { Text("1080p · Reward") }, onClick = { chooseCaptureQuality("1080"); showQualityMenu = false })
+                                        DropdownMenuItem(text = { Text("4K · Reward") }, onClick = { chooseCaptureQuality("4k"); showQualityMenu = false })
                                     }
                                 }
                             }
@@ -1937,10 +1976,15 @@ private fun RecorderHome(
                                 }
                                 TextButton(
                                     onClick = {
-                                        if (liveCaptionsEnabled) onLiveCaptionsEnabledChanged(false)
-                                        else if (!Settings.canDrawOverlays(context)) liveCaptionOverlayLauncher.launch(
-                                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
-                                        ) else liveCaptionMicrophoneLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        if (liveCaptionsEnabled) {
+                                            onLiveCaptionsEnabledChanged(false)
+                                        } else {
+                                            requestFeatureUnlock(RewardFeature.LIVE_CAPTIONS) {
+                                                if (!Settings.canDrawOverlays(context)) liveCaptionOverlayLauncher.launch(
+                                                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                                ) else liveCaptionMicrophoneLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                            }
+                                        }
                                     },
                                     enabled = !recordingStopping && !exportInProgress
                                 ) {
@@ -2103,8 +2147,53 @@ private fun RecorderHome(
             }
         )
     }
+    rewardFeature?.let { feature ->
+        RewardWallBottomSheet(
+            feature = feature,
+            status = rewardWallStatus,
+            onWatchAd = {
+                val activity = context.findActivity()
+                if (activity == null) {
+                    rewardWallStatus = RewardWallStatus.UNAVAILABLE
+                } else {
+                    rewardWallStatus = RewardWallStatus.LOADING
+                    rewardManager.showRewardedAd(
+                        activity = activity,
+                        onStatus = { nextStatus -> rewardWallStatus = nextStatus },
+                        onResult = { outcome ->
+                            when (outcome) {
+                                RewardAdOutcome.EARNED -> {
+                                    val grantedFeature = rewardFeature
+                                    if (grantedFeature != null) {
+                                        rewardManager.grant(grantedFeature)
+                                        if (!grantedFeature.sessionScoped) rewardManager.consume(grantedFeature)
+                                    }
+                                    val action = pendingRewardAction
+                                    pendingRewardAction = null
+                                    rewardFeature = null
+                                    rewardWallStatus = RewardWallStatus.IDLE
+                                    action?.invoke()
+                                }
+                                RewardAdOutcome.SKIPPED -> rewardWallStatus = RewardWallStatus.SKIPPED
+                                RewardAdOutcome.UNAVAILABLE,
+                                RewardAdOutcome.FAILED -> rewardWallStatus = RewardWallStatus.UNAVAILABLE
+                            }
+                        }
+                    )
+                }
+            },
+            onUpgradeToPro = {
+                Toast.makeText(context, "Pro upgrades are not available yet.", Toast.LENGTH_LONG).show()
+            },
+            onDismiss = {
+                rewardFeature = null
+                pendingRewardAction = null
+                rewardWallStatus = RewardWallStatus.IDLE
+            }
+        )
+    }
 }
- 
+
 @Composable
 private fun RecorderSettingsScreen(
     microphoneEnabled: Boolean,
