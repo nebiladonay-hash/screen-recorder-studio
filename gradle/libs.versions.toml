@@ -13,6 +13,8 @@ sentry = "8.64.0"
 gifencoder = "0.10.1"
 rootEncoder = "2.8.2"
 googleMobileAds = "25.5.0"
+playIntegrity = "1.4.0"
+coroutinesPlayServices = "1.10.2"
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
@@ -25,6 +27,8 @@ androidx-media3-effect = { group = "androidx.media3", name = "media3-effect", ve
 androidx-media3-transformer = { group = "androidx.media3", name = "media3-transformer", version.ref = "media3" }
 sentry-android = { group = "io.sentry", name = "sentry-android", version.ref = "sentry" }
 google-play-services-ads = { group = "com.google.android.gms", name = "play-services-ads", version.ref = "googleMobileAds" }
+play-integrity = { group = "com.google.android.play", name = "integrity", version.ref = "playIntegrity" }
+kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "coroutinesPlayServices" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 gifencoder = { group = "com.squareup", name = "gifencoder", version.ref = "gifencoder" }
 rootencoder-library = { group = "com.github.pedroSG94.RootEncoder", name = "library", version.ref = "rootEncoder" }
