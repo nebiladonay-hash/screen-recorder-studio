@@ -94,7 +94,7 @@ class DeviceHmacSigner {
         return keyStore.block()
     }
 
-    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     companion object {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
