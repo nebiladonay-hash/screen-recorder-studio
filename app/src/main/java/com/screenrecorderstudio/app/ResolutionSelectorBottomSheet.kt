@@ -1,0 +1,102 @@
+package com.screenrecorderstudio.app
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ResolutionSelectorBottomSheet(
+    selectedMode: String,
+    include480p: Boolean = false,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().navigationBarsPadding()
+                .padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                "Recording resolution",
+                modifier = Modifier.padding(bottom = 12.dp),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            ResolutionOption("Auto", "Up to 720p, based on your device", "auto", selectedMode, false, onSelect)
+            if (include480p) {
+                ResolutionOption("480p", "Smaller files and lower storage use", "480", selectedMode, false, onSelect)
+            }
+            ResolutionOption("720p", "HD quality", "720", selectedMode, false, onSelect)
+            androidx.compose.material3.HorizontalDivider(
+                modifier = Modifier.padding(vertical = 8.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+            ResolutionOption("1080p", "Full HD · Unlock with a short video", "1080", selectedMode, true, onSelect)
+            ResolutionOption("4K", "Ultra HD · Device support required", "4k", selectedMode, true, onSelect)
+            Spacer(Modifier.size(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun ResolutionOption(
+    title: String,
+    subtitle: String,
+    mode: String,
+    selectedMode: String,
+    premium: Boolean,
+    onSelect: (String) -> Unit
+) {
+    val selected = selectedMode == mode
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clickable { onSelect(mode) }
+            .padding(vertical = 12.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        when {
+            selected -> Icon(
+                Icons.Filled.Check,
+                contentDescription = "Selected",
+                tint = MaterialTheme.colorScheme.primary
+            )
+            premium -> Icon(
+                Icons.Outlined.Lock,
+                contentDescription = "Premium option",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
