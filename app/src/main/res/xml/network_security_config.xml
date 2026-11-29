@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Use Android's system CA store and prohibit cleartext HTTP in every build. -->
+    <!-- Add domain-specific SPKI pins only after the production API hostname and
+         both primary and backup certificate public-key hashes are controlled. -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
