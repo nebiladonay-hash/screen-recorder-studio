@@ -26,6 +26,9 @@ const upstreamBase = process.env.UPSTREAM_API_BASE_URL
 const upstreamApiKey = process.env.UPSTREAM_API_KEY || "";
 const operations = JSON.parse(process.env.UPSTREAM_OPERATIONS_JSON || "{}");
 const integrityPackageName = process.env.PLAY_INTEGRITY_PACKAGE_NAME || "";
+const deviceKeyEncryptionSecret = process.env.DEVICE_KEY_ENCRYPTION_SECRET_B64
+  ? Buffer.from(process.env.DEVICE_KEY_ENCRYPTION_SECRET_B64, "base64")
+  : null;
 const integrityCertificateDigests = (process.env.PLAY_INTEGRITY_CERT_SHA256_B64 || "")
   .split(",").map((value) => value.trim()).filter(Boolean);
 const googleAuth = new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/playintegrity"] });
@@ -50,8 +53,14 @@ for (const [operationName, config] of Object.entries(operations)) {
 if (integrityCertificateDigests.some((digest) => !/^[A-Za-z0-9_-]{20,100}$/.test(digest))) {
   throw new Error("PLAY_INTEGRITY_CERT_SHA256_B64 must contain comma-separated URL-safe Base64 certificate digests.");
 }
-if (process.env.NODE_ENV === "production" && !process.env.REDIS_URL) {
-  throw new Error("REDIS_URL is mandatory in production for durable challenges, device keys and replay protection.");
+if (deviceKeyEncryptionSecret && deviceKeyEncryptionSecret.length !== 32) {
+  throw new Error("DEVICE_KEY_ENCRYPTION_SECRET_B64 must decode to exactly 32 bytes.");
+}
+if (process.env.NODE_ENV === "production" && (!deviceKeyEncryptionSecret || !process.env.REDIS_URL)) {
+  throw new Error("REDIS_URL and a 32-byte device-key encryption secret are mandatory in production.");
+}
+if (process.env.NODE_ENV === "production" && !process.env.REDIS_URL.startsWith("rediss://")) {
+  throw new Error("Production REDIS_URL must use TLS (rediss://).");
 }
 if (process.env.NODE_ENV === "production" && (!integrityPackageName || integrityCertificateDigests.length === 0)) {
   throw new Error("Play Integrity package name and Play App Signing certificate digest must be configured in production.");
@@ -150,16 +159,37 @@ async function consumeChallenge(challenge, deviceId) {
   return registeredDevice === deviceId;
 }
 
+function encryptDeviceKey(plainBase64) {
+  if (!deviceKeyEncryptionSecret) return plainBase64;
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", deviceKeyEncryptionSecret, iv);
+  const ciphertext = Buffer.concat([cipher.update(plainBase64, "utf8"), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), ciphertext]).toString("base64");
+}
+
+function decryptDeviceKey(encoded) {
+  if (!deviceKeyEncryptionSecret) return encoded;
+  const sealed = Buffer.from(encoded, "base64");
+  if (sealed.length < 29) throw new Error("stored_device_key_invalid");
+  const decipher = crypto.createDecipheriv("aes-256-gcm", deviceKeyEncryptionSecret, sealed.subarray(0, 12));
+  decipher.setAuthTag(sealed.subarray(12, 28));
+  return Buffer.concat([decipher.update(sealed.subarray(28)), decipher.final()]).toString("utf8");
+}
+
 async function getOrCreateDeviceKey(deviceId) {
   const key = DEVICE_KEY_PREFIX + deviceId;
   if (redis) {
-    let encoded = await redis.get(key);
-    if (encoded) return encoded;
+    let stored = await redis.get(key);
+    if (stored) return decryptDeviceKey(stored);
     const created = crypto.randomBytes(32).toString("base64");
-    const stored = await redis.set(key, created, { EX: DEVICE_KEY_TTL_SECONDS, NX: true });
-    encoded = stored === "OK" ? created : await redis.get(key);
-    if (!encoded) throw new Error("device_key_persistence_failed");
-    return encoded;
+    const setResult = await redis.set(key, encryptDeviceKey(created), {
+      EX: DEVICE_KEY_TTL_SECONDS,
+      NX: true,
+    });
+    if (setResult === "OK") return created;
+    stored = await redis.get(key);
+    if (!stored) throw new Error("device_key_persistence_failed");
+    return decryptDeviceKey(stored);
   }
   const existing = localDeviceKeys.get(key);
   if (existing) return existing;
@@ -285,11 +315,12 @@ async function handleSignedProxy(request, response) {
   if (typeof deviceId !== "string" || !/^[A-Za-z0-9_-]{8,80}$/.test(deviceId)) {
     return sendJson(response, 401, { error: "unauthorized" });
   }
-  const encodedKey = redis
+  const storedDeviceKey = redis
     ? await redis.get(DEVICE_KEY_PREFIX + deviceId)
     : localDeviceKeys.get(DEVICE_KEY_PREFIX + deviceId);
-  if (!encodedKey) return sendJson(response, 401, { error: "device_not_enrolled" });
+  if (!storedDeviceKey) return sendJson(response, 401, { error: "device_not_enrolled" });
 
+  const encodedKey = decryptDeviceKey(storedDeviceKey);
   const key = Buffer.from(encodedKey, "base64");
   const verification = verifySignedRequest({
     headers: request.headers,
