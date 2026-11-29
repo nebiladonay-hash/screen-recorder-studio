@@ -75,6 +75,8 @@ class ScreenshotCaptureService : Service() {
             return
         }
         try {
+            // Enter the mediaProjection foreground state before consuming the one-shot
+            // system consent result with getMediaProjection() below.
             ServiceCompat.startForeground(
                 this,
                 NOTIFICATION_ID,
