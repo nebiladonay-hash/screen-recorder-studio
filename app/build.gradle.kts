@@ -14,7 +14,7 @@ val releaseSigningReady = listOf(
 
 val appVersionCode = providers.gradleProperty("VERSION_CODE").orNull?.toIntOrNull() ?: 1
 val appVersionName = providers.gradleProperty("VERSION_NAME").orNull ?: "1.0.0"
-val defaultPrivacyPolicyUrl = ""
+val defaultPrivacyPolicyUrl = "https://e3dd3806.screen-recorder-studio-privacy.pages.dev/"
 val defaultTermsOfUseUrl = ""
 val playIntegrityCloudProjectNumber = providers.gradleProperty("PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER").orNull ?: providers.environmentVariable("PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER").orNull ?: "0"
 val securityBackendBaseUrl = providers.gradleProperty("SECURITY_BACKEND_BASE_URL").orNull ?: providers.environmentVariable("SECURITY_BACKEND_BASE_URL").orNull ?: ""
