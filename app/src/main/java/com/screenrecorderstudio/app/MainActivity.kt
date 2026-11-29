@@ -983,6 +983,7 @@ class MainActivity : ComponentActivity() {
                             false
                         }
                     },
+                    // Request new system consent for every capture; never persist/reuse its result Intent.
                     createProjectionIntent = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                             projectionManager.createScreenCaptureIntent(
