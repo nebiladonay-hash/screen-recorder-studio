@@ -86,7 +86,6 @@ jobs:
           set -euo pipefail
           MANIFEST=app/src/main/AndroidManifest.xml
           APP=app/build.gradle.kts
-          ADS=app/src/main/java/com/screenrecorderstudio/app/RewardManager.kt
           grep -Fq 'android:targetSdkVersion' "$MANIFEST" || true
           grep -Fq 'targetSdk = 36' "$APP"
           grep -Fq '"arm64-v8a"' "$APP"
@@ -98,9 +97,10 @@ jobs:
           grep -Fq 'android.permission.SYSTEM_ALERT_WINDOW' "$MANIFEST"
           grep -Fq 'android:foregroundServiceType="mediaProjection|microphone"' "$MANIFEST"
           grep -Fq 'android:foregroundServiceType="mediaProcessing"' "$MANIFEST"
-          grep -Fq 'ca-app-pub-3940256099942544~3347511713' "$MANIFEST"
-          grep -Fq 'ca-app-pub-3940256099942544/5224354917' "$ADS"
-          grep -Fq 'ca-app-pub-3940256099942544/1033173712' "$ADS"
+          grep -Fq 'ca-app-pub-3940256099942544~3347511713' "$APP"
+          grep -Fq 'ca-app-pub-3940256099942544/5224354917' "$APP"
+          grep -Fq 'val releaseUmpConsentReady = false' "$APP"
+          grep -Fq 'buildConfigField("boolean", "ADMOB_ENABLED", releaseAdmobEnabled.toString())' "$APP"
           if grep -R -n -E 'ca-app-pub-[0-9]{16,}' app/src/main | grep -vF 'ca-app-pub-3940256099942544'; then
             echo "Only Google sample test ad IDs are permitted in this build." >&2
             exit 1
