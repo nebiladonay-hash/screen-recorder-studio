@@ -5,9 +5,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.CameraAlt
@@ -31,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import com.screenrecorderstudio.app.ui.theme.RecorderPalette
 
 private val RecordRed = RecorderPalette.Primary
@@ -87,6 +92,25 @@ fun FloatingRadialMenu(
     onWindowSizeChanged: (width: Int, height: Int) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var faded by remember { mutableStateOf(false) }
+    var activityTick by remember { mutableStateOf(0) }
+    fun registerInteraction() {
+        faded = false
+        activityTick += 1
+    }
+    LaunchedEffect(recording, expanded, activityTick) {
+        if (recording && !expanded) {
+            delay(3_000)
+            faded = true
+        } else {
+            faded = false
+        }
+    }
+    val overlayAlpha by animateFloatAsState(
+        targetValue = if (faded && recording && !expanded) 0.2f else 1f,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 220),
+        label = "floatingControlIdleAlpha"
+    )
     val progress by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = androidx.compose.animation.core.tween(
@@ -103,6 +127,7 @@ fun FloatingRadialMenu(
             onDragStart = {
                 remainderX = 0f
                 remainderY = 0f
+                registerInteraction()
                 onDragStart()
             },
             onDragEnd = onDragEnd,
@@ -114,6 +139,7 @@ fun FloatingRadialMenu(
             val deltaX = remainderX.toInt()
             val deltaY = remainderY.toInt()
             if (deltaX != 0 || deltaY != 0) {
+                registerInteraction()
                 onDragWindow(deltaX, deltaY)
                 remainderX -= deltaX
                 remainderY -= deltaY
@@ -124,9 +150,10 @@ fun FloatingRadialMenu(
     Box(
         modifier = Modifier
             .size(
-                width = if (!expanded) 56.dp else if (recording) 244.dp else 224.dp,
-                height = if (!expanded) 56.dp else if (recording) 272.dp else 224.dp
+                width = if (recording) if (expanded) 244.dp else 156.dp else if (expanded) 224.dp else 56.dp,
+                height = if (recording && expanded) 272.dp else if (expanded) 224.dp else 56.dp
             )
+            .graphicsLayer { alpha = overlayAlpha }
             .onSizeChanged { onWindowSizeChanged(it.width, it.height) },
         contentAlignment = Alignment.Center
     ) {
@@ -327,35 +354,103 @@ fun FloatingRadialMenu(
             }
         }
 
-        Surface(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .size(46.dp)
-                .then(dragModifier)
-                .clickable { expanded = !expanded }
-                .semantics {
-                    contentDescription = if (expanded) "Close floating controls" else "Open floating controls"
-                },
-            shape = CircleShape,
-            color = if (recording) WaterGlass else RecordRed,
-            shadowElevation = if (recording) 3.dp else 6.dp,
-            tonalElevation = 0.dp
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                if (recording) {
+        if (recording && !expanded) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .then(dragModifier)
+                    .semantics { contentDescription = "Recording controls" },
+                shape = RoundedCornerShape(28.dp),
+                color = WaterGlass,
+                shadowElevation = 4.dp,
+                tonalElevation = 0.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 13.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
                         text = formatElapsed(elapsedMs),
                         color = Color.White,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable {
+                            registerInteraction()
+                            expanded = true
+                        }
                     )
-                } else {
-                    Icon(
-                        imageVector = if (expanded) Icons.Filled.Close else Icons.Filled.Videocam,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(23.dp)
-                    )
+                    Spacer(Modifier.size(10.dp))
+                    Surface(
+                        modifier = Modifier.size(34.dp).clickable {
+                            registerInteraction()
+                            if (paused) onResume() else onPause()
+                        },
+                        shape = CircleShape,
+                        color = ActionSurface
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                                contentDescription = if (paused) "Resume recording" else "Pause recording",
+                                tint = Color.White,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.size(7.dp))
+                    Surface(
+                        modifier = Modifier.size(34.dp).clickable {
+                            registerInteraction()
+                            onStop()
+                        },
+                        shape = CircleShape,
+                        color = RecordRed
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Stop,
+                                contentDescription = "Stop and save recording",
+                                tint = Color.White,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(46.dp)
+                    .then(dragModifier)
+                    .clickable {
+                        registerInteraction()
+                        expanded = !expanded
+                    }
+                    .semantics {
+                        contentDescription = if (expanded) "Close floating controls" else "Open floating controls"
+                    },
+                shape = CircleShape,
+                color = if (recording) WaterGlass else RecordRed,
+                shadowElevation = if (recording) 3.dp else 6.dp,
+                tonalElevation = 0.dp
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (recording) {
+                        Text(
+                            text = formatElapsed(elapsedMs),
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (expanded) Icons.Filled.Close else Icons.Filled.Videocam,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(23.dp)
+                        )
+                    }
                 }
             }
         }
