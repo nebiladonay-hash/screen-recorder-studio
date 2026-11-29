@@ -13,11 +13,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -32,6 +35,12 @@ internal fun RewardWallBottomSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(status) {
+        if (status == RewardWallStatus.SKIPPED) {
+            snackbarHostState.showSnackbar("Ad skipped. Feature remains locked.")
+        }
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -50,9 +59,7 @@ internal fun RewardWallBottomSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             when (status) {
-                RewardWallStatus.SKIPPED -> Snackbar {
-                    Text("Ad skipped. Feature remains locked.")
-                }
+                RewardWallStatus.SKIPPED -> Unit
                 RewardWallStatus.UNAVAILABLE -> Text(
                     "Ad currently unavailable. Try again later or Upgrade to Pro.",
                     color = MaterialTheme.colorScheme.error,
@@ -61,6 +68,7 @@ internal fun RewardWallBottomSheet(
                 else -> Unit
             }
 
+            SnackbarHost(hostState = snackbarHostState)
             Button(
                 onClick = onWatchAd,
                 enabled = status != RewardWallStatus.LOADING && status != RewardWallStatus.SHOWING,
@@ -76,7 +84,7 @@ internal fun RewardWallBottomSheet(
                     Spacer(Modifier.size(10.dp))
                     Text("Loading ad…")
                 } else {
-                    Text("Watch Ad to Unlock")
+                    Text(if (status == RewardWallStatus.SHOWING) "Ad in progress…" else "Watch Ad to Unlock")
                 }
             }
             TextButton(
