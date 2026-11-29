@@ -934,7 +934,17 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onStartCapture = { resultCode, data ->
-                        if (liveStreamActive.value) {
+                        val qualityRewardRequired =
+                            captureQualityMode.value == "1080" ||
+                                captureQualityMode.value == "4k" ||
+                                captureFrameRate.value == 60
+                        if (qualityRewardRequired && !rewardManager.hasUnlock(RewardFeature.HIGH_QUALITY_CAPTURE)) {
+                            Toast.makeText(this, "Unlock high-quality capture with a reward ad before recording.", Toast.LENGTH_LONG).show()
+                            false
+                        } else if (internalAudioEnabled.value && !rewardManager.hasUnlock(RewardFeature.INTERNAL_AUDIO)) {
+                            Toast.makeText(this, "Unlock app audio with a reward ad before recording.", Toast.LENGTH_LONG).show()
+                            false
+                        } else if (liveStreamActive.value) {
                             Toast.makeText(this, "Stop the live stream before starting a local recording.", Toast.LENGTH_LONG).show()
                             false
                         } else try {
