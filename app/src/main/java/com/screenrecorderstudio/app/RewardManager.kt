@@ -200,25 +200,24 @@ private class GoogleRewardedAdGateway(
         initializationCallbacks += onReady
         if (initializationStarted) return
         initializationStarted = true
-        Thread({
-            try {
-                MobileAds.initialize(appContext) {
-                    mainHandler.post {
-                        initialized = true
-                        val callbacks = initializationCallbacks.toList()
-                        initializationCallbacks.clear()
-                        callbacks.forEach { it() }
-                    }
-                }
-            } catch (_: Throwable) {
+        try {
+            // The legacy Google Mobile Ads API requires SDK calls on the main thread.
+            MobileAds.initialize(appContext) {
                 mainHandler.post {
-                    initializationFailed = true
+                    initialized = true
                     val callbacks = initializationCallbacks.toList()
                     initializationCallbacks.clear()
                     callbacks.forEach { it() }
                 }
             }
-        }, "AdMob-SDK-Initialization").start()
+        } catch (_: Throwable) {
+            mainHandler.post {
+                initializationFailed = true
+                val callbacks = initializationCallbacks.toList()
+                initializationCallbacks.clear()
+                callbacks.forEach { it() }
+            }
+        }
     }
 
     private fun loadAndShow(request: PendingRequest) {
