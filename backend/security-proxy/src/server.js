@@ -19,6 +19,7 @@ const DEVICE_KEY_PREFIX = "screenrecorder:device:hmac:";
 const CHALLENGE_PREFIX = "screenrecorder:integrity:challenge:";
 const NONCE_PREFIX = "screenrecorder:hmac:nonce:";
 const RATE_PREFIX = "screenrecorder:rate:";
+const REVOKED_DEVICE_PREFIX = "screenrecorder:device:revoked:";
 
 const upstreamBase = process.env.UPSTREAM_API_BASE_URL
   ? new URL(process.env.UPSTREAM_API_BASE_URL)
@@ -80,6 +81,7 @@ const localChallenges = new Map();
 const localDeviceKeys = new Map();
 const localNonces = new Map();
 const localRates = new Map();
+const localRevokedDevices = new Set(JSON.parse(process.env.REVOKED_DEVICE_IDS_JSON || "[]"));
 
 function sendJson(response, status, payload) {
   const data = Buffer.from(JSON.stringify(payload));
@@ -128,6 +130,12 @@ async function readBody(request) {
     request.on("end", () => resolve(Buffer.concat(chunks)));
     request.on("error", reject);
   });
+}
+
+async function isDeviceRevoked(deviceId) {
+  if (localRevokedDevices.has(deviceId)) return true;
+  if (redis) return (await redis.exists(REVOKED_DEVICE_PREFIX + deviceId)) > 0;
+  return false;
 }
 
 async function rateAllowed(scope, identity, limit, windowSeconds) {
@@ -249,10 +257,13 @@ async function handleIntegrityChallenge(request, response) {
   try {
     const deviceId = input.deviceId;
     if (typeof deviceId !== "string") return sendJson(response, 400, { error: "invalid_device_id" });
+    if (!await rateAllowed("integrity-device", deviceId, 10, 3600)) return sendJson(response, 429, { error: "rate_limited" });
+    if (await isDeviceRevoked(deviceId)) return sendJson(response, 403, { error: "device_revoked" });
 
     // A known installation cannot be rebound to a new client merely by knowing
     // its public installation ID. Re-enrollment requires proof of its existing key.
-    const storedDeviceKey = redis
+    if (await isDeviceRevoked(deviceId)) return sendJson(response, 403, { error: "device_revoked" });
+  const storedDeviceKey = redis
       ? await redis.get(DEVICE_KEY_PREFIX + deviceId)
       : localDeviceKeys.get(DEVICE_KEY_PREFIX + deviceId);
     if (storedDeviceKey) {
@@ -290,7 +301,7 @@ async function handleIntegrityChallenge(request, response) {
 
 async function handleIntegrityVerify(request, response) {
   if (!isHttps(request)) return sendJson(response, 400, { error: "https_required" });
-  const ip = request.socket.remoteAddress || "unknown";
+  const ip = clientIp(request);
   if (!await rateAllowed("integrity-ip", ip, 20, 60)) {
     return sendJson(response, 429, { error: "rate_limited" });
   }
@@ -300,6 +311,11 @@ async function handleIntegrityVerify(request, response) {
   let input;
   try { input = JSON.parse((await readBody(request)).toString("utf8")); }
   catch { return sendJson(response, 400, { error: "invalid_request_body" }); }
+
+  if (typeof input.deviceId === "string") {
+    if (!await rateAllowed("integrity-device", input.deviceId, 10, 3600)) return sendJson(response, 429, { error: "rate_limited" });
+    if (await isDeviceRevoked(input.deviceId)) return sendJson(response, 403, { error: "device_revoked" });
+  }
 
   if (
     typeof input.integrityToken !== "string" ||
