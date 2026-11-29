@@ -110,6 +110,7 @@ internal interface RewardedAdGateway {
         onStatus: (RewardWallStatus) -> Unit,
         onResult: (RewardAdOutcome) -> Unit
     )
+    fun cancelPendingReward()
     fun dispose()
 }
 
@@ -135,6 +136,8 @@ class RewardManager(context: Context) {
         onStatus: (RewardWallStatus) -> Unit,
         onResult: (RewardAdOutcome) -> Unit
     ) = gateway.show(activity, onStatus, onResult)
+
+    fun cancelPendingReward() = gateway.cancelPendingReward()
 
     fun dispose() = gateway.dispose()
 }
@@ -270,6 +273,10 @@ private class GoogleRewardedAdGateway(
     private inline fun onMain(crossinline block: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) block()
         else mainHandler.post { block() }
+    }
+
+    override fun cancelPendingReward() {
+        onMain { pendingRequest = null }
     }
 
     override fun dispose() {
