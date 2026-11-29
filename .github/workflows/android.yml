@@ -72,7 +72,7 @@ jobs:
           for name in paths:
               source = Path(name).read_text()
               fg = source.find("ServiceCompat.startForeground")
-              projection = source.find("getMediaProjection(")
+              projection = source.find("manager.getMediaProjection(")
               assert fg >= 0 and projection > fg, f"Invalid MediaProjection ordering: {name}"
           activity = Path("app/src/main/java/com/screenrecorderstudio/app/MainActivity.kt").read_text()
           assert "createScreenCaptureIntent(" in activity, "Missing per-session user consent request"
