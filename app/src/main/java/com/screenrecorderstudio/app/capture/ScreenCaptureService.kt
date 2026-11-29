@@ -251,7 +251,9 @@ class ScreenCaptureService : Service() {
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
             if (captureTouchIndicators) enableTouchIndicatorsForSession()
             if (captureOrientationLock) enableOrientationLockForSession()
-            showFloatingControlsIfAllowed()
+            // Keep the screen clear once capture begins. The ongoing notification offers
+            // a deliberate "Show controls" action for users who need the floating menu.
+            hideFloatingControls()
             sendCaptureState(true, false)
             mainHandler.removeCallbacks(elapsedTicker)
             mainHandler.postDelayed(elapsedTicker, 1_000L)
