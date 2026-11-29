@@ -12,7 +12,7 @@ internal object CaptureQualityPolicy {
             "720" -> 720
             "1080" -> if (constrained) 720 else 1080
             "4k" -> if (constrained) 720 else 2160
-            else -> if (constrained) 720 else 1080
+            else -> 720
         }
     }
 
