@@ -8,7 +8,7 @@ import {
   validateIntegrityPayload,
   DEVICE_KEY_TTL_SECONDS,
 } from "./integrity.js";
-import { verifySignedRequest } from "./security.js";
+import { verifySignedRequest, verifyExistingDeviceProof } from "./security.js";
 
 const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.HOST || "127.0.0.1";
@@ -257,13 +257,13 @@ async function handleIntegrityChallenge(request, response) {
       : localDeviceKeys.get(DEVICE_KEY_PREFIX + deviceId);
     if (storedDeviceKey) {
       const existingKey = Buffer.from(decryptDeviceKey(storedDeviceKey), "base64");
-      const auth = verifySignedRequest({
+      const auth = verifyExistingDeviceProof({
         headers: request.headers,
+        deviceId,
         method: request.method,
         path: request.url,
         body: rawBody,
-        keys: new Map([[deviceId, existingKey]]),
-        replayStore: new Map(),
+        key: existingKey,
       });
       existingKey.fill(0);
       if (!auth.ok) return sendJson(response, 401, { error: "existing_device_proof_required" });
