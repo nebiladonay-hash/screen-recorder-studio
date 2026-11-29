@@ -65,7 +65,7 @@ class SecurityHttpClient {
         client.newCall(requestBuilder.build()).execute().use { response ->
             val responseBody = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                throw IllegalStateException("Security backend request failed (HTTP " + response.code + ").")
+                throw SecurityBackendException(response.code)
             }
             return JSONObject(responseBody)
         }
@@ -75,3 +75,6 @@ class SecurityHttpClient {
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 }
+
+class SecurityBackendException(val statusCode: Int) :
+    IllegalStateException("Security backend request failed (HTTP " + statusCode + ").")
