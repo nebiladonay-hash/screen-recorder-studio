@@ -9,8 +9,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 import java.util.UUID
 
@@ -25,6 +23,7 @@ class PlayIntegrityEnrollment(context: Context) {
     private val appContext = context.applicationContext
     private val integrityManager = IntegrityManagerFactory.createStandard(appContext)
     private val deviceHmacSigner = DeviceHmacSigner()
+    private val httpClient by lazy { SecurityHttpClient() }
 
     suspend fun attestInstallation(): AttestationResult = withContext(Dispatchers.IO) {
         val cloudProjectNumber = BuildConfig.PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER.toLongOrNull()
@@ -35,8 +34,8 @@ class PlayIntegrityEnrollment(context: Context) {
             ?: error("Security backend HTTPS URL is not configured.")
 
         val deviceId = getOrCreateInstallationId()
-        val challengeResponse = postJson(
-            "$baseUrl/v1/integrity/challenge",
+        val challengeResponse = httpClient.postJson(
+            "/v1/integrity/challenge",
             JSONObject().put("deviceId", deviceId)
         )
         val challenge = challengeResponse.getString("challenge")
@@ -62,8 +61,8 @@ class PlayIntegrityEnrollment(context: Context) {
                 .build()
         ).await().token()
 
-        val verdict = postJson(
-            "$baseUrl/v1/integrity/verify",
+        val verdict = httpClient.postJson(
+            "/v1/integrity/verify",
             JSONObject()
                 .put("deviceId", deviceId)
                 .put("challenge", challenge)
@@ -99,30 +98,6 @@ class PlayIntegrityEnrollment(context: Context) {
         val created = "install_" + UUID.randomUUID().toString().replace("-", "")
         preferences.edit().putString(KEY_DEVICE_ID, created).apply()
         return created
-    }
-
-    private fun postJson(endpoint: String, payload: JSONObject): JSONObject {
-        val connection = URL(endpoint).openConnection() as HttpURLConnection
-        try {
-            connection.requestMethod = "POST"
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 60_000
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json")
-            connection.setRequestProperty("Accept", "application/json")
-            connection.outputStream.use {
-                it.write(payload.toString().toByteArray(Charsets.UTF_8))
-            }
-            val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (status !in 200..299) {
-                throw IllegalStateException("Security verification failed (HTTP $status).")
-            }
-            return JSONObject(response)
-        } finally {
-            connection.disconnect()
-        }
     }
 
     private fun sha256Hex(value: String): String =
