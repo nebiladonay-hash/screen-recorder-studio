@@ -192,6 +192,8 @@ class ScreenCaptureService : Service() {
             0
         }
         val foregroundType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or microphoneForegroundType
+        // Android 14+: enter mediaProjection foreground state before consuming
+        // this one-session consent result with getMediaProjection() below.
         try {
             ServiceCompat.startForeground(
                 this,
@@ -207,6 +209,7 @@ class ScreenCaptureService : Service() {
             return
         }
         try {
+            // Consent data is single-use; the Activity obtains a fresh result for each session.
             val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(resultCode, resultData)
             val activeProjection = projection ?: error("MediaProjection was not created")
