@@ -21,7 +21,7 @@ Release configuration uses:
 
 - `ADMOB_APP_ID_RELEASE`
 - `ADMOB_REWARDED_AD_UNIT_ID_RELEASE`
-- `ADMOB_UMP_CONSENT_READY=true` only after UMP consent handling has been implemented and tested.
+- Release ads are currently hard-disabled in Gradle because the UMP SDK and consent flow have not yet been implemented. A repository variable cannot override this safety gate.
 - `ADMOB_ENABLE_IN_RELEASE=true` to explicitly enable release ad requests after the preceding requirements are satisfied.
 
 The manifest placeholder is populated from the matching application ID. The release `ADMOB_ENABLED` flag also requires both real release IDs plus the UMP readiness flag; with no production configuration, reward sheets report that an ad is unavailable and the locked feature stays unavailable rather than granting a fake reward.
@@ -39,4 +39,4 @@ Never gate basic screen recording, stop, pause/resume, the floating controls, or
 
 ## Production work still required
 
-Before enabling release ads, integrate Google's UMP SDK and collect/refresh consent as required for each region before initializing or requesting ads. Review the privacy policy, Data safety declaration, and app-ads.txt for the actual ad setup. Replace test IDs with IDs registered to this app. Do not set the release enable flags before those steps are complete.
+Before enabling release ads, integrate Google's UMP SDK and collect/refresh consent as required for each region before initializing or requesting ads. Then deliberately change the hard-coded release consent-readiness flag in `app/build.gradle.kts`, after code review and testing. Review the privacy policy, Data safety declaration, and app-ads.txt for the actual ad setup. Replace test IDs with IDs registered to this app. Do not enable release ads before those steps are complete.
