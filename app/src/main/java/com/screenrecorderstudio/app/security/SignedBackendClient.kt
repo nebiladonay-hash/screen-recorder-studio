@@ -3,8 +3,6 @@ package com.screenrecorderstudio.app.security
 import android.content.Context
 import com.screenrecorderstudio.app.BuildConfig
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -20,6 +18,7 @@ class SignedBackendClient(
     private val signer: DeviceHmacSigner = DeviceHmacSigner()
 ) {
     private val enrollment = PlayIntegrityEnrollment(context.applicationContext)
+    private val transport by lazy { SecurityHttpClient() }
 
     suspend fun executeOperation(
         operation: String,
@@ -53,26 +52,9 @@ class SignedBackendClient(
             body = body
         )
 
-        val connection = URL(baseUrl + requestPath).openConnection() as HttpURLConnection
         try {
-            connection.requestMethod = "POST"
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 30_000
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json")
-            connection.setRequestProperty("Accept", "application/json")
-            headers.asMap().forEach(connection::setRequestProperty)
-            connection.outputStream.use { it.write(body) }
-
-            val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val responseBody = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (status !in 200..299) {
-                throw IllegalStateException("Protected request failed (HTTP $status).")
-            }
-            JSONObject(responseBody)
+            transport.post(requestPath, body, headers.asMap())
         } finally {
-            connection.disconnect()
             body.fill(0)
         }
     }
