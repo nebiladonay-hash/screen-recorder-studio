@@ -19,6 +19,20 @@ val defaultTermsOfUseUrl = ""
 val playIntegrityCloudProjectNumber = providers.gradleProperty("PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER").orNull ?: providers.environmentVariable("PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER").orNull ?: "0"
 val securityBackendBaseUrl = providers.gradleProperty("SECURITY_BACKEND_BASE_URL").orNull ?: providers.environmentVariable("SECURITY_BACKEND_BASE_URL").orNull ?: ""
 val securityBackendSpkiPins = providers.gradleProperty("SECURITY_BACKEND_SPKI_PINS").orNull ?: providers.environmentVariable("SECURITY_BACKEND_SPKI_PINS").orNull ?: ""
+
+if (securityBackendBaseUrl.isNotBlank()) {
+    require(securityBackendBaseUrl.startsWith("https://")) {
+        "SECURITY_BACKEND_BASE_URL must use HTTPS."
+    }
+    val configuredPins = securityBackendSpkiPins.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+    require(configuredPins.distinct().size >= 2 &&
+        configuredPins.all { it.matches(Regex("^sha256/[A-Za-z0-9+/]{43}=$")) }) {
+        "Configure at least two distinct SHA-256 SPKI pins before enabling the security backend."
+    }
+    require(playIntegrityCloudProjectNumber.toLongOrNull()?.let { it > 0L } == true) {
+        "Configure PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER before enabling the security backend."
+    }
+}
 val testAdmobAppId = "ca-app-pub-3940256099942544~3347511713"
 val testRewardedAdUnitId = "ca-app-pub-3940256099942544/5224354917"
 val debugAdmobAppId = providers.environmentVariable("ADMOB_APP_ID_DEBUG").orNull?.takeIf { it.isNotBlank() } ?: testAdmobAppId
