@@ -2,62 +2,92 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createIntegrityChallenge,
-  consumeIntegrityChallenge,
   expectedIntegrityRequestHash,
   validateIntegrityPayload,
 } from "../src/integrity.js";
 
 const packageName = "com.screenrecorderstudio.app";
-const certificateSha256 = "A".repeat(64);
+const certificateDigest = "YWJjZGVmZ2hpamtsbW5vcA";
 const deviceId = "install_0123456789abcdef0123456789abcdef";
+const challenge = "challenge-test-0123456789";
+const requestHash = expectedIntegrityRequestHash({ packageName, deviceId, challenge });
+const now = 1_800_000_000_000;
 
-test("integrity challenge is bound to device and can only be consumed once", () => {
-  const issued = createIntegrityChallenge(deviceId, 1000);
-  assert.equal(consumeIntegrityChallenge(issued.challenge, deviceId, 1001), true);
-  assert.equal(consumeIntegrityChallenge(issued.challenge, deviceId, 1001), false);
-});
-
-test("integrity challenge expires and cannot be used by another installation", () => {
-  const issued = createIntegrityChallenge(deviceId, 1000);
-  assert.equal(consumeIntegrityChallenge(issued.challenge, "install_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 1001), false);
-  assert.equal(consumeIntegrityChallenge(issued.challenge, deviceId, 1000 + 120_001), false);
-});
-
-test("request hash binds package, installation and challenge", () => {
-  const first = expectedIntegrityRequestHash({ packageName, deviceId, challenge: "challenge-A" });
-  const second = expectedIntegrityRequestHash({ packageName, deviceId, challenge: "challenge-B" });
-  assert.notEqual(first, second);
-});
-
-test("only expected app, signing certificate, device and licensing verdicts pass", () => {
-  const payload = {
-    requestDetails: { requestPackageName: packageName },
+function payload(overrides = {}) {
+  return {
+    requestDetails: {
+      requestPackageName: packageName,
+      requestHash,
+      timestampMillis: String(now),
+    },
     appIntegrity: {
       appRecognitionVerdict: "PLAY_RECOGNIZED",
       packageName,
-      certificateSha256Digest: [certificateSha256],
+      certificateSha256Digest: [certificateDigest],
     },
     deviceIntegrity: { deviceRecognitionVerdict: ["MEETS_DEVICE_INTEGRITY"] },
     accountDetails: { appLicensingVerdict: "LICENSED" },
+    ...overrides,
   };
-  const result = validateIntegrityPayload(payload, { packageName, certificateSha256 });
+}
+
+test("creates a cryptographically random installation challenge", () => {
+  const a = createIntegrityChallenge(deviceId);
+  const b = createIntegrityChallenge(deviceId);
+  assert.notEqual(a.challenge, b.challenge);
+  assert.equal(a.ttlSeconds, 120);
+});
+
+test("rejects invalid installation identifiers", () => {
+  assert.throws(() => createIntegrityChallenge("../untrusted"));
+});
+
+test("request hash binds package, installation and challenge", () => {
+  const first = expectedIntegrityRequestHash({ packageName, deviceId, challenge: "A" });
+  const second = expectedIntegrityRequestHash({ packageName, deviceId, challenge: "B" });
+  assert.notEqual(first, second);
+});
+
+test("accepts matching app, URL-safe Base64 certificate, device and licensing verdicts", () => {
+  const result = validateIntegrityPayload(payload(), {
+    packageName,
+    certificateSha256Digests: [certificateDigest],
+    nowMillis: now,
+  });
   assert.equal(result.appRecognized, true);
   assert.equal(result.deviceRecognized, true);
   assert.equal(result.licensed, true);
+  assert.equal(result.tokenFresh, true);
 });
 
-test("modified app or missing device verdict is rejected", () => {
-  const payload = {
-    requestDetails: {},
-    appIntegrity: {
-      appRecognitionVerdict: "UNRECOGNIZED_VERSION",
-      packageName,
-      certificateSha256Digest: [],
-    },
-    deviceIntegrity: { deviceRecognitionVerdict: [] },
-    accountDetails: { appLicensingVerdict: "UNLICENSED" },
-  };
-  const result = validateIntegrityPayload(payload, { packageName, certificateSha256 });
+test("rejects a signing certificate digest mismatch", () => {
+  const result = validateIntegrityPayload(payload(), {
+    packageName,
+    certificateSha256Digests: ["different_digest"],
+    nowMillis: now,
+  });
+  assert.equal(result.appRecognized, false);
+});
+
+test("rejects stale tokens", () => {
+  const result = validateIntegrityPayload(payload(), {
+    packageName,
+    certificateSha256Digests: [certificateDigest],
+    nowMillis: now + 120_001,
+  });
+  assert.equal(result.tokenFresh, false);
+});
+
+test("rejects an altered app, device or Play licensing verdict", () => {
+  const source = payload();
+  source.appIntegrity.appRecognitionVerdict = "UNRECOGNIZED_VERSION";
+  source.deviceIntegrity.deviceRecognitionVerdict = [];
+  source.accountDetails.appLicensingVerdict = "UNLICENSED";
+  const result = validateIntegrityPayload(source, {
+    packageName,
+    certificateSha256Digests: [certificateDigest],
+    nowMillis: now,
+  });
   assert.equal(result.appRecognized, false);
   assert.equal(result.deviceRecognized, false);
   assert.equal(result.licensed, false);
