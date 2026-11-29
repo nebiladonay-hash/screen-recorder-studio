@@ -43,4 +43,16 @@ class RewardEntitlementStoreTest {
         store.endRecordingSession()
         assertFalse(store.hasUnlock(RewardFeature.INTERNAL_AUDIO))
     }
+    @Test
+    fun repeatedBeginDoesNotClearCurrentSessionUnlocks() {
+        val store = RewardEntitlementStore()
+        store.beginRecordingSession()
+        store.grant(RewardFeature.HIGH_QUALITY_CAPTURE)
+
+        // A second state snapshot (such as after rotation) must not reset this session.
+        store.beginRecordingSession()
+
+        assertTrue(store.hasUnlock(RewardFeature.HIGH_QUALITY_CAPTURE))
+    }
+
 }
