@@ -26,13 +26,20 @@ class SecurityHttpClient {
         require(baseUrl.startsWith("https://")) {
             "A first-party HTTPS security backend must be configured."
         }
-        host = URI(baseUrl).host?.takeIf { it.isNotBlank() }
+        val backendUri = URI(baseUrl)
+        require(backendUri.scheme == "https" &&
+            backendUri.rawUserInfo == null &&
+            backendUri.rawQuery == null &&
+            backendUri.rawFragment == null &&
+            (backendUri.rawPath.isNullOrEmpty() || backendUri.rawPath == "/")
+        ) { "Security backend URL must be a clean HTTPS origin without credentials, path, query or fragment." }
+        host = backendUri.host?.takeIf { it.isNotBlank() }
             ?: error("Security backend URL must include a valid host.")
         val pins = BuildConfig.SECURITY_BACKEND_SPKI_PINS
             .split(",")
             .map { it.trim() }
             .filter { it.isNotEmpty() }
-        require(pins.size >= 2 && pins.all { it.matches(Regex("^sha256/[A-Za-z0-9+/]{43}=$")) }) {
+        require(pins.distinct().size >= 2 && pins.all { it.matches(Regex("^sha256/[A-Za-z0-9+/]{43}=$")) }) {
             "Configure primary and backup SHA-256 SPKI certificate pins for the security backend."
         }
         val pinnerBuilder = CertificatePinner.Builder()
