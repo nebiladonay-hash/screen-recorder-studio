@@ -86,7 +86,7 @@ jobs:
           set -euo pipefail
           MANIFEST=app/src/main/AndroidManifest.xml
           APP=app/build.gradle.kts
-          ADS=app/src/main/java/com/screenrecorderstudio/app/ads/AdsController.kt
+          ADS=app/src/main/java/com/screenrecorderstudio/app/RewardManager.kt
           grep -Fq 'android:targetSdkVersion' "$MANIFEST" || true
           grep -Fq 'targetSdk = 36' "$APP"
           grep -Fq '"arm64-v8a"' "$APP"
