@@ -2186,6 +2186,7 @@ private fun RecorderHome(
                 Toast.makeText(context, "Pro upgrades are not available yet.", Toast.LENGTH_LONG).show()
             },
             onDismiss = {
+                rewardManager.cancelPendingReward()
                 rewardFeature = null
                 pendingRewardAction = null
                 rewardWallStatus = RewardWallStatus.IDLE
