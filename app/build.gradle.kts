@@ -16,6 +16,14 @@ val appVersionCode = providers.gradleProperty("VERSION_CODE").orNull?.toIntOrNul
 val appVersionName = providers.gradleProperty("VERSION_NAME").orNull ?: "1.0.0"
 val defaultPrivacyPolicyUrl = ""
 val defaultTermsOfUseUrl = ""
+val testAdmobAppId = "ca-app-pub-3940256099942544~3347511713"
+val testRewardedAdUnitId = "ca-app-pub-3940256099942544/5224354917"
+val debugAdmobAppId = providers.environmentVariable("ADMOB_APP_ID_DEBUG").orNull?.takeIf { it.isNotBlank() } ?: testAdmobAppId
+val debugRewardedAdUnitId = providers.environmentVariable("ADMOB_REWARDED_AD_UNIT_ID_DEBUG").orNull?.takeIf { it.isNotBlank() } ?: testRewardedAdUnitId
+val releaseAdmobAppId = providers.environmentVariable("ADMOB_APP_ID_RELEASE").orNull?.takeIf { it.isNotBlank() }
+val releaseRewardedAdUnitId = providers.environmentVariable("ADMOB_REWARDED_AD_UNIT_ID_RELEASE").orNull?.takeIf { it.isNotBlank() }
+val releaseAdmobEnabled = providers.environmentVariable("ADMOB_ENABLE_IN_RELEASE").orNull == "true" &&
+    !releaseAdmobAppId.isNullOrBlank() && !releaseRewardedAdUnitId.isNullOrBlank()
 require(appVersionCode > 0) { "VERSION_CODE must be a positive integer" }
 require(appVersionName.isNotBlank()) { "VERSION_NAME must not be blank" }
 
@@ -36,6 +44,9 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["admobAppId"] = testAdmobAppId
+        buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", quotedBuildConfig(testRewardedAdUnitId))
+        buildConfigField("boolean", "ADMOB_ENABLED", "false")
     }
 
     signingConfigs {
@@ -72,6 +83,10 @@ android {
         }
 
         release {
+            manifestPlaceholders["admobAppId"] = releaseAdmobAppId ?: testAdmobAppId
+            buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", quotedBuildConfig(releaseRewardedAdUnitId ?: testRewardedAdUnitId))
+            // Keep production ads disabled until real IDs and the UMP consent flow are configured.
+            buildConfigField("boolean", "ADMOB_ENABLED", releaseAdmobEnabled.toString())
             isMinifyEnabled = true
             isShrinkResources = true
             signingConfig = if (releaseSigningReady) signingConfigs.getByName("release") else null
