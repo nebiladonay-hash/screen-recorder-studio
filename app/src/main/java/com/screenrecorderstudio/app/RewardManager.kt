@@ -90,6 +90,7 @@ internal class RewardEntitlementStore {
     }
 
     fun beginRecordingSession() {
+        if (recordingSessionActive) return
         activeSessionGrants.clear()
         activeSessionGrants += pendingSessionGrants
         pendingSessionGrants.clear()
@@ -237,10 +238,7 @@ private class GoogleRewardedAdGateway(
                     var earned = false
                     ad.fullScreenContentCallback = object : FullScreenContentCallback() {
                         override fun onAdDismissedFullScreenContent() {
-                            finish(
-                                request,
-                                if (earned) RewardAdOutcome.EARNED else RewardAdOutcome.SKIPPED
-                            )
+                            if (!earned) finish(request, RewardAdOutcome.SKIPPED)
                         }
 
                         override fun onAdFailedToShowFullScreenContent(error: AdError) {
@@ -249,8 +247,11 @@ private class GoogleRewardedAdGateway(
                     }
                     try {
                         ad.show(request.activity) {
-                            // The entitlement is granted only after the SDK confirms the reward.
-                            earned = true
+                            // Commit the entitlement at the exact SDK reward callback.
+                            if (!earned) {
+                                earned = true
+                                finish(request, RewardAdOutcome.EARNED)
+                            }
                         }
                     } catch (_: Throwable) {
                         finish(request, RewardAdOutcome.FAILED)
