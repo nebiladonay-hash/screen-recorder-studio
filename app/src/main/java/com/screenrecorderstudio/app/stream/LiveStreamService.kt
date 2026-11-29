@@ -105,6 +105,8 @@ class LiveStreamService : Service(), ConnectChecker {
                 Build.VERSION.SDK_INT >= 30 && RtmpStreamPolicy.requiresMicrophoneForegroundService(audioMode)
             ) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
             val types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or microphoneType
+            // Register the declared mediaProjection foreground type before consuming the
+            // consent result with getMediaProjection() below (one result per session).
             ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), types)
 
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
