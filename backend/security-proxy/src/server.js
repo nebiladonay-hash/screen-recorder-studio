@@ -1,4 +1,6 @@
 import http from "node:http";
+import { GoogleAuth } from "google-auth-library";
+import { createIntegrityChallenge, consumeIntegrityChallenge, expectedIntegrityRequestHash, validateIntegrityPayload } from "./integrity.js";
 import { parseDeviceKeys, verifySignedRequest } from "./security.js";
 
 const PORT = Number(process.env.PORT || 8080);
@@ -15,6 +17,11 @@ const upstreamBase = process.env.UPSTREAM_API_BASE_URL
 const upstreamApiKey = process.env.UPSTREAM_API_KEY || "";
 const operations = JSON.parse(process.env.UPSTREAM_OPERATIONS_JSON || "{}");
 const deviceKeys = parseDeviceKeys(process.env.DEVICE_HMAC_KEYS_JSON || "{}");
+const integrityPackageName = process.env.PLAY_INTEGRITY_PACKAGE_NAME || "";
+const integrityCertificateSha256 = process.env.PLAY_INTEGRITY_CERT_SHA256 || "";
+const integrityRequireLicensed = process.env.PLAY_INTEGRITY_REQUIRE_LICENSED !== "false";
+const integrityRequireDevice = process.env.PLAY_INTEGRITY_REQUIRE_DEVICE !== "false";
+const googleAuth = new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/playintegrity"] });
 
 if (upstreamBase && upstreamBase.protocol !== "https:") {
   throw new Error("UPSTREAM_API_BASE_URL must use HTTPS.");
@@ -75,9 +82,68 @@ function allowRate(deviceId, nowSeconds) {
   return current.count <= MAX_REQUESTS_PER_WINDOW;
 }
 
+async function decodePlayIntegrityToken(token) {
+  const client = await googleAuth.getClient();
+  const tokenResult = await client.getAccessToken();
+  const accessToken = typeof tokenResult === "string" ? tokenResult : tokenResult?.token;
+  if (!accessToken) throw new Error("google_auth_unavailable");
+  const endpoint = "https://playintegrity.googleapis.com/v1/" + encodeURIComponent(integrityPackageName) + ":decodeIntegrityToken";
+  const result = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + accessToken, "Content-Type": "application/json" },
+    body: JSON.stringify({ integrity_token: token }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!result.ok) throw new Error("google_integrity_decode_failed");
+  const decoded = await result.json();
+  return decoded.tokenPayloadExternal;
+}
+
 const server = http.createServer(async (request, response) => {
   if (request.url === "/healthz" && request.method === "GET") {
     return sendJson(response, 200, { ok: true });
+  }
+
+  if (request.url === "/v1/integrity/challenge" && request.method === "POST") {
+    let raw;
+    try { raw = await readBody(request); } catch { return sendJson(response, 400, { error: "invalid_request_body" }); }
+    let input;
+    try { input = JSON.parse(raw.toString("utf8")); } catch { return sendJson(response, 400, { error: "invalid_json" }); }
+    try { return sendJson(response, 200, createIntegrityChallenge(input.deviceId)); }
+    catch { return sendJson(response, 400, { error: "invalid_device_id" }); }
+  }
+
+  if (request.url === "/v1/integrity/verify" && request.method === "POST") {
+    if (!integrityPackageName || !/^[a-f0-9]{64}$/i.test(integrityCertificateSha256)) {
+      return sendJson(response, 503, { error: "play_integrity_not_configured" });
+    }
+    let raw;
+    try { raw = await readBody(request); } catch { return sendJson(response, 400, { error: "invalid_request_body" }); }
+    let input;
+    try { input = JSON.parse(raw.toString("utf8")); } catch { return sendJson(response, 400, { error: "invalid_json" }); }
+    if (typeof input.integrityToken !== "string" || input.integrityToken.length < 100 || input.integrityToken.length > 20000 || typeof input.challenge !== "string" || typeof input.deviceId !== "string" || typeof input.requestHash !== "string") {
+      return sendJson(response, 400, { error: "invalid_integrity_request" });
+    }
+    if (!consumeIntegrityChallenge(input.challenge, input.deviceId)) {
+      return sendJson(response, 401, { error: "challenge_invalid_or_expired" });
+    }
+    const expectedHash = expectedIntegrityRequestHash({ packageName: integrityPackageName, deviceId: input.deviceId, challenge: input.challenge });
+    if (input.requestHash !== expectedHash) return sendJson(response, 401, { error: "request_hash_mismatch" });
+    try {
+      const payload = await decodePlayIntegrityToken(input.integrityToken);
+      const verdict = validateIntegrityPayload(payload, {
+        packageName: integrityPackageName,
+        certificateSha256: integrityCertificateSha256,
+        requireLicensed: integrityRequireLicensed,
+        requireDeviceIntegrity: integrityRequireDevice,
+      });
+      if (verdict.requestPackageName !== integrityPackageName || verdict.requestHash !== expectedHash || !verdict.appRecognized || !verdict.deviceRecognized || !verdict.licensed) {
+        return sendJson(response, 403, { error: "integrity_verdict_rejected" });
+      }
+      return sendJson(response, 200, { attested: true, appRecognized: true, deviceRecognized: true, licensed: true });
+    } catch {
+      return sendJson(response, 502, { error: "integrity_verification_unavailable" });
+    }
   }
   if (request.url !== "/v1/proxy" || request.method !== "POST") {
     return sendJson(response, 404, { error: "not_found" });
