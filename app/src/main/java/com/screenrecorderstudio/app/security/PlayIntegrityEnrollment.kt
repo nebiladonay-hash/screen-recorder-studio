@@ -5,6 +5,7 @@ import com.google.android.play.core.integrity.IntegrityManagerFactory
 import com.google.android.play.core.integrity.PrepareIntegrityTokenRequest
 import com.google.android.play.core.integrity.StandardIntegrityTokenRequest
 import com.screenrecorderstudio.app.BuildConfig
+import com.screenrecorderstudio.app.security.DeviceHmacSigner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -24,6 +25,7 @@ import java.util.UUID
 class PlayIntegrityEnrollment(context: Context) {
     private val appContext = context.applicationContext
     private val integrityManager = IntegrityManagerFactory.createStandard(appContext)
+    private val deviceHmacSigner = DeviceHmacSigner()
 
     suspend fun attestInstallation(): AttestationResult = withContext(Dispatchers.IO) {
         val cloudProjectNumber = BuildConfig.PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER.toLongOrNull()
@@ -70,11 +72,23 @@ class PlayIntegrityEnrollment(context: Context) {
                 .put("integrityToken", integrityToken)
         )
 
+        val trusted = verdict.optBoolean("attested", false) &&
+            verdict.optBoolean("appRecognized", false) &&
+            verdict.optBoolean("deviceRecognized", false) &&
+            verdict.optBoolean("licensed", false)
+        if (!trusted) error("This installation did not pass server-side Play Integrity verification.")
+
+        val provisionedKey = verdict.optString("deviceHmacKeyBase64")
+            .takeIf { it.isNotBlank() }
+            ?: error("The security server did not provision a device signing key.")
+        deviceHmacSigner.provisionKeyFromBase64(provisionedKey)
+
         AttestationResult(
             deviceId = deviceId,
-            appRecognized = verdict.optBoolean("appRecognized", false),
-            deviceRecognized = verdict.optBoolean("deviceRecognized", false),
-            licensed = verdict.optBoolean("licensed", false)
+            appRecognized = true,
+            deviceRecognized = true,
+            licensed = true,
+            hmacKeyProvisioned = deviceHmacSigner.hasProvisionedKey()
         )
     }
 
@@ -129,5 +143,5 @@ data class AttestationResult(
     val licensed: Boolean
 ) {
     val trusted: Boolean
-        get() = appRecognized && deviceRecognized && licensed
+        get() = appRecognized && deviceRecognized && licensed && hmacKeyProvisioned
 }
