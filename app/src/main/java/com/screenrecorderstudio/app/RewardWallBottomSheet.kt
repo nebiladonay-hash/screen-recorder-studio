@@ -27,7 +27,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,7 +42,6 @@ internal fun RewardWallBottomSheet(
     feature: RewardFeature,
     status: RewardWallStatus,
     onWatchAd: () -> Unit,
-    onUpgradeToPro: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -97,7 +95,7 @@ internal fun RewardWallBottomSheet(
             }
             when (status) {
                 RewardWallStatus.UNAVAILABLE -> Text(
-                    "A video is unavailable right now. Try again later or upgrade to Pro.",
+                    "A rewarded video is unavailable right now. Your feature remains locked; please try again later.",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -130,12 +128,6 @@ internal fun RewardWallBottomSheet(
                         }
                     }
                 }
-            }
-            TextButton(
-                onClick = onUpgradeToPro,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            ) {
-                Text("Upgrade to Pro", color = MaterialTheme.colorScheme.primary)
             }
         }
     }
