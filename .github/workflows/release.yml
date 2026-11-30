@@ -120,6 +120,26 @@ jobs:
             -PVERSION_CODE="$VERSION_CODE" \
             -PVERSION_NAME="$VERSION_NAME" \
             :app:bundleRelease
+      - name: Locate native debug symbols
+        shell: bash
+        run: |
+          set -euo pipefail
+          SYMBOLS="app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip"
+          if [[ -s "$SYMBOLS" ]]; then
+            echo "NATIVE_SYMBOLS_FOUND=true" >> "$GITHUB_ENV"
+            ls -lh "$SYMBOLS"
+          else
+            echo "NATIVE_SYMBOLS_FOUND=false" >> "$GITHUB_ENV"
+            echo "::warning::AGP did not emit native-debug-symbols.zip. The AAB can still be tested, but Play Console may continue showing the native-symbols warning."
+          fi
+      - name: Upload native debug symbols for Play Console
+        if: env.NATIVE_SYMBOLS_FOUND == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen-recorder-studio-native-debug-symbols
+          path: app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip
+          if-no-files-found: error
+          retention-days: 30
       - name: Verify AAB signature, bundle validity and native ABIs
         shell: bash
         run: |
