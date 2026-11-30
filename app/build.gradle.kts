@@ -111,6 +111,10 @@ android {
         }
 
         release {
+            // Ask AGP to retain full native debug symbols for Play Console crash/ANR symbolication.
+            ndk {
+                debugSymbolLevel = "FULL"
+            }
             manifestPlaceholders["admobAppId"] = releaseAdmobAppId ?: testAdmobAppId
             buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", quotedBuildConfig(releaseRewardedAdUnitId ?: testRewardedAdUnitId))
             // Release ads stay off until real IDs and the User Messaging Platform consent flow are integrated.
