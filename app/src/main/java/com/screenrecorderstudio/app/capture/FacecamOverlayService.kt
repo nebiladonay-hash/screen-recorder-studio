@@ -326,10 +326,12 @@ class FacecamOverlayService : Service() {
             kotlin.math.abs(size.width.toFloat() / size.height.toFloat() - (4f / 3f)) < 0.02f
         }
         val candidates = fourByThree.ifEmpty { sizes }
-        val best = candidates.minByOrNull { size ->
+        if (candidates.isEmpty()) return 640 to 480
+        // minBy is supported by the collection type returned by the Android camera API.
+        val best = candidates.minBy { size ->
             kotlin.math.abs(size.width - 640) + kotlin.math.abs(size.height - 480)
         }
-        return (best?.width ?: 640) to (best?.height ?: 480)
+        return best.width to best.height
     }
 
     private fun stopFacecam() {

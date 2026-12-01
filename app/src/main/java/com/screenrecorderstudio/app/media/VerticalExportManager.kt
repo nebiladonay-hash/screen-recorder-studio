@@ -348,7 +348,6 @@ class VerticalExportManager(
             Clock.DEFAULT
         )
         val encoderFactory = DefaultEncoderFactory.Builder(appContext)
-            .setEnableFormatFallback(false)
             .setRequestedVideoEncoderSettings(
                 VideoEncoderSettings.Builder()
                     .setBitrate(outputVideoBitrate)
