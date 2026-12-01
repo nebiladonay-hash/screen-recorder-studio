@@ -2306,6 +2306,7 @@ private fun RecorderSettingsScreen(
                                 ResolutionSelectorBottomSheet(
                                     selectedMode = captureQualityMode,
                                     include480p = true,
+                                    canSelect4k = canRecord4k,
                                     onSelect = { mode ->
                                         qualityMenu = false
                                         chooseQuality(mode)
