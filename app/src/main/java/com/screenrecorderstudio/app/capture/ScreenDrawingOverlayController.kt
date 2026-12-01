@@ -14,6 +14,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.provider.Settings
@@ -63,7 +64,7 @@ class ScreenDrawingOverlayController(
     private var drawingEnabled = false
     private var selectedColor = Color.RED
     private var eraserEnabled = false
-    private var eraserButton: TextView? = null
+    private var eraserButton: ImageButton? = null
 
     init {
         addTool("Red", 0xFFE53935.toInt()) { selectColor(Color.RED) }
@@ -151,17 +152,27 @@ class ScreenDrawingOverlayController(
     }
 
     private fun addEraserAction() {
-        val button = textChip("Eraser", 0xFF424248.toInt(), Color.WHITE) {
-            eraserEnabled = !eraserEnabled
-            drawingView.setEraserEnabled(eraserEnabled)
-            eraserButton?.text = if (eraserEnabled) "Erase ✓" else "Eraser"
-            eraserButton?.background = GradientDrawable().apply {
-                setColor(if (eraserEnabled) 0xFFE53935.toInt() else 0xFF424248.toInt())
+        val button = ImageButton(appContext).apply {
+            contentDescription = "Enable eraser"
+            setImageResource(android.R.drawable.ic_menu_delete)
+            setColorFilter(Color.WHITE)
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+            background = GradientDrawable().apply {
+                setColor(0xFF424248.toInt())
                 cornerRadius = dp(9).toFloat()
+            }
+            setOnClickListener {
+                eraserEnabled = !eraserEnabled
+                drawingView.setEraserEnabled(eraserEnabled)
+                contentDescription = if (eraserEnabled) "Disable eraser" else "Enable eraser"
+                background = GradientDrawable().apply {
+                    setColor(if (eraserEnabled) 0xFFE53935.toInt() else 0xFF424248.toInt())
+                    cornerRadius = dp(9).toFloat()
+                }
             }
         }
         eraserButton = button
-        toolbar.addView(button, LinearLayout.LayoutParams(dp(52), dp(34)).apply {
+        toolbar.addView(button, LinearLayout.LayoutParams(dp(38), dp(34)).apply {
             marginEnd = dp(3)
         })
     }
