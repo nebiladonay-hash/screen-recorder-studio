@@ -182,7 +182,7 @@ class FacecamOverlayService : Service() {
         val root = FrameLayout(this).apply {
             background = GradientDrawable().apply {
                 setColor(0xFF16161A.toInt())
-                if (shape == SHAPE_CIRCLE) this.shape = GradientDrawable.OVAL
+                if (shape == SHAPE_CIRCLE) this.setShape(GradientDrawable.OVAL)
                 else cornerRadius = dp(18).toFloat()
                 setStroke(dp(2), 0xCCFFFFFF.toInt())
             }
