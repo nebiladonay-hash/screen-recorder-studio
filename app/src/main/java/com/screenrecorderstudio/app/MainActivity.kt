@@ -325,7 +325,6 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 CaptureSessionState.state.collect { snapshot ->
-                    captureActive.value = snapshot.active
                     capturePaused.value = snapshot.paused
                     captureStopping.value = snapshot.stopping
                     recordingElapsedMs.value = snapshot.elapsedMs
