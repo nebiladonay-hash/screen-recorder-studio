@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -60,12 +62,15 @@ class ScreenDrawingOverlayController(
     private var attached = false
     private var drawingEnabled = false
     private var selectedColor = Color.RED
+    private var eraserEnabled = false
+    private var eraserButton: TextView? = null
 
     init {
         addTool("Red", 0xFFE53935.toInt()) { selectColor(Color.RED) }
         addTool("Yellow", 0xFFFFD54F.toInt()) { selectColor(0xFFFFD54F.toInt()) }
         addTool("Cyan", 0xFF4DD0E1.toInt()) { selectColor(0xFF4DD0E1.toInt()) }
         addAction("Undo") { drawingView.undo() }
+        addEraserAction()
         addAction("Clear") { drawingView.clear() }
         addAction("Done") { setDrawingEnabled(false) }
     }
@@ -145,6 +150,22 @@ class ScreenDrawingOverlayController(
         })
     }
 
+    private fun addEraserAction() {
+        val button = textChip("Eraser", 0xFF424248.toInt(), Color.WHITE) {
+            eraserEnabled = !eraserEnabled
+            drawingView.setEraserEnabled(eraserEnabled)
+            eraserButton?.text = if (eraserEnabled) "Erase ✓" else "Eraser"
+            eraserButton?.background = GradientDrawable().apply {
+                setColor(if (eraserEnabled) 0xFFE53935.toInt() else 0xFF424248.toInt())
+                cornerRadius = dp(9).toFloat()
+            }
+        }
+        eraserButton = button
+        toolbar.addView(button, LinearLayout.LayoutParams(dp(52), dp(34)).apply {
+            marginEnd = dp(3)
+        })
+    }
+
     private fun addAction(label: String, onClick: () -> Unit) {
         val action = textChip(label, 0xFF424248.toInt(), Color.WHITE, onClick)
         toolbar.addView(action, LinearLayout.LayoutParams(dp(if (label == "Done") 48 else 44), dp(34)).apply {
@@ -171,10 +192,20 @@ class ScreenDrawingOverlayController(
     private class DrawingView(context: Context) : View(context) {
         private data class Stroke(val path: Path, val paint: Paint)
         private val strokes = mutableListOf<Stroke>()
+        private var eraserEnabled = false
         private var currentPath: Path? = null
         private var currentPaint: Paint? = null
         private var color = Color.RED
         private val strokeWidthPx = max(3f, context.resources.displayMetrics.density * 4f)
+
+        init {
+            // CLEAR must operate on the annotation layer only, never the captured screen.
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        }
+
+        fun setEraserEnabled(enabled: Boolean) {
+            eraserEnabled = enabled
+        }
 
         fun setColor(value: Int) {
             color = value
@@ -212,6 +243,7 @@ class ScreenDrawingOverlayController(
                         strokeJoin = Paint.Join.ROUND
                         strokeWidth = strokeWidthPx
                         this.color = this@DrawingView.color
+                        xfermode = if (eraserEnabled) PorterDuffXfermode(PorterDuff.Mode.CLEAR) else null
                     }
                     currentPath = path
                     currentPaint = paint
