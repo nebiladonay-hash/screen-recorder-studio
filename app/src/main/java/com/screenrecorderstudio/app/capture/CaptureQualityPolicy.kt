@@ -12,21 +12,23 @@ internal const val MIN_4K_RAM_BYTES = 8L * 1024L * 1024L * 1024L
 
 internal object CaptureQualityPolicy {
     fun maxShortSide(mode: String, lowMemory: Boolean, thermalLimited: Boolean): Int {
-        return when (mode) {
-            "480" -> 480
-            "720", "auto" -> 720
-            "1080" -> 1080
-            "4k" -> 2160
+        return when {
+            mode == "4k" && lowMemory -> 720
+            mode == "480" -> 480
+            mode == "720" || mode == "auto" -> 720
+            mode == "1080" -> 1080
+            mode == "4k" -> 2160
             else -> 720
         }
     }
 
     fun maxLongSide(mode: String, lowMemory: Boolean, thermalLimited: Boolean): Int {
-        return when (mode) {
-            "480" -> 1066
-            "720", "auto" -> 1600
-            "1080" -> 2400
-            "4k" -> 4800
+        return when {
+            mode == "4k" && lowMemory -> 1600
+            mode == "480" -> 1066
+            mode == "720" || mode == "auto" -> 1600
+            mode == "1080" -> 2400
+            mode == "4k" -> 4800
             else -> 1600
         }
     }

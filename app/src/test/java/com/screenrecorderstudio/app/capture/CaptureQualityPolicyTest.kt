@@ -32,17 +32,21 @@ class CaptureQualityPolicyTest {
     }
 
     @Test
-    fun presets480And4kRespectThermalFallback() {
+    fun presets480And4kRespectDeviceLimits() {
         assertEquals(480, CaptureQualityPolicy.maxShortSide("480", false, false))
         assertEquals(2160, CaptureQualityPolicy.maxShortSide("4k", false, false))
-        assertEquals(2160, CaptureQualityPolicy.maxShortSide("4k", false, true))
         assertEquals(4800, CaptureQualityPolicy.maxLongSide("4k", false, false))
         assertEquals(
             "4K recording requires at least 8 GB RAM. Choose 1080p on this device.",
             CaptureQualityPolicy.unavailableReason("4k", false, false, 6L * 1024 * 1024 * 1024)
         )
+        assertEquals(
+            "4K recording is temporarily unavailable because the device is too hot. Let it cool or choose 1080p.",
+            CaptureQualityPolicy.unavailableReason("4k", false, true, 8L * 1024 * 1024 * 1024)
+        )
         assertEquals(1600, CaptureQualityPolicy.maxLongSide("720", false, false))
         assertEquals(2400, CaptureQualityPolicy.maxLongSide("1080", false, false))
+        assertEquals(720, CaptureQualityPolicy.maxShortSide("4k", true, false))
         assertEquals(1600, CaptureQualityPolicy.maxLongSide("4k", true, false))
     }
 
