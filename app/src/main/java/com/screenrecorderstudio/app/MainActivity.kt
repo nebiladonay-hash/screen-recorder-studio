@@ -165,6 +165,7 @@ private fun formatDuration(durationMs: Long): String {
 @androidx.annotation.OptIn(UnstableApi::class)
 class MainActivity : ComponentActivity() {
     private val EXTRA_START_CAPTURE_FROM_OVERLAY = "start_capture_from_overlay"
+    private val EXTRA_CAPTURE_COUNTDOWN_OVERRIDE = "capture_countdown_override"
     private val overlayRouteRequest = mutableStateOf<String?>(null)
     private val captureActive = mutableStateOf(false)
     private val startCaptureRequested = mutableStateOf(false)
@@ -183,6 +184,7 @@ class MainActivity : ComponentActivity() {
     private val captureFrameRate = mutableStateOf(30)
     private val captureBitrateMode = mutableStateOf("auto")
     private val captureCountdownSeconds = mutableStateOf(3)
+    private val captureCountdownOverride = mutableStateOf<Int?>(null)
     private val captureStorageLocation = mutableStateOf(StorageLocationPolicy.MOVIES)
     private val captureTouchIndicators = mutableStateOf(false)
     private val captureOrientationLock = mutableStateOf(false)
@@ -472,20 +474,25 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_START_CAPTURE_FROM_OVERLAY, false)) {
             startCaptureRequested.value = true
         }
+        intent.getIntExtra(EXTRA_CAPTURE_COUNTDOWN_OVERRIDE, -1).takeIf { it >= 0 }?.let {
+            captureCountdownOverride.value = it.coerceIn(0, 5)
+        }
         overlayRouteRequest.value = intent.getStringExtra(EXTRA_OPEN_OVERLAY_ROUTE)
     }
 
-    private fun launchFromFloatingControls(route: String? = null, startCapture: Boolean = false) {
+    private fun launchFromFloatingControls(route: String? = null, startCapture: Boolean = false, countdownOverrideSeconds: Int? = null) {
         hideIdleFloatingControls()
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             if (startCapture) putExtra(EXTRA_START_CAPTURE_FROM_OVERLAY, true)
+            countdownOverrideSeconds?.let { putExtra(EXTRA_CAPTURE_COUNTDOWN_OVERRIDE, it.coerceIn(0, 5)) }
             route?.let { putExtra(EXTRA_OPEN_OVERLAY_ROUTE, it) }
         }
         startActivity(launchIntent)
     }
 
-    private fun launchCaptureFromOverlay() = launchFromFloatingControls(startCapture = true)
+    private fun launchCaptureFromOverlay(countdownOverrideSeconds: Int? = null) =
+        launchFromFloatingControls(startCapture = true, countdownOverrideSeconds = countdownOverrideSeconds)
 
     private fun showIdleFloatingControls() {
         if (!floatingControlsEnabled.value || captureActive.value || captureStopping.value ||
@@ -510,7 +517,8 @@ class MainActivity : ComponentActivity() {
             onMark = {},
             onStop = {},
             recording = false,
-            onStartRecording = ::launchCaptureFromOverlay,
+            onStartRecording = { launchCaptureFromOverlay() },
+            onStartRecordingWithDelay = { seconds -> launchCaptureFromOverlay(seconds) },
             onScreenshot = { launchFromFloatingControls(OVERLAY_ROUTE_SCREENSHOT) },
             onOpenSettings = { launchFromFloatingControls(OVERLAY_ROUTE_SETTINGS) },
             onOpenLibrary = { launchFromFloatingControls(OVERLAY_ROUTE_LIBRARY) },
@@ -529,6 +537,14 @@ class MainActivity : ComponentActivity() {
                 microphoneEnabled.value = true
                 idleFloatingControls?.setMicrophoneMuted(false)
                 launchCaptureFromOverlay()
+            },
+            onStartRecordingWithMicrophoneAndDelay = { seconds ->
+                getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
+                    .putBoolean("microphone_enabled", true)
+                    .apply()
+                microphoneEnabled.value = true
+                idleFloatingControls?.setMicrophoneMuted(false)
+                launchCaptureFromOverlay(seconds)
             },
             onOpenApp = { launchFromFloatingControls() },
             onError = { message, error ->
@@ -611,6 +627,9 @@ class MainActivity : ComponentActivity() {
         rewardManager.initialize()
         val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         startCaptureRequested.value = intent?.getBooleanExtra(EXTRA_START_CAPTURE_FROM_OVERLAY, false) == true
+        intent?.getIntExtra(EXTRA_CAPTURE_COUNTDOWN_OVERRIDE, -1)?.takeIf { it >= 0 }?.let {
+            captureCountdownOverride.value = it.coerceIn(0, 5)
+        }
         overlayRouteRequest.value = intent?.getStringExtra(EXTRA_OPEN_OVERLAY_ROUTE)
         darkTheme.value = getSharedPreferences("recorder_settings", MODE_PRIVATE).getBoolean("dark_theme", true)
         val privacyPreferences = getSharedPreferences("privacy", MODE_PRIVATE)
@@ -726,6 +745,8 @@ class MainActivity : ComponentActivity() {
                         captureBitrateMode.value = normalized
                     },
                     captureCountdownSeconds = captureCountdownSeconds.value,
+                    captureCountdownOverride = captureCountdownOverride.value,
+                    onConsumeCaptureCountdownOverride = { captureCountdownOverride.value = null },
                     onCaptureCountdownChanged = { value ->
                         val normalized = value.coerceIn(0, 5).let { if (it == 1 || it == 2 || it == 4) 3 else it }
                         recorderPreferences.edit().putInt("capture_countdown_seconds", normalized).apply()
@@ -1033,6 +1054,8 @@ private fun RecorderHome(
     captureBitrateMode: String,
     onCaptureBitrateModeChanged: (String) -> Unit,
     captureCountdownSeconds: Int,
+    captureCountdownOverride: Int?,
+    onConsumeCaptureCountdownOverride: () -> Unit,
     onCaptureCountdownChanged: (Int) -> Unit,
     recordingStorageLocation: String,
     onRecordingStorageLocationChanged: (String) -> Unit,
@@ -1392,10 +1415,12 @@ private fun RecorderHome(
             openNotificationSettings()
             return
         }
-        if (captureCountdownSeconds > 0) {
-            countdownRemaining = captureCountdownSeconds
+        val countdownForThisStart = captureCountdownOverride ?: captureCountdownSeconds
+        onConsumeCaptureCountdownOverride()
+        if (countdownForThisStart > 0) {
+            countdownRemaining = countdownForThisStart
             captureScope.launch {
-                for (second in captureCountdownSeconds downTo 1) {
+                for (second in countdownForThisStart downTo 1) {
                     if (countdownRemaining != second) return@launch
                     delay(1_000L)
                     if (countdownRemaining != second) return@launch
