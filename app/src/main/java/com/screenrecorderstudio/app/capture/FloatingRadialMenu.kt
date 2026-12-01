@@ -83,6 +83,8 @@ fun FloatingRadialMenu(
     onMarker: () -> Unit,
     onStartRecording: () -> Unit,
     onStartRecordingWithMicrophone: () -> Unit,
+    onStartRecordingWithDelay: (Int) -> Unit = { onStartRecording() },
+    onStartRecordingWithMicrophoneAndDelay: (Int) -> Unit = { onStartRecordingWithMicrophone() },
     onOpenApp: () -> Unit,
     onScreenshot: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
@@ -97,29 +99,9 @@ fun FloatingRadialMenu(
     var faded by remember { mutableStateOf(false) }
     var activityTick by remember { mutableStateOf(0) }
     var startDelaySeconds by remember { mutableStateOf(0) }
-    var countdownRemaining by remember { mutableStateOf<Int?>(null) }
-    var countdownStartsWithMicrophone by remember { mutableStateOf(false) }
     fun registerInteraction() {
         faded = false
         activityTick += 1
-    }
-    LaunchedEffect(countdownRemaining) {
-        val remaining = countdownRemaining ?: return@LaunchedEffect
-        if (remaining <= 0) {
-            countdownRemaining = null
-            if (countdownStartsWithMicrophone) {
-                countdownStartsWithMicrophone = false
-                onStartRecordingWithMicrophone()
-            } else {
-                onStartRecording()
-            }
-        } else {
-            delay(1_000L)
-            countdownRemaining = remaining - 1
-        }
-    }
-    LaunchedEffect(recording) {
-        if (recording) countdownRemaining = null
     }
     LaunchedEffect(recording, expanded, activityTick) {
         if (recording && !expanded) {
@@ -335,19 +317,13 @@ fun FloatingRadialMenu(
                 offsetX = 0.dp,
                 offsetY = (-76).dp,
                 progress = progress,
-                description = if (countdownRemaining != null) "Cancel recording countdown" else "Start screen recording",
+                description = if (startDelaySeconds > 0) "Start screen recording in $startDelaySeconds seconds" else "Start screen recording",
                 icon = Icons.Filled.Circle,
                 background = RecordRed,
-                label = countdownRemaining?.toString() ?: if (startDelaySeconds > 0) "${startDelaySeconds}s" else null
+                label = if (startDelaySeconds > 0) "${startDelaySeconds}s" else null
             ) {
                 expanded = false
-                if (countdownRemaining != null) {
-                    countdownRemaining = null
-                } else if (startDelaySeconds > 0) {
-                    countdownRemaining = startDelaySeconds
-                } else {
-                    onStartRecording()
-                }
+                onStartRecordingWithDelay(startDelaySeconds)
             }
             RadialAction(
                 offsetX = 0.dp,
@@ -360,11 +336,8 @@ fun FloatingRadialMenu(
                 startDelaySeconds = when (startDelaySeconds) {
                     0 -> 3
                     3 -> 5
-                    5 -> 10
                     else -> 0
                 }
-                countdownRemaining = null
-                countdownStartsWithMicrophone = false
             }
             RadialAction(
                 offsetX = (-72).dp,
@@ -375,12 +348,7 @@ fun FloatingRadialMenu(
                 background = ActionSurface
             ) {
                 expanded = false
-                if (startDelaySeconds > 0) {
-                    countdownStartsWithMicrophone = true
-                    countdownRemaining = startDelaySeconds
-                } else {
-                    onStartRecordingWithMicrophone()
-                }
+                onStartRecordingWithMicrophoneAndDelay(startDelaySeconds)
             }
             RadialAction(
                 offsetX = 56.dp,
@@ -488,12 +456,7 @@ fun FloatingRadialMenu(
                     .then(dragModifier)
                     .clickable {
                         registerInteraction()
-                        if (countdownRemaining != null) {
-                            countdownRemaining = null
-                            countdownStartsWithMicrophone = false
-                        } else {
-                            expanded = !expanded
-                        }
+                        expanded = !expanded
                     }
                     .semantics {
                         contentDescription = if (expanded) "Close floating controls" else "Open floating controls"
@@ -509,13 +472,6 @@ fun FloatingRadialMenu(
                             text = formatElapsed(elapsedMs),
                             color = Color.White,
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    } else if (countdownRemaining != null) {
-                        Text(
-                            text = countdownRemaining.toString(),
-                            color = Color.White,
-                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
                     } else {
