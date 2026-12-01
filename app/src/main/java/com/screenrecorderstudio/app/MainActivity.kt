@@ -543,6 +543,18 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
         val permissionPrompted = preferences.getBoolean("floating_controls_permission_prompted", false)
+        if (preferences.getBoolean("floating_controls_pending_enable", false)) {
+            val granted = Settings.canDrawOverlays(this)
+            preferences.edit()
+                .putBoolean("floating_controls_pending_enable", false)
+                .putBoolean("floating_controls_enabled", granted)
+                .putBoolean("floating_controls_hidden_for_session", false)
+                .apply()
+            floatingControlsEnabled.value = granted
+            if (!granted) {
+                Toast.makeText(this, "Display over other apps permission was not granted. Floating controls remain off.", Toast.LENGTH_LONG).show()
+            }
+        }
         if (!Settings.canDrawOverlays(this)) {
             hideIdleFloatingControls()
             if (floatingControlsEnabled.value && permissionPrompted) {
@@ -611,7 +623,7 @@ class MainActivity : ComponentActivity() {
         diagnosticsEnabled.value = DiagnosticsReporter.isEnabled(this)
         DiagnosticsReporter.initializeIfConsented(this)
         val recorderPreferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
-        floatingControlsEnabled.value = recorderPreferences.getBoolean("floating_controls_enabled", true)
+        floatingControlsEnabled.value = recorderPreferences.getBoolean("floating_controls_enabled", false)
         // A user dismissal is temporary; restore the bubble on the next app launch.
         recorderPreferences.edit().putBoolean("floating_controls_hidden_for_session", false).apply()
         overlayPermissionDisclosure.value =
@@ -673,7 +685,10 @@ class MainActivity : ComponentActivity() {
                     showOverlayPermissionDisclosure = overlayPermissionDisclosure.value,
                     onEnableOverlayPermission = {
                         val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
-                        preferences.edit().putBoolean("floating_controls_permission_prompted", true).apply()
+                        preferences.edit()
+                            .putBoolean("floating_controls_permission_prompted", true)
+                            .putBoolean("floating_controls_pending_enable", true)
+                            .apply()
                         overlayPermissionDisclosure.value = false
                         runCatching {
                             startActivity(
@@ -769,16 +784,37 @@ class MainActivity : ComponentActivity() {
                         internalAudioEnabled.value = enabled
                     },
                     onEnableFloatingControls = {
-                        getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
-                            .putBoolean("floating_controls_enabled", true)
-                            .putBoolean("floating_controls_hidden_for_session", false)
-                            .apply()
-                        floatingControlsEnabled.value = true
-                        if (captureActive.value) {
-                            hideIdleFloatingControls()
-                            startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_ENABLE_OVERLAY))
+                        val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
+                        if (!Settings.canDrawOverlays(this)) {
+                            preferences.edit()
+                                .putBoolean("floating_controls_enabled", false)
+                                .putBoolean("floating_controls_permission_prompted", true)
+                                .putBoolean("floating_controls_pending_enable", true)
+                                .apply()
+                            runCatching {
+                                startActivity(
+                                    Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        Uri.parse("package:$packageName")
+                                    )
+                                )
+                            }.onFailure {
+                                preferences.edit().putBoolean("floating_controls_pending_enable", false).apply()
+                                Toast.makeText(this, "Enable Display over other apps in Android Settings to use the floating bubble.", Toast.LENGTH_LONG).show()
+                            }
                         } else {
-                            showIdleFloatingControls()
+                            preferences.edit()
+                                .putBoolean("floating_controls_enabled", true)
+                                .putBoolean("floating_controls_pending_enable", false)
+                                .putBoolean("floating_controls_hidden_for_session", false)
+                                .apply()
+                            floatingControlsEnabled.value = true
+                            if (captureActive.value) {
+                                hideIdleFloatingControls()
+                                startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_ENABLE_OVERLAY))
+                            } else {
+                                showIdleFloatingControls()
+                            }
                         }
                     },
                     onDisableFloatingControls = {
@@ -989,7 +1025,7 @@ class MainActivity : ComponentActivity() {
                     createProjectionIntent = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                             projectionManager.createScreenCaptureIntent(
-                                MediaProjectionConfig.createConfigForUserChoice()
+                                MediaProjectionConfig.createConfigForDefaultDisplay()
                             )
                         } else {
                             projectionManager.createScreenCaptureIntent()

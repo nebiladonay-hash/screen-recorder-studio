@@ -26,8 +26,8 @@ import android.os.PowerManager
 import android.os.StatFs
 import android.provider.MediaStore
 import android.util.DisplayMetrics
+import android.view.Display
 import android.view.Surface
-import android.view.WindowManager
 import com.screenrecorderstudio.app.media.StorageLocationPolicy
 import java.io.File
 
@@ -66,6 +66,7 @@ class ScreenCaptureEngine(
     private val screenshotInProgress = AtomicBoolean(false)
     private var captureWidth = 0
     private var captureHeight = 0
+    private var captureDensityDpi = context.resources.displayMetrics.densityDpi
     private val pauseLock = Any()
     private val pauseTimeline = PauseTimeline()
     private var presentationTimeUsesSystemClock: Boolean? = null
@@ -74,25 +75,6 @@ class ScreenCaptureEngine(
     @Volatile private var abortDrain = false
 
     fun outputUri(): Uri? = outputUri
-
-    /**
-     * Update the single existing virtual display after Android reports the selected
-     * app-window dimensions. Projection consent and the encoder/muxer track are kept.
-     */
-    fun resizeForCapturedContent(sourceWidth: Int, sourceHeight: Int) {
-        if (sourceWidth <= 0 || sourceHeight <= 0 || stopping.get()) return
-        val size = captureSize(sourceWidth, sourceHeight)
-        synchronized(pauseLock) {
-            if (stopping.get()) return
-            captureWidth = size.first
-            captureHeight = size.second
-            virtualDisplay?.resize(
-                size.first,
-                size.second,
-                context.resources.displayMetrics.densityDpi
-            )
-        }
-    }
 
     /**
      * Stop well before writable storage is exhausted. The service invokes this
@@ -151,7 +133,7 @@ class ScreenCaptureEngine(
                 "Screen Recorder Studio",
                 size.first,
                 size.second,
-                context.resources.displayMetrics.densityDpi,
+                captureDensityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                 inputSurface,
                 null,
@@ -522,16 +504,21 @@ class ScreenCaptureEngine(
         }
     }
 
+    /**
+     * Read the physical default-display dimensions, not the Activity's current
+     * app-window bounds. This keeps the virtual display and encoder aligned to
+     * the full screen, including system bars.
+     */
     private fun captureSize(): Pair<Int, Int> {
-        val bounds = if (Build.VERSION.SDK_INT >= 30) {
-            val wm = context.getSystemService(WindowManager::class.java)
-            wm.maximumWindowMetrics.bounds
-        } else {
-            val metrics = DisplayMetrics()
-            @Suppress("DEPRECATION")
-            (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
-            android.graphics.Rect(0, 0, metrics.widthPixels, metrics.heightPixels)
-        }
+        val display = context.getSystemService(DisplayManager::class.java)
+            .getDisplay(Display.DEFAULT_DISPLAY)
+            ?: error("The default display is unavailable for screen capture")
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        display.getRealMetrics(metrics)
+        captureDensityDpi = metrics.densityDpi.takeIf { it > 0 }
+            ?: context.resources.displayMetrics.densityDpi
+
         val memoryInfo = ActivityManager.MemoryInfo()
         context.getSystemService(ActivityManager::class.java).getMemoryInfo(memoryInfo)
         val lowMemoryDevice = memoryInfo.totalMem <= 3_500L * 1024L * 1024L
@@ -544,27 +531,7 @@ class ScreenCaptureEngine(
         val maxShortSide = CaptureQualityPolicy.maxShortSide(qualityMode, lowMemoryDevice, thermalLimited)
         val maxLongSide = CaptureQualityPolicy.maxLongSide(qualityMode, lowMemoryDevice, thermalLimited)
         return CaptureSizePolicy.fit(
-            bounds.width(), bounds.height(), maxShortSide, maxLongSide,
-            allowUpscale = qualityMode == "4k"
-        ).let { it.width to it.height }
-    }
-
-    private fun captureSize(sourceWidth: Int, sourceHeight: Int): Pair<Int, Int> {
-        val memoryInfo = ActivityManager.MemoryInfo()
-        context.getSystemService(ActivityManager::class.java).getMemoryInfo(memoryInfo)
-        val lowMemoryDevice = memoryInfo.totalMem <= 3_500L * 1024L * 1024L
-        val thermalLimited = Build.VERSION.SDK_INT >= 29 &&
-            context.getSystemService(PowerManager::class.java).currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
-        if (qualityMode == "4k") {
-            check(memoryInfo.totalMem >= MIN_4K_RAM_BYTES && !thermalLimited) {
-                "4K recording requires at least 8 GB RAM and a device that is not thermally constrained. Choose 1080p on this device."
-            }
-        }
-        return CaptureSizePolicy.fit(
-            sourceWidth,
-            sourceHeight,
-            CaptureQualityPolicy.maxShortSide(qualityMode, lowMemoryDevice, thermalLimited),
-            CaptureQualityPolicy.maxLongSide(qualityMode, lowMemoryDevice, thermalLimited),
+            metrics.widthPixels, metrics.heightPixels, maxShortSide, maxLongSide,
             allowUpscale = qualityMode == "4k"
         ).let { it.width to it.height }
     }

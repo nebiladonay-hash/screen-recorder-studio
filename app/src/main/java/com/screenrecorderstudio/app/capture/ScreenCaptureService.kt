@@ -38,7 +38,6 @@ import com.screenrecorderstudio.app.R
 class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
     private var engine: ScreenCaptureEngine? = null
-    private var pendingCapturedContentSize: Pair<Int, Int>? = null
     @Volatile private var shuttingDown = false
     private var recordingStartedAtMs = 0L
     private var paused = false
@@ -228,11 +227,15 @@ class ScreenCaptureService : Service() {
                     stopCapture(fromProjectionCallback = true)
                 }
 
+                // Keep the virtual display at the encoder's fixed full-display size.
+                // Resizing only the VirtualDisplay here (without recreating the codec
+                // input surface and muxer track) creates a smaller picture with black
+                // padding in the encoded frame. Default-display consent avoids app-window
+                // capture; orientation changes are intentionally not applied mid-track.
                 override fun onCapturedContentResize(width: Int, height: Int) {
-                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
-                    if (width <= 0 || height <= 0) return
-                    pendingCapturedContentSize = width to height
-                    engine?.resizeForCapturedContent(width, height)
+                    if (width > 0 && height > 0) {
+                        Log.d(TAG, "Captured display size changed to ${width}x${height}; retaining encoder dimensions")
+                    }
                 }
             }, android.os.Handler(mainLooper))
             val qualityMode = intent.getStringExtra(EXTRA_QUALITY_MODE) ?: "auto"
@@ -241,9 +244,6 @@ class ScreenCaptureService : Service() {
             engine = ScreenCaptureEngine(
                 this, activeProjection, captureMicrophone, qualityMode, frameRate, bitrateMode, captureInternalAudio
             ).also { it.start() }
-            pendingCapturedContentSize?.let { (width, height) ->
-                engine?.resizeForCapturedContent(width, height)
-            }
             microphoneMuted = false
             internalAudioMuted = false
             recordingStartedAtMs = monotonicMs()

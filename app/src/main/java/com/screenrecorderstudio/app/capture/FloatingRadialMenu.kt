@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VolumeOff
@@ -131,136 +130,14 @@ fun FloatingRadialMenu(
     Box(
         modifier = Modifier
             .size(
-                width = if (recording) if (expanded) 244.dp else 156.dp else if (expanded) 224.dp else 56.dp,
-                height = if (recording && expanded) 272.dp else if (expanded) 264.dp else 56.dp
+                width = if (recording) 148.dp else if (expanded) 224.dp else 48.dp,
+                height = if (recording) 40.dp else if (expanded) 264.dp else 48.dp
             )
             .onSizeChanged { onWindowSizeChanged(it.width, it.height) },
         contentAlignment = Alignment.Center
     ) {
-        if (recording) {
-            RadialAction(
-                offsetX = 0.dp,
-                offsetY = (-56).dp,
-                progress = progress,
-                description = if (paused) "Resume recording" else "Pause recording",
-                icon = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                background = ActionSurface
-            ) {
-                if (paused) onResume() else onPause()
-                expanded = false
-            }
-            RadialAction(
-                offsetX = 56.dp,
-                offsetY = 0.dp,
-                progress = progress,
-                description = "Stop and save recording",
-                icon = Icons.Filled.Stop,
-                background = RecordRed
-            ) {
-                expanded = false
-                onStop()
-            }
-            RadialAction(
-                offsetX = (-56).dp,
-                offsetY = 0.dp,
-                progress = progress,
-                description = "Add recording marker",
-                icon = Icons.Filled.Flag,
-                background = ActionSurface
-            ) {
-                onMarker()
-                expanded = false
-            }
-            RadialAction(
-                offsetX = (-56).dp,
-                offsetY = (-56).dp,
-                progress = progress,
-                description = if (!microphoneAvailable) {
-                    "Microphone was not enabled when this recording started"
-                } else if (microphoneMuted) {
-                    "Unmute microphone"
-                } else {
-                    "Mute microphone"
-                },
-                icon = if (!microphoneAvailable || microphoneMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
-                background = ActionSurface,
-                enabled = microphoneAvailable
-            ) {
-                if (microphoneAvailable) {
-                    onMicrophoneToggle()
-                    expanded = false
-                }
-            }
-            if (internalAudioAvailable) {
-                RadialAction(
-                    offsetX = 56.dp,
-                    offsetY = (-56).dp,
-                    progress = progress,
-                    description = if (internalAudioMuted) "Unmute app audio" else "Mute app audio",
-                    icon = if (internalAudioMuted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-                    background = ActionSurface
-                ) {
-                    onInternalAudioToggle()
-                    expanded = false
-                }
-            }
-            RadialAction(
-                offsetX = 80.dp,
-                offsetY = (-80).dp,
-                progress = progress,
-                description = "Toggle facecam overlay",
-                icon = Icons.Filled.Videocam,
-                background = ActionSurface
-            ) {
-                expanded = false
-                onFacecamToggle()
-            }
-            RadialAction(
-                offsetX = (-80).dp,
-                offsetY = (-80).dp,
-                progress = progress,
-                description = "Draw on screen",
-                icon = Icons.Filled.Brush,
-                background = ActionSurface
-            ) {
-                expanded = false
-                onDrawScreen()
-            }
-            RadialAction(
-                offsetX = 56.dp,
-                offsetY = 56.dp,
-                progress = progress,
-                description = "Discard recording",
-                icon = Icons.Filled.Delete,
-                background = RecordRed
-            ) {
-                expanded = false
-                onDiscard()
-            }
-            RadialAction(
-                offsetX = (-56).dp,
-                offsetY = 56.dp,
-                progress = progress,
-                description = "Open Screen Recorder Studio",
-                icon = Icons.Filled.VideoLibrary,
-                background = ActionSurface
-            ) {
-                expanded = false
-                onOpenApp()
-            }
-            RadialAction(
-                offsetX = 0.dp,
-                offsetY = 112.dp,
-                progress = progress,
-                description = "Take screenshot",
-                icon = Icons.Filled.CameraAlt,
-                background = ActionSurface
-            ) {
-                expanded = false
-                onScreenshot()
-            }
-        } else {
-            // AZ-style toolbox: Screenshot, Camera/Facecam and Brush are directly available.
+        if (!recording) {
+            // Keep the compact idle launcher and its existing quick-start actions.
             RadialAction(offsetX = (-72).dp, offsetY = (-28).dp, progress = progress,
                 description = "Take screenshot", icon = Icons.Filled.CameraAlt, background = ActionSurface) {
                 expanded = false
@@ -291,118 +168,101 @@ fun FloatingRadialMenu(
                 expanded = false
                 onFacecamToggle()
             }
-        }
-
-        if (recording && !expanded) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(48.dp)
+                    .then(dragModifier)
+                    .clickable { expanded = !expanded }
+                    .semantics {
+                        contentDescription = if (expanded) "Close floating controls" else "Open floating controls"
+                    },
+                shape = CircleShape,
+                color = RecordRed,
+                shadowElevation = 5.dp,
+                tonalElevation = 0.dp
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (expanded) Icons.Filled.Close else Icons.Filled.Videocam,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+            }
+        } else {
+            // Recording toolbar: exactly four direct actions, with no timer or
+            // secondary radial menu. The pill itself remains draggable.
             Surface(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .then(dragModifier)
                     .semantics { contentDescription = "Recording controls" },
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(24.dp),
                 color = WaterGlass,
-                shadowElevation = 4.dp,
+                shadowElevation = 3.dp,
                 tonalElevation = 0.dp
             ) {
                 Row(
-                    modifier = Modifier.padding(start = 13.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Brush,
-                        contentDescription = "Draw on screen",
-                        tint = Color.White,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clickable {
-                                onDrawScreen()
-                            }
+                    CompactControl(
+                        description = if (!microphoneAvailable) "Microphone unavailable" else if (microphoneMuted) "Unmute microphone" else "Mute microphone",
+                        icon = if (!microphoneAvailable || microphoneMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
+                        enabled = microphoneAvailable,
+                        onClick = onMicrophoneToggle
                     )
                     Spacer(Modifier.size(5.dp))
-                    Text(
-                        text = formatElapsed(elapsedMs),
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable {
-
-                            expanded = true
-                        }
+                    CompactControl(
+                        description = "Draw on screen",
+                        icon = Icons.Filled.Brush,
+                        onClick = onDrawScreen
                     )
-                    Spacer(Modifier.size(10.dp))
-                    Surface(
-                        modifier = Modifier.size(34.dp).clickable {
-
-                            if (paused) onResume() else onPause()
-                        },
-                        shape = CircleShape,
-                        color = ActionSurface
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                                contentDescription = if (paused) "Resume recording" else "Pause recording",
-                                tint = Color.White,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
-                    Spacer(Modifier.size(7.dp))
-                    Surface(
-                        modifier = Modifier.size(34.dp).clickable {
-
-                            onStop()
-                        },
-                        shape = CircleShape,
-                        color = RecordRed
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Filled.Stop,
-                                contentDescription = "Stop and save recording",
-                                tint = Color.White,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
+                    Spacer(Modifier.size(5.dp))
+                    CompactControl(
+                        description = if (paused) "Resume recording" else "Pause recording",
+                        icon = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                        onClick = { if (paused) onResume() else onPause() }
+                    )
+                    Spacer(Modifier.size(5.dp))
+                    CompactControl(
+                        description = "Stop and save recording",
+                        icon = Icons.Filled.Stop,
+                        background = RecordRed,
+                        onClick = onStop
+                    )
                 }
             }
-        } else {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(56.dp)
-                    .then(dragModifier)
-                    .clickable {
+        }
+    }
+}
 
-                        expanded = !expanded
-                    }
-                    .semantics {
-                        contentDescription = if (expanded) "Close floating controls" else "Open floating controls"
-                    },
-                shape = CircleShape,
-                color = if (recording) WaterGlass else RecordRed,
-                shadowElevation = if (recording) 3.dp else 6.dp,
-                tonalElevation = 0.dp
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (recording) {
-                        Text(
-                            text = formatElapsed(elapsedMs),
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    } else {
-                        Icon(
-                            imageVector = if (expanded) Icons.Filled.Close else Icons.Filled.Videocam,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(23.dp)
-                        )
-                    }
-                }
-            }
+@Composable
+private fun CompactControl(
+    description: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    enabled: Boolean = true,
+    background: Color = ActionSurface,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .size(28.dp)
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = description },
+        shape = CircleShape,
+        color = if (enabled) background else ActionSurface.copy(alpha = 0.45f),
+        shadowElevation = 0.dp
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(16.dp)
+            )
         }
     }
 }

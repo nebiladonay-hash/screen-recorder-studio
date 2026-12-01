@@ -87,7 +87,7 @@ class FacecamOverlayService : Service() {
         }
         try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
-            showShapeChooser()
+            selectShape(SHAPE_CIRCLE)
         } catch (error: Exception) {
             sendFacecamError(error.message ?: "Facecam could not start.")
             stopFacecam()
@@ -229,8 +229,8 @@ class FacecamOverlayService : Service() {
             }
         }
         val params = WindowManager.LayoutParams(
-            if (shape == SHAPE_CIRCLE) dp(108) else dp(120),
-            if (shape == SHAPE_CIRCLE) dp(108) else dp(90),
+            if (shape == SHAPE_CIRCLE) dp(92) else dp(120),
+            if (shape == SHAPE_CIRCLE) dp(92) else dp(90),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
