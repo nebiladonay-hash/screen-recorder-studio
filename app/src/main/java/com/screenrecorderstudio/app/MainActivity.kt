@@ -623,7 +623,7 @@ class MainActivity : ComponentActivity() {
         diagnosticsEnabled.value = DiagnosticsReporter.isEnabled(this)
         DiagnosticsReporter.initializeIfConsented(this)
         val recorderPreferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
-        floatingControlsEnabled.value = recorderPreferences.getBoolean("floating_controls_enabled", false)
+        floatingControlsEnabled.value = recorderPreferences.getBoolean("floating_controls_enabled", true)
         // A user dismissal is temporary; restore the bubble on the next app launch.
         recorderPreferences.edit().putBoolean("floating_controls_hidden_for_session", false).apply()
         overlayPermissionDisclosure.value =
