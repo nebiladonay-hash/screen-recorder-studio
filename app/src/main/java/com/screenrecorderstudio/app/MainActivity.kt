@@ -826,6 +826,7 @@ class MainActivity : ComponentActivity() {
                     termsOfUseUrl = BuildConfig.TERMS_OF_USE_URL,
                     onCancelExport = { cancelVerticalExport() },
                     canExport4k = canExport4k(),
+                    canRecord4k = canExport4k(),
                     facecamEnabled = facecamEnabled.value,
                     onFacecamEnabledChanged = { enabled ->
                         try {
@@ -1027,6 +1028,7 @@ private fun RecorderHome(
     microphoneEnabled: Boolean,
     internalAudioEnabled: Boolean,
     captureQualityMode: String,
+    canRecord4k: Boolean,
     captureFrameRate: Int,
     onCaptureFrameRateChanged: (Int) -> Unit,
     captureBitrateMode: String,
@@ -1053,6 +1055,7 @@ private fun RecorderHome(
     onDismissExportError: () -> Unit,
     onCancelExport: () -> Unit,
     canExport4k: Boolean,
+    canRecord4k: Boolean,
     facecamEnabled: Boolean,
     onFacecamEnabledChanged: (Boolean) -> Unit,
     liveCaptionsEnabled: Boolean,
@@ -1759,6 +1762,7 @@ private fun RecorderHome(
             internalAudioEnabled = internalAudioEnabled,
             onInternalAudioEnabledChanged = onInternalAudioEnabledChanged,
             captureQualityMode = captureQualityMode,
+            canRecord4k = canRecord4k,
             captureFrameRate = captureFrameRate,
             onCaptureFrameRateChanged = onCaptureFrameRateChanged,
             captureBitrateMode = captureBitrateMode,
@@ -1945,6 +1949,7 @@ private fun RecorderHome(
                                     if (showQualityMenu) {
                                         ResolutionSelectorBottomSheet(
                                             selectedMode = captureQualityMode,
+                                            canSelect4k = canRecord4k,
                                             onSelect = { mode ->
                                                 showQualityMenu = false
                                                 chooseCaptureQuality(mode)
