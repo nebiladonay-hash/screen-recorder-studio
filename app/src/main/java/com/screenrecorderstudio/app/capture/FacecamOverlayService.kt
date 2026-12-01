@@ -78,6 +78,7 @@ class FacecamOverlayService : Service() {
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ||
             !android.provider.Settings.canDrawOverlays(this)
         ) {
+            sendFacecamError("Allow camera and Display over other apps permissions to use facecam.")
             sendFacecamState(false)
             stopSelf()
             return
@@ -85,7 +86,8 @@ class FacecamOverlayService : Service() {
         try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
             showShapeChooser()
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            sendFacecamError(error.message ?: "Facecam could not start.")
             stopFacecam()
         }
     }
@@ -161,7 +163,8 @@ class FacecamOverlayService : Service() {
             } ?: error("No front-facing camera is available")
             cameraId = frontId
             if (textureView?.isAvailable == true) openCamera(frontId)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            sendFacecamError(error.message ?: "The facecam preview could not be opened.")
             stopFacecam()
         }
     }
@@ -255,11 +258,13 @@ class FacecamOverlayService : Service() {
                 override fun onDisconnected(camera: CameraDevice) {
                     camera.close()
                     if (cameraDevice === camera) cameraDevice = null
+                    sendFacecamError("The front camera disconnected.")
                     stopFacecam()
                 }
                 override fun onError(camera: CameraDevice, error: Int) {
                     camera.close()
                     if (cameraDevice === camera) cameraDevice = null
+                    sendFacecamError("Android could not open the front camera (camera error $error).")
                     stopFacecam()
                 }
             }, main)
@@ -288,14 +293,19 @@ class FacecamOverlayService : Service() {
                     if (cameraDevice !== camera) { session.close(); return }
                     captureSession = session
                     runCatching { session.setRepeatingRequest(request.build(), null, main) }
-                        .onFailure { stopFacecam() }
+                        .onFailure {
+                            sendFacecamError(it.message ?: "The facecam preview could not start.")
+                            stopFacecam()
+                        }
                 }
                 override fun onConfigureFailed(session: CameraCaptureSession) {
                     session.close()
+                    sendFacecamError("The camera does not support the selected facecam preview.")
                     stopFacecam()
                 }
             }, main)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            sendFacecamError(error.message ?: "The facecam preview could not be configured.")
             stopFacecam()
         }
     }
@@ -348,6 +358,13 @@ class FacecamOverlayService : Service() {
             .createNotificationChannel(NotificationChannel(CHANNEL_ID, "Facecam overlay", NotificationManager.IMPORTANCE_LOW))
     }
 
+    private fun sendFacecamError(message: String) {
+        sendBroadcast(
+            Intent(ACTION_ERROR).setPackage(packageName)
+                .putExtra(EXTRA_ERROR, message)
+        )
+    }
+
     private fun sendFacecamState(active: Boolean) {
         sendBroadcast(
             Intent(ACTION_STATE_CHANGED).setPackage(packageName)
@@ -368,6 +385,8 @@ class FacecamOverlayService : Service() {
         const val ACTION_TOGGLE = "com.screenrecorderstudio.app.capture.FACECAM_TOGGLE"
         const val ACTION_QUERY_STATE = "com.screenrecorderstudio.app.capture.FACECAM_QUERY_STATE"
         const val ACTION_STATE_CHANGED = "com.screenrecorderstudio.app.capture.FACECAM_STATE_CHANGED"
+        const val ACTION_ERROR = "com.screenrecorderstudio.app.capture.FACECAM_ERROR"
+        const val EXTRA_ERROR = "facecam_error"
         const val EXTRA_ACTIVE = "facecam_active"
         const val SHAPE_CIRCLE = "circle"
         const val SHAPE_RECTANGLE = "rectangle"
