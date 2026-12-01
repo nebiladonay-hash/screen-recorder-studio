@@ -64,7 +64,7 @@ class FacecamOverlayService : Service() {
         when (intent?.action) {
             ACTION_START -> startFacecam()
             ACTION_STOP -> stopFacecam()
-            ACTION_TOGGLE -> if (attached) stopFacecam() else startFacecam()
+            ACTION_TOGGLE -> if (attached || shapeChooserView != null) stopFacecam() else startFacecam()
         }
         return START_NOT_STICKY
     }
@@ -165,7 +165,7 @@ class FacecamOverlayService : Service() {
         val root = FrameLayout(this).apply {
             background = GradientDrawable().apply {
                 setColor(0xFF16161A.toInt())
-                if (shape == SHAPE_CIRCLE) shape = GradientDrawable.OVAL
+                if (shape == SHAPE_CIRCLE) this.shape = GradientDrawable.OVAL
                 else cornerRadius = dp(18).toFloat()
                 setStroke(dp(2), 0xCCFFFFFF.toInt())
             }
