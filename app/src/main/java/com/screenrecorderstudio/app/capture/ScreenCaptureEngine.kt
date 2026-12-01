@@ -49,7 +49,7 @@ class ScreenCaptureEngine(
     private val bitrateMode: String = "auto",
     private val captureInternalAudio: Boolean = false
 ) {
-    private val frameRate = CaptureQualityPolicy.normalizeFrameRate(requestedFrameRate)
+    private var frameRate = CaptureQualityPolicy.normalizeFrameRate(requestedFrameRate)
     private var codec: MediaCodec? = null
     private var inputSurface: Surface? = null
     private var virtualDisplay: VirtualDisplay? = null
@@ -98,6 +98,7 @@ class ScreenCaptureEngine(
         captureWidth = size.first
         captureHeight = size.second
         val encoderName = encoder.codecName
+        frameRate = encoder.frameRate
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, "ScreenRecording_${System.currentTimeMillis()}.mp4")
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
@@ -541,7 +542,7 @@ class ScreenCaptureEngine(
         return dimensions.width to dimensions.height
     }
 
-    private data class EncoderConfig(val codecName: String, val width: Int, val height: Int)
+    private data class EncoderConfig(val codecName: String, val width: Int, val height: Int, val frameRate: Int)
 
     private data class HardwareAvcEncoder(
         val info: MediaCodecInfo,
@@ -570,49 +571,62 @@ class ScreenCaptureEngine(
             }
         }
 
-        // Try the exact requested dimensions first, then progressively smaller
-        // aspect-ratio-preserving sizes. Every candidate is aligned to the specific
-        // encoder's width/height requirements before querying its capabilities.
-        val scales = (20 downTo 6).map { it / 20.0 }
-        for (scale in scales) {
+        fun findSupported(frameRate: Int, includeSafeFallback: Boolean): EncoderConfig? {
+            // Search in 1% increments for the highest supported size close to the
+            // requested dimensions. All dimensions are aligned per encoder and
+            // candidates with visible aspect-ratio distortion are rejected.
+            for (step in 100 downTo 20) {
+                val scale = step / 100.0
+                for (encoder in hardwareEncoders) {
+                    val caps = encoder.capabilities
+                    val candidateWidth = EncoderSizePolicy.alignDown(
+                        (width * scale).toInt(), caps.widthAlignment
+                    )
+                    val candidateHeight = EncoderSizePolicy.alignDown(
+                        (height * scale).toInt(), caps.heightAlignment
+                    )
+                    if (candidateWidth < 2 || candidateHeight < 2) continue
+                    if (!EncoderSizePolicy.preservesAspectRatio(width, height, candidateWidth, candidateHeight)) continue
+                    val supported = runCatching {
+                        caps.areSizeAndRateSupported(candidateWidth, candidateHeight, frameRate.toDouble())
+                    }.getOrDefault(false)
+                    if (supported) {
+                        return EncoderConfig(encoder.info.name, candidateWidth, candidateHeight, frameRate)
+                    }
+                }
+            }
+
+            if (!includeSafeFallback) return null
+
+            // Last-resort conventional 720p fallback. Keep the source orientation:
+            // portrait uses 720x1280, landscape uses 1280x720. A 60/24 fps request
+            // is reduced to 30 fps for this safety fallback.
+            val fallback = if (height >= width) 720 to 1280 else 1280 to 720
             for (encoder in hardwareEncoders) {
                 val caps = encoder.capabilities
-                val candidateWidth = EncoderSizePolicy.alignDown(
-                    (width * scale).toInt(), caps.widthAlignment
-                )
-                val candidateHeight = EncoderSizePolicy.alignDown(
-                    (height * scale).toInt(), caps.heightAlignment
-                )
-                if (candidateWidth < 2 || candidateHeight < 2) continue
-                if (!EncoderSizePolicy.preservesAspectRatio(width, height, candidateWidth, candidateHeight)) continue
+                val fallbackWidth = EncoderSizePolicy.alignDown(fallback.first, caps.widthAlignment)
+                val fallbackHeight = EncoderSizePolicy.alignDown(fallback.second, caps.heightAlignment)
+                if (fallbackWidth < 2 || fallbackHeight < 2) continue
                 val supported = runCatching {
-                    caps.areSizeAndRateSupported(
-                        candidateWidth, candidateHeight, requestedFrameRate.toDouble()
-                    )
+                    caps.areSizeAndRateSupported(fallbackWidth, fallbackHeight, frameRate.toDouble())
                 }.getOrDefault(false)
-                if (supported) return EncoderConfig(encoder.info.name, candidateWidth, candidateHeight)
+                if (supported) {
+                    return EncoderConfig(encoder.info.name, fallbackWidth, fallbackHeight, frameRate)
+                }
             }
+            return null
         }
 
-        // Last-resort conventional 720p fallback. Keep the source orientation so
-        // portrait captures use 720x1280 and landscape captures use 1280x720.
-        val fallback = if (height >= width) 720 to 1280 else 1280 to 720
-        for (encoder in hardwareEncoders) {
-            val caps = encoder.capabilities
-            val fallbackWidth = EncoderSizePolicy.alignDown(fallback.first, caps.widthAlignment)
-            val fallbackHeight = EncoderSizePolicy.alignDown(fallback.second, caps.heightAlignment)
-            if (fallbackWidth < 2 || fallbackHeight < 2) continue
-            val supported = runCatching {
-                caps.areSizeAndRateSupported(
-                    fallbackWidth, fallbackHeight, requestedFrameRate.toDouble()
-                )
-            }.getOrDefault(false)
-            if (supported) return EncoderConfig(encoder.info.name, fallbackWidth, fallbackHeight)
+        findSupported(requestedFrameRate, includeSafeFallback = false)?.let { return it }
+        if (requestedFrameRate != 30) {
+            findSupported(30, includeSafeFallback = true)?.let { return it }
+        } else {
+            findSupported(30, includeSafeFallback = true)?.let { return it }
         }
 
         error(
             "This device's hardware H.264 encoder cannot record the display at $requestedFrameRate fps, " +
-                "including aligned lower-resolution and 720p fallback sizes. Choose a lower frame rate or try again."
+                "including aligned lower-resolution candidates and a 720p30 fallback. Try again after closing other apps."
         )
     }
 
