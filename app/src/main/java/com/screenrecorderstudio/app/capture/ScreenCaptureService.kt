@@ -616,6 +616,7 @@ class ScreenCaptureService : Service() {
     }
 
     private fun sendCaptureState(active: Boolean, isPaused: Boolean, isStopping: Boolean = false) {
+        CaptureSessionState.publish(active, isPaused, isStopping, activeElapsedMs())
         sendBroadcast(
             Intent(ACTION_STATE_CHANGED).setPackage(packageName)
                 .putExtra(EXTRA_ACTIVE, active)

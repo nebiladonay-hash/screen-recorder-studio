@@ -132,6 +132,9 @@ import com.screenrecorderstudio.app.stream.RtmpStreamPolicy
 import com.screenrecorderstudio.app.ui.theme.ScreenRecorderTheme
 import androidx.media3.common.util.UnstableApi
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import com.screenrecorderstudio.app.capture.CaptureSessionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -319,6 +322,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                CaptureSessionState.state.collect { snapshot ->
+                    captureActive.value = snapshot.active
+                    capturePaused.value = snapshot.paused
+                    captureStopping.value = snapshot.stopping
+                    recordingElapsedMs.value = snapshot.elapsedMs
+                }
+            }
+        }
         ContextCompat.registerReceiver(
             this,
             captureStateReceiver,
