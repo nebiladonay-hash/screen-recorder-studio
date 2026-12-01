@@ -66,7 +66,6 @@ fun FloatingRadialMenu(
     microphoneMuted: Boolean,
     internalAudioAvailable: Boolean = false,
     internalAudioMuted: Boolean = false,
-    elapsedMs: Long,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onStop: () -> Unit,
@@ -314,9 +313,4 @@ private fun BoxScope.RadialAction(
             }
         }
     }
-}
-
-private fun formatElapsed(milliseconds: Long): String {
-    val seconds = (milliseconds / 1000L).coerceAtLeast(0L)
-    return "%02d:%02d".format(seconds / 60L, seconds % 60L)
 }

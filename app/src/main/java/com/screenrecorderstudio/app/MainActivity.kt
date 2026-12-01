@@ -623,6 +623,10 @@ class MainActivity : ComponentActivity() {
         diagnosticsEnabled.value = DiagnosticsReporter.isEnabled(this)
         DiagnosticsReporter.initializeIfConsented(this)
         val recorderPreferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
+        // Enable the idle bubble by default on a clean install. A saved false value remains an explicit user opt-out.
+        if (!recorderPreferences.contains("floating_controls_enabled")) {
+            recorderPreferences.edit().putBoolean("floating_controls_enabled", true).apply()
+        }
         floatingControlsEnabled.value = recorderPreferences.getBoolean("floating_controls_enabled", true)
         // A user dismissal is temporary; restore the bubble on the next app launch.
         recorderPreferences.edit().putBoolean("floating_controls_hidden_for_session", false).apply()

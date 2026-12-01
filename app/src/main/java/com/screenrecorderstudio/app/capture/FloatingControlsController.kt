@@ -90,7 +90,6 @@ class FloatingControlsController(
     private var pausedState by mutableStateOf(false)
     private var microphoneMutedState by mutableStateOf(false)
     private var internalAudioMutedState by mutableStateOf(false)
-    private var elapsedMsState by mutableStateOf(0L)
     private var overlayWidthPx = 0
     private var overlayHeightPx = 0
     private var configurationCallbacksRegistered = false
@@ -129,7 +128,6 @@ class FloatingControlsController(
                     microphoneMuted = microphoneMutedState,
                     internalAudioAvailable = internalAudioAvailable,
                     internalAudioMuted = internalAudioMutedState,
-                    elapsedMs = elapsedMsState,
                     onPause = onPause,
                     onResume = onResume,
                     onStop = onStop,
@@ -208,10 +206,6 @@ class FloatingControlsController(
 
     fun setInternalAudioMuted(value: Boolean) {
         internalAudioMutedState = value
-    }
-
-    fun setElapsedMs(value: Long) {
-        elapsedMsState = value
     }
 
     fun hide() {

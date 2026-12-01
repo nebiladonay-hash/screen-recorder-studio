@@ -76,7 +76,6 @@ class ScreenCaptureService : Service() {
                     return
                 }
                 if (floatingControls?.isVisible() != true) showFloatingControlsIfAllowed()
-                floatingControls?.setElapsedMs(activeElapsedMs())
                 sendCaptureState(true, paused)
                 mainHandler.postDelayed(this, 1_000L)
             }
@@ -538,7 +537,6 @@ class ScreenCaptureService : Service() {
         controller.setPaused(paused)
         controller.setMicrophoneMuted(microphoneMuted)
         controller.setInternalAudioMuted(internalAudioMuted)
-        controller.setElapsedMs(activeElapsedMs())
         floatingControls = if (controller.show()) controller else null
     }
 
