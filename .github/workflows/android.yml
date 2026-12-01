@@ -213,6 +213,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Upload installable staging APK for side-by-side device testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen-recorder-studio-staging
+          path: app/build/outputs/apk/staging/app-staging.apk
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload validated debug App Bundle
         uses: actions/upload-artifact@v4
         with:
