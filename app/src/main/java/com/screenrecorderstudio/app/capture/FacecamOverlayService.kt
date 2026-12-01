@@ -269,7 +269,8 @@ class FacecamOverlayService : Service() {
                     stopFacecam()
                 }
             }, main)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            sendFacecamError(error.message ?: "Android could not open the front camera.")
             stopFacecam()
         }
     }
