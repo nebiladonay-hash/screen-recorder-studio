@@ -111,6 +111,14 @@ class FacecamOverlayService : Service() {
             choices.addView(shapeChoice("Rectangle") { selectShape(SHAPE_RECTANGLE) },
                 LinearLayout.LayoutParams(dp(104), dp(42)))
             addView(choices)
+            addView(TextView(this@FacecamOverlayService).apply {
+                text = "Cancel"
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setTextColor(0xFFBDBDC5.toInt())
+                setPadding(dp(12), dp(8), dp(12), dp(2))
+                setOnClickListener { stopFacecam() }
+            })
         }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
