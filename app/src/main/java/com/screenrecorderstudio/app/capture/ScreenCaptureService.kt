@@ -254,9 +254,13 @@ class ScreenCaptureService : Service() {
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
             if (captureTouchIndicators) enableTouchIndicatorsForSession()
             if (captureOrientationLock) enableOrientationLockForSession()
-            // Keep the screen clear once capture begins. The ongoing notification offers
-            // a deliberate "Show controls" action for users who need the floating menu.
-            hideFloatingControls()
+            // Keep the configured floating toolbar available during recording. Users
+            // who hid it for this session can still restore it from the ongoing notification.
+            if (intent.getBooleanExtra(EXTRA_SHOW_FLOATING_CONTROLS, false)) {
+                showFloatingControlsIfAllowed()
+            } else {
+                hideFloatingControls()
+            }
             sendCaptureState(true, false)
             mainHandler.removeCallbacks(elapsedTicker)
             mainHandler.postDelayed(elapsedTicker, 1_000L)
@@ -784,6 +788,7 @@ class ScreenCaptureService : Service() {
         const val EXTRA_QUALITY_MODE = "capture_quality_mode"
         const val EXTRA_FRAME_RATE = "capture_frame_rate"
         const val EXTRA_BITRATE_MODE = "capture_bitrate_mode"
+        const val EXTRA_SHOW_FLOATING_CONTROLS = "show_floating_controls"
         private const val CHANNEL_ID = "screen_recording"
         private const val PREFERENCES = "recorder_settings"
         private const val KEY_FLOATING_CONTROLS = "floating_controls_enabled"
