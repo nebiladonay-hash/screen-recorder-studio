@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 internal fun ResolutionSelectorBottomSheet(
     selectedMode: String,
     include480p: Boolean = false,
+    canSelect4k: Boolean = true,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -55,17 +56,17 @@ internal fun ResolutionSelectorBottomSheet(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold
             )
-            ResolutionOption("Auto", "Up to 720p, based on your device", "auto", selectedMode, false, onSelect)
+            ResolutionOption("Auto", "Adaptive HD · balanced detail and storage use", "auto", selectedMode, false, onSelect)
             if (include480p) {
                 ResolutionOption("480p", "Smaller files and lower storage use", "480", selectedMode, false, onSelect)
             }
-            ResolutionOption("720p", "HD quality", "720", selectedMode, false, onSelect)
+            ResolutionOption("720p", "HD · smaller files and lower storage use", "720", selectedMode, false, onSelect)
             androidx.compose.material3.HorizontalDivider(
                 modifier = Modifier.padding(vertical = 8.dp),
                 color = MaterialTheme.colorScheme.outlineVariant
             )
-            ResolutionOption("1080p", "Full HD · Unlock with a short video", "1080", selectedMode, true, onSelect)
-            ResolutionOption("4K", "Ultra HD · Device support required", "4k", selectedMode, true, onSelect)
+            ResolutionOption("1080p", "Full HD · 2.25× the pixel detail of 720p · unlock with a short video", "1080", selectedMode, true, onSelect)
+            ResolutionOption("4K", if (canSelect4k) "4K · 4× the pixel detail of 1080p · unlock with a short video" else "Unavailable: this device needs at least 8 GB RAM and sufficient thermal headroom", "4k", selectedMode, true, onSelect, enabled = canSelect4k)
             Spacer(Modifier.size(8.dp))
         }
     }
@@ -78,18 +79,19 @@ private fun ResolutionOption(
     mode: String,
     selectedMode: String,
     premium: Boolean,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    enabled: Boolean = true
 ) {
     val selected = selectedMode == mode
     Row(
         modifier = Modifier.fillMaxWidth()
             .animateContentSize()
-            .clickable { onSelect(mode) }
+            .clickable(enabled = enabled) { onSelect(mode) }
             .padding(vertical = 12.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         AnimatedContent(
@@ -103,7 +105,7 @@ private fun ResolutionOption(
                     contentDescription = "Selected",
                     tint = MaterialTheme.colorScheme.primary
                 )
-                premium -> Icon(
+                premium && enabled -> Icon(
                     Icons.Outlined.Lock,
                     contentDescription = "Premium option",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
