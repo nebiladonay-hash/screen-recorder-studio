@@ -79,7 +79,7 @@ internal fun RewardWallBottomSheet(
             }
             Text(
                 if (isQualityUnlock) {
-                    "Watch a short video to unlock 1080p and 4K for this recording session."
+                    "Watch a short video to unlock 1080p60 or 4K for this recording session."
                 } else {
                     feature.benefit
                 },
@@ -88,7 +88,7 @@ internal fun RewardWallBottomSheet(
             )
             if (isQualityUnlock) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BenefitLine("Record in 1080p high definition")
+                    BenefitLine("Record at 1080p60")
                     BenefitLine("Capture in 4K on supported devices")
                     BenefitLine("Unlock applies to this recording session")
                 }

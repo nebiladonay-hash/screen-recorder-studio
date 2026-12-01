@@ -37,11 +37,11 @@ class RewardEntitlementStoreTest {
         val store = RewardEntitlementStore()
         store.beginRecordingSession()
 
-        store.grant(RewardFeature.INTERNAL_AUDIO)
+        store.grant(RewardFeature.HIGH_QUALITY_CAPTURE)
 
-        assertTrue(store.hasUnlock(RewardFeature.INTERNAL_AUDIO))
+        assertTrue(store.hasUnlock(RewardFeature.HIGH_QUALITY_CAPTURE))
         store.endRecordingSession()
-        assertFalse(store.hasUnlock(RewardFeature.INTERNAL_AUDIO))
+        assertFalse(store.hasUnlock(RewardFeature.HIGH_QUALITY_CAPTURE))
     }
     @Test
     fun repeatedBeginDoesNotClearCurrentSessionUnlocks() {

@@ -293,17 +293,13 @@ class MainActivity : ComponentActivity() {
             } else if (wasRecording && !nextRecording && !nextStopping) {
                 rewardManager.endRecordingSession()
                 val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
-                if (captureQualityMode.value == "1080" || captureQualityMode.value == "4k") {
+                if (captureQualityMode.value == "4k") {
                     captureQualityMode.value = "720"
                     preferences.edit().putString("capture_quality_mode", "720").apply()
                 }
                 if (captureFrameRate.value == 60) {
                     captureFrameRate.value = 30
                     preferences.edit().putInt("capture_frame_rate", 30).apply()
-                }
-                if (internalAudioEnabled.value) {
-                    internalAudioEnabled.value = false
-                    preferences.edit().putBoolean("internal_audio_enabled", false).apply()
                 }
                 if (liveCaptionsEnabled.value) {
                     startService(Intent(this@MainActivity, LiveCaptionOverlayService::class.java)
@@ -639,19 +635,15 @@ class MainActivity : ComponentActivity() {
         microphoneEnabled.value = recorderPreferences.getBoolean("microphone_enabled", false)
         // Restore a paid/rewarded setting across configuration changes only while its session grant survives.
         val hasHighQualityReward = rewardManager.hasUnlock(RewardFeature.HIGH_QUALITY_CAPTURE)
-        val hasInternalAudioReward = rewardManager.hasUnlock(RewardFeature.INTERNAL_AUDIO)
+        // Standard 1080p30 and app-audio capture are free. Only 4K and 60 FPS
+        // depend on a session-scoped high-quality reward.
         val savedInternalAudio = recorderPreferences.getBoolean("internal_audio_enabled", false)
-        internalAudioEnabled.value = savedInternalAudio && hasInternalAudioReward
-        if (savedInternalAudio != internalAudioEnabled.value) {
-            recorderPreferences.edit().putBoolean("internal_audio_enabled", internalAudioEnabled.value).apply()
-        }
+        internalAudioEnabled.value = savedInternalAudio
         val savedQuality = recorderPreferences.getString("capture_quality_mode", "720") ?: "720"
-        val allowedQualityModes = if (hasHighQualityReward) {
-            setOf("auto", "480", "720", "1080") + if (canExport4k()) setOf("4k") else emptySet()
-        } else {
-            setOf("auto", "480", "720")
-        }
-        captureQualityMode.value = savedQuality.takeIf { it in allowedQualityModes } ?: "720"
+        val allowedQualityModes = CaptureQualityPolicy.availableQualityModes(canExport4k())
+        captureQualityMode.value = savedQuality.takeIf {
+            it in allowedQualityModes && (it != "4k" || hasHighQualityReward)
+        } ?: "720"
         if (captureQualityMode.value != savedQuality) {
             recorderPreferences.edit().putString("capture_quality_mode", captureQualityMode.value).apply()
         }
@@ -981,15 +973,12 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onStartCapture = { resultCode, data ->
-                        val qualityRewardRequired =
-                            captureQualityMode.value == "1080" ||
-                                captureQualityMode.value == "4k" ||
-                                captureFrameRate.value == 60
+                        val qualityRewardRequired = CaptureQualityPolicy.requiresHighQualityReward(
+                            captureQualityMode.value,
+                            captureFrameRate.value
+                        )
                         if (qualityRewardRequired && !rewardManager.hasUnlock(RewardFeature.HIGH_QUALITY_CAPTURE)) {
-                            Toast.makeText(this, "Unlock high-quality capture with a reward ad before recording.", Toast.LENGTH_LONG).show()
-                            false
-                        } else if (internalAudioEnabled.value && !rewardManager.hasUnlock(RewardFeature.INTERNAL_AUDIO)) {
-                            Toast.makeText(this, "Unlock app audio with a reward ad before recording.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, "Unlock 1080p60 or 4K capture with a reward ad before recording.", Toast.LENGTH_LONG).show()
                             false
                         } else if (liveStreamActive.value) {
                             Toast.makeText(this, "Stop the live stream before starting a local recording.", Toast.LENGTH_LONG).show()
@@ -1183,7 +1172,7 @@ private fun RecorderHome(
     }
 
     fun chooseCaptureQuality(mode: String) {
-        if (mode == "1080" || mode == "4k") {
+        if (mode == "4k") {
             requestFeatureUnlock(RewardFeature.HIGH_QUALITY_CAPTURE) { onCaptureQualityChanged(mode) }
         } else {
             onCaptureQualityChanged(mode)
@@ -2066,11 +2055,9 @@ private fun RecorderHome(
                                         if (liveCaptionsEnabled) {
                                             onLiveCaptionsEnabledChanged(false)
                                         } else {
-                                            requestFeatureUnlock(RewardFeature.LIVE_CAPTIONS) {
-                                                if (!Settings.canDrawOverlays(context)) liveCaptionOverlayLauncher.launch(
-                                                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
-                                                ) else liveCaptionMicrophoneLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                            }
+                                            if (!Settings.canDrawOverlays(context)) liveCaptionOverlayLauncher.launch(
+                                                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                            ) else liveCaptionMicrophoneLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                         }
                                     },
                                     enabled = !recordingStopping && !exportInProgress
@@ -2321,7 +2308,7 @@ private fun RecorderSettingsScreen(
     var storageMenu by remember { mutableStateOf(false) }
 
     fun chooseQuality(mode: String) {
-        if (mode == "1080" || mode == "4k") {
+        if (mode == "4k") {
             onRequestFeatureUnlock(RewardFeature.HIGH_QUALITY_CAPTURE) { onCaptureQualityChanged(mode) }
         } else {
             onCaptureQualityChanged(mode)
@@ -2422,15 +2409,7 @@ private fun RecorderSettingsScreen(
                         Text("App audio", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         Switch(
                             checked = internalAudioEnabled,
-                            onCheckedChange = { enabled ->
-                                if (enabled) {
-                                    onRequestFeatureUnlock(RewardFeature.INTERNAL_AUDIO) {
-                                        onInternalAudioEnabledChanged(true)
-                                    }
-                                } else {
-                                    onInternalAudioEnabledChanged(false)
-                                }
-                            },
+                            onCheckedChange = onInternalAudioEnabledChanged,
                             enabled = !recording
                         )
                     }

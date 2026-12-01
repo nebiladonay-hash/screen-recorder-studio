@@ -22,18 +22,8 @@ enum class RewardFeature(
     val sessionScoped: Boolean
 ) {
     HIGH_QUALITY_CAPTURE(
-        "Unlock 1080p, 4K and 60 FPS",
-        "Watch a short video to unlock high-resolution, high-frame-rate capture for this recording session.",
-        true
-    ),
-    INTERNAL_AUDIO(
-        "Unlock app audio",
-        "Watch a short video to capture supported audio from the apps you record in this session.",
-        true
-    ),
-    LIVE_CAPTIONS(
-        "Unlock live captions",
-        "Watch a short video to use live speech captions during this recording session.",
+        "Unlock 1080p60 and 4K",
+        "Watch a short video to unlock 1080p60 or 4K capture for this recording session.",
         true
     ),
     GIF_EXPORT(

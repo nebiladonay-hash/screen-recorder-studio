@@ -1,6 +1,8 @@
 package com.screenrecorderstudio.app.capture
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CaptureQualityPolicyTest {
@@ -63,6 +65,21 @@ class CaptureQualityPolicyTest {
         )
         assertEquals(null, CaptureQualityPolicy.nativeResolutionUnavailableReason("auto", 360))
         assertEquals(null, CaptureQualityPolicy.nativeResolutionUnavailableReason("4k", 1080))
+    }
+
+    @Test
+    fun standard1080p30IsFreeBut4kAnd60FpsRequireAnUnlock() {
+        assertFalse(CaptureQualityPolicy.requiresHighQualityReward("1080", 30))
+        assertTrue(CaptureQualityPolicy.requiresHighQualityReward("1080", 60))
+        assertTrue(CaptureQualityPolicy.requiresHighQualityReward("720", 60))
+        assertTrue(CaptureQualityPolicy.requiresHighQualityReward("4k", 30))
+        assertFalse(CaptureQualityPolicy.requiresHighQualityReward("720", 30))
+    }
+
+    @Test
+    fun freeQualityListIncludes1080AndAdds4kOnlyOnSupportedDevices() {
+        assertEquals(setOf("auto", "480", "720", "1080"), CaptureQualityPolicy.availableQualityModes(false))
+        assertEquals(setOf("auto", "480", "720", "1080", "4k"), CaptureQualityPolicy.availableQualityModes(true))
     }
 
     @Test

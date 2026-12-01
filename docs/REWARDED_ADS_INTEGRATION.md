@@ -30,12 +30,12 @@ The manifest placeholder is populated from the matching application ID. The rele
 
 Rewarded features currently wired:
 
-- 1080p/4K/60 FPS capture: one recording-session unlock. Free Auto mode is capped at 720p.
-- App/internal audio capture: one recording-session unlock.
-- Live captions: one recording-session unlock.
+- 1080p60 and 4K capture: one recording-session unlock. Standard 1080p30 is free; Auto mode remains capped at 720p.
 - GIF export: one export credit per completed reward.
 
-Never gate basic screen recording, stop, pause/resume, the floating controls, or access to view, share, rename, or delete existing recordings. The app has no watermark removal, MP3 extraction, recording-duration cap, or facecam background-removal implementation yet; none is advertised or artificially added by this integration. Basic facecam, vertical video export, and animated WebP export remain available without this reward wall.
+Microphone capture, supported app/internal audio capture, live captions, facecam, screenshots, pause/resume, stop, and standard screen recording remain free. Standard vertical video and animated WebP exports also remain free.
+
+Never gate core recording, local saving, playback, sharing, renaming, or deleting existing recordings. Watermark removal and MP3 extraction are not implemented in this build and are not advertised. Do not display placeholder controls or imply that these features are available until their actual processing flows are implemented.
 
 ## Production work still required
 

@@ -61,6 +61,13 @@ internal object CaptureQualityPolicy {
         else -> 30
     }
 
+    fun availableQualityModes(canRecord4k: Boolean): Set<String> =
+        if (canRecord4k) setOf("auto", "480", "720", "1080", "4k")
+        else setOf("auto", "480", "720", "1080")
+
+    fun requiresHighQualityReward(qualityMode: String, frameRate: Int): Boolean =
+        qualityMode == "4k" || normalizeFrameRate(frameRate) == 60
+
     fun bitrate(width: Int, height: Int, frameRate: Int, mode: String): Int {
         val manual = when (mode) {
             "4" -> 4_000_000L
