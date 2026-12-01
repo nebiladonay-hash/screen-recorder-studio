@@ -6,24 +6,34 @@ package com.screenrecorderstudio.app.capture
  */
 internal object CaptureQualityPolicy {
     fun maxShortSide(mode: String, lowMemory: Boolean, thermalLimited: Boolean): Int {
-        val constrained = lowMemory || thermalLimited
         return when (mode) {
             "480" -> 480
-            "720" -> 720
-            "1080" -> if (constrained) 720 else 1080
-            "4k" -> if (constrained) 720 else 2160
+            "720", "auto" -> 720
+            "1080" -> 1080
+            "4k" -> 2160
             else -> 720
         }
     }
 
     fun maxLongSide(mode: String, lowMemory: Boolean, thermalLimited: Boolean): Int {
-        val constrained = lowMemory || thermalLimited
         return when (mode) {
             "480" -> 1066
             "720", "auto" -> 1600
-            "1080" -> if (constrained) 1600 else 2400
-            "4k" -> if (constrained) 1600 else 4800
+            "1080" -> 2400
+            "4k" -> 4800
             else -> 1600
+        }
+    }
+
+    fun unavailableReason(mode: String, lowMemory: Boolean, thermalLimited: Boolean, totalRamBytes: Long): String? {
+        return when {
+            mode == "1080" && (lowMemory || thermalLimited) ->
+                "1080p is unavailable while this device is low on memory or thermally constrained. Choose 720p."
+            mode == "4k" && totalRamBytes < 8L * 1024L * 1024L * 1024L ->
+                "4K recording requires at least 8 GB RAM. Choose 1080p on this device."
+            mode == "4k" && thermalLimited ->
+                "4K recording is temporarily unavailable because the device is too hot. Let it cool or choose 1080p."
+            else -> null
         }
     }
 
