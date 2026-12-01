@@ -17,7 +17,14 @@ internal object CaptureQualityPolicy {
     }
 
     fun maxLongSide(mode: String, lowMemory: Boolean, thermalLimited: Boolean): Int {
-        return if (mode == "4k" && !lowMemory && !thermalLimited) 3840 else 1920
+        val constrained = lowMemory || thermalLimited
+        return when (mode) {
+            "480" -> 1066
+            "720", "auto" -> 1600
+            "1080" -> if (constrained) 1600 else 2400
+            "4k" -> if (constrained) 1600 else 4800
+            else -> 1600
+        }
     }
 
     fun normalizeFrameRate(value: Int): Int = when (value) {
