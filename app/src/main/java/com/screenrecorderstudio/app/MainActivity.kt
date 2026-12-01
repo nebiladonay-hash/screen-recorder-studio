@@ -117,6 +117,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.screenrecorderstudio.app.capture.CaptureQualityPolicy
+import com.screenrecorderstudio.app.capture.IdleFloatingControlsService
 import com.screenrecorderstudio.app.capture.ScreenCaptureService
 import com.screenrecorderstudio.app.capture.ScreenshotCaptureService
 import com.screenrecorderstudio.app.diagnostics.DiagnosticsReporter
@@ -523,7 +524,7 @@ class MainActivity : ComponentActivity() {
         if (!floatingControlsEnabled.value || captureActive.value || captureStopping.value ||
             getSharedPreferences("recorder_settings", MODE_PRIVATE)
                 .getBoolean("floating_controls_hidden_for_session", false) ||
-            !Settings.canDrawOverlays(this)
+            !Settings.canDrawOverlays(this@MainActivity)
         ) return
         startService(
             Intent(this, IdleFloatingControlsService::class.java)
