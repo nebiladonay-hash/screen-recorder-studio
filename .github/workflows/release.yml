@@ -116,6 +116,12 @@ jobs:
             echo "Only Google sample test ad IDs are permitted in this build." >&2
             exit 1
           fi
+      - name: Trace release native library dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle --no-daemon :app:dependencyInsight --configuration releaseRuntimeClasspath --dependency androidx.graphics:graphics-path
+          gradle --no-daemon :app:dependencyInsight --configuration releaseRuntimeClasspath --dependency io.sentry:sentry-android-ndk
       - name: Build signed Android App Bundle
         env:
           ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
