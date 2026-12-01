@@ -189,12 +189,10 @@ class FacecamOverlayService : Service() {
                 setStroke(dp(2), 0xCCFFFFFF.toInt())
             }
             clipToOutline = true
-            val previewLayout = FrameLayout.LayoutParams(
-                dp(120),
-                dp(160),
-                Gravity.CENTER
-            )
-            addView(texture, previewLayout)
+            addView(texture, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            ))
             val close = TextView(this@FacecamOverlayService).apply {
                 text = "×"
                 textSize = 20f
@@ -231,8 +229,8 @@ class FacecamOverlayService : Service() {
             }
         }
         val params = WindowManager.LayoutParams(
-            if (shape == SHAPE_CIRCLE) dp(160) else dp(144),
-            if (shape == SHAPE_CIRCLE) dp(160) else dp(180),
+            if (shape == SHAPE_CIRCLE) dp(108) else dp(120),
+            if (shape == SHAPE_CIRCLE) dp(108) else dp(90),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
@@ -283,28 +281,30 @@ class FacecamOverlayService : Service() {
     }
 
     private fun createPreview(camera: CameraDevice) {
-        val texture = textureView?.surfaceTexture ?: return
+        val preview = textureView ?: return
+        val surfaceTexture = preview.surfaceTexture ?: return
         val characteristics = cameraManager.getCameraCharacteristics(camera.id)
         val map = characteristics.get(android.hardware.camera2.CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         val size = choosePreviewSize(map)
-        texture.setDefaultBufferSize(size.first, size.second)
-        texture.post {
-            val viewWidth = texture.width.toFloat()
-            val viewHeight = texture.height.toFloat()
+        surfaceTexture.setDefaultBufferSize(size.first, size.second)
+        preview.post {
+            val viewWidth = preview.width.toFloat()
+            val viewHeight = preview.height.toFloat()
             if (viewWidth > 0f && viewHeight > 0f) {
+                // Center-crop the camera buffer into the preview bounds without distorting faces.
                 val scale = kotlin.math.max(
                     viewWidth / size.first.toFloat(),
                     viewHeight / size.second.toFloat()
                 )
                 val offsetX = (viewWidth - size.first * scale) / 2f
                 val offsetY = (viewHeight - size.second * scale) / 2f
-                texture.setTransform(Matrix().apply {
+                preview.setTransform(Matrix().apply {
                     setScale(scale, scale)
                     postTranslate(offsetX, offsetY)
                 })
             }
         }
-        val surface = Surface(texture)
+        val surface = Surface(surfaceTexture)
         previewSurface = surface
         try {
             val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {

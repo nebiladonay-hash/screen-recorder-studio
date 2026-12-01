@@ -119,10 +119,8 @@ class VerticalExportManager(
                 else -> 1920
             }
             // Fit the complete source uniformly inside the 9:16 canvas. Never stretch or crop
-            // the tutorial content; the blurred background fills any remaining space.
-            val foregroundScale = VerticalCompositionLayout.fitScale(
-                dimensions.first, dimensions.second, outputWidth, outputHeight
-            )
+            // tutorial content; the blurred background fills any remaining space. Apply this
+            // as a Presentation effect so the compositor receives a canvas-sized foreground.
             // Preserve fine text and UI edges in screen/tutor­ial recordings.
             val outputVideoBitrate = when {
                 outputWidth >= 2160 -> 32_000_000
@@ -156,7 +154,20 @@ class VerticalExportManager(
                     )
                 )
                 .build()
-            val foregroundItem = EditedMediaItem.Builder(input).build()
+            val foregroundItem = EditedMediaItem.Builder(input)
+                .setEffects(
+                    Effects(
+                        emptyList(),
+                        listOf(
+                            Presentation.createForWidthAndHeight(
+                                outputWidth,
+                                outputHeight,
+                                Presentation.LAYOUT_SCALE_TO_FIT
+                            )
+                        )
+                    )
+                )
+                .build()
             val backgroundSequence = EditedMediaItemSequence.Builder(listOf(backgroundItem)).build()
             val foregroundSequence = EditedMediaItemSequence.Builder(listOf(foregroundItem)).build()
             val compositorSettings = object : VideoCompositorSettings {
@@ -165,11 +176,9 @@ class VerticalExportManager(
 
                 override fun getOverlaySettings(inputId: Int, presentationTimeUs: Long): OverlaySettings {
                     return if (inputId == FOREGROUND_SEQUENCE_INDEX) {
-                        val scale = foregroundScale * MarkerZoom.factor(
-                            presentationTimeUs / 1_000L, markerTimesMs
-                        )
+                        val zoom = MarkerZoom.factor(presentationTimeUs / 1_000L, markerTimesMs)
                         OverlaySettings.Builder()
-                            .setScale(scale, scale)
+                            .setScale(zoom, zoom)
                             .build()
                     } else {
                         OverlaySettings.Builder().build()

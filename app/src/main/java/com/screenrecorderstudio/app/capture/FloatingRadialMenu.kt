@@ -276,11 +276,6 @@ fun FloatingRadialMenu(
                 expanded = false
                 onStartRecordingWithDelay(0)
             }
-            RadialAction(offsetX = 0.dp, offsetY = (-120).dp, progress = progress,
-                description = "Draw and annotate the screen", icon = Icons.Filled.Brush, background = ActionSurface) {
-                expanded = false
-                onDrawScreen()
-            }
             RadialAction(offsetX = (-72).dp, offsetY = 28.dp, progress = progress,
                 description = "Start recording with microphone", icon = Icons.Filled.Mic, background = ActionSurface) {
                 expanded = false
@@ -291,15 +286,6 @@ fun FloatingRadialMenu(
                 expanded = false
                 onOpenSettings()
             }
-            RadialAction(
-                offsetX = 72.dp,
-                offsetY = (-28).dp,
-                progress = progress,
-                description = "Drawing is available while recording",
-                icon = Icons.Filled.Brush,
-                background = ActionSurface,
-                enabled = false
-            ) { }
             RadialAction(offsetX = 72.dp, offsetY = 28.dp, progress = progress,
                 description = "Toggle facecam overlay", icon = Icons.Filled.Videocam, background = ActionSurface) {
                 expanded = false
@@ -323,10 +309,14 @@ fun FloatingRadialMenu(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Timer,
-                        contentDescription = "Recording stopwatch",
+                        imageVector = Icons.Filled.Brush,
+                        contentDescription = "Draw on screen",
                         tint = Color.White,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable {
+                                onDrawScreen()
+                            }
                     )
                     Spacer(Modifier.size(5.dp))
                     Text(
