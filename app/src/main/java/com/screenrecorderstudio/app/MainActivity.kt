@@ -253,6 +253,10 @@ class MainActivity : ComponentActivity() {
 
     private val captureStateReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == FacecamOverlayService.ACTION_STATE_CHANGED) {
+                facecamEnabled.value = intent.getBooleanExtra(FacecamOverlayService.EXTRA_ACTIVE, false)
+                return
+            }
             if (intent?.action == ScreenCaptureService.ACTION_SCREENSHOT_SAVED) {
                 Toast.makeText(this@MainActivity, "Screenshot saved to Pictures/Screen Recorder Studio.", Toast.LENGTH_SHORT).show()
                 return
@@ -318,9 +322,11 @@ class MainActivity : ComponentActivity() {
                 addAction(ScreenCaptureService.ACTION_STATE_CHANGED)
                 addAction(ScreenCaptureService.ACTION_SCREENSHOT_SAVED)
                 addAction(ScreenshotCaptureService.ACTION_COMPLETED)
+                addAction(FacecamOverlayService.ACTION_STATE_CHANGED)
             },
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
+        startService(Intent(this, FacecamOverlayService::class.java).setAction(FacecamOverlayService.ACTION_QUERY_STATE))
         val exportFilter = IntentFilter().apply {
             addAction(VerticalExportService.ACTION_STATE)
             addAction(VerticalExportService.ACTION_PROGRESS)
