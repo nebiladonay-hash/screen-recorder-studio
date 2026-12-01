@@ -20,8 +20,7 @@ import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Pause
@@ -36,7 +35,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,7 +52,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
 import com.screenrecorderstudio.app.ui.theme.RecorderPalette
 
 private val RecordRed = RecorderPalette.Primary
@@ -75,7 +72,6 @@ fun FloatingRadialMenu(
     onResume: () -> Unit,
     onStop: () -> Unit,
     onDiscard: () -> Unit,
-    onHide: () -> Unit,
     onMicrophoneToggle: () -> Unit,
     onInternalAudioToggle: () -> Unit = {},
     onDrawScreen: () -> Unit = {},
@@ -96,26 +92,6 @@ fun FloatingRadialMenu(
     onWindowSizeChanged: (width: Int, height: Int) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    var faded by remember { mutableStateOf(false) }
-    var activityTick by remember { mutableStateOf(0) }
-    var startDelaySeconds by remember { mutableStateOf(0) }
-    fun registerInteraction() {
-        faded = false
-        activityTick += 1
-    }
-    LaunchedEffect(recording, expanded, activityTick) {
-        if (recording && !expanded) {
-            delay(3_000)
-            faded = true
-        } else {
-            faded = false
-        }
-    }
-    val overlayAlpha by animateFloatAsState(
-        targetValue = if (faded && recording && !expanded) 0.2f else 1f,
-        animationSpec = androidx.compose.animation.core.tween(durationMillis = 220),
-        label = "floatingControlIdleAlpha"
-    )
     val progress by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = androidx.compose.animation.core.tween(
@@ -132,7 +108,7 @@ fun FloatingRadialMenu(
             onDragStart = {
                 remainderX = 0f
                 remainderY = 0f
-                registerInteraction()
+
                 onDragStart()
             },
             onDragEnd = onDragEnd,
@@ -144,7 +120,7 @@ fun FloatingRadialMenu(
             val deltaX = remainderX.toInt()
             val deltaY = remainderY.toInt()
             if (deltaX != 0 || deltaY != 0) {
-                registerInteraction()
+
                 onDragWindow(deltaX, deltaY)
                 remainderX -= deltaX
                 remainderY -= deltaY
@@ -158,7 +134,6 @@ fun FloatingRadialMenu(
                 width = if (recording) if (expanded) 244.dp else 156.dp else if (expanded) 224.dp else 56.dp,
                 height = if (recording && expanded) 272.dp else if (expanded) 264.dp else 56.dp
             )
-            .graphicsLayer { alpha = overlayAlpha }
             .onSizeChanged { onWindowSizeChanged(it.width, it.height) },
         contentAlignment = Alignment.Center
     ) {
@@ -245,7 +220,7 @@ fun FloatingRadialMenu(
                 offsetY = (-80).dp,
                 progress = progress,
                 description = "Draw on screen",
-                icon = Icons.Filled.Edit,
+                icon = Icons.Filled.Brush,
                 background = ActionSurface
             ) {
                 expanded = false
@@ -261,17 +236,6 @@ fun FloatingRadialMenu(
             ) {
                 expanded = false
                 onDiscard()
-            }
-            RadialAction(
-                offsetX = 0.dp,
-                offsetY = 80.dp,
-                progress = progress,
-                description = "Hide floating controls",
-                icon = Icons.Filled.VisibilityOff,
-                background = ActionSurface
-            ) {
-                expanded = false
-                onHide()
             }
             RadialAction(
                 offsetX = (-56).dp,
@@ -296,99 +260,46 @@ fun FloatingRadialMenu(
                 onScreenshot()
             }
         } else {
-            // Idle controls fan out as an upper semicircle, keeping the trigger bubble
-            // visible as the anchor just like dedicated screen-recorder utilities.
-            RadialAction(
-                offsetX = (-72).dp,
-                offsetY = (-28).dp,
-                progress = progress,
-                description = "Take screenshot",
-                icon = Icons.Filled.CameraAlt,
-                background = ActionSurface
-            ) {
+            // AZ-style toolbox: Screenshot, Camera/Facecam and Brush are directly available.
+            RadialAction(offsetX = (-72).dp, offsetY = (-28).dp, progress = progress,
+                description = "Take screenshot", icon = Icons.Filled.CameraAlt, background = ActionSurface) {
                 expanded = false
                 onScreenshot()
             }
-            RadialAction(
-                offsetX = (-56).dp,
-                offsetY = (-72).dp,
-                progress = progress,
-                description = "Open recording library",
-                icon = Icons.Filled.VideoLibrary,
-                background = ActionSurface
-            ) {
+            RadialAction(offsetX = (-56).dp, offsetY = (-72).dp, progress = progress,
+                description = "Open recording library", icon = Icons.Filled.VideoLibrary, background = ActionSurface) {
                 expanded = false
                 onOpenLibrary()
             }
-            RadialAction(
-                offsetX = 0.dp,
-                offsetY = (-76).dp,
-                progress = progress,
-                description = if (startDelaySeconds > 0) "Start screen recording in $startDelaySeconds seconds" else "Start screen recording",
-                icon = Icons.Filled.Circle,
-                background = RecordRed,
-                label = if (startDelaySeconds > 0) "${startDelaySeconds}s" else null
-            ) {
+            RadialAction(offsetX = 0.dp, offsetY = (-76).dp, progress = progress,
+                description = "Start screen recording", icon = Icons.Filled.Circle, background = RecordRed) {
                 expanded = false
-                onStartRecordingWithDelay(startDelaySeconds)
+                onStartRecordingWithDelay(0)
             }
-            RadialAction(
-                offsetX = 0.dp,
-                offsetY = (-120).dp,
-                progress = progress,
-                description = "Recording start timer: ${if (startDelaySeconds == 0) "off" else "$startDelaySeconds seconds"}. Tap to change.",
-                icon = Icons.Filled.Timer,
-                background = if (startDelaySeconds == 0) ActionSurface else RecordRed
-            ) {
-                startDelaySeconds = when (startDelaySeconds) {
-                    0 -> 3
-                    3 -> 5
-                    else -> 0
-                }
-            }
-            RadialAction(
-                offsetX = (-72).dp,
-                offsetY = 28.dp,
-                progress = progress,
-                description = "Start recording with microphone",
-                icon = Icons.Filled.Mic,
-                background = ActionSurface
-            ) {
+            RadialAction(offsetX = 0.dp, offsetY = (-120).dp, progress = progress,
+                description = "Draw and annotate the screen", icon = Icons.Filled.Brush, background = ActionSurface) {
                 expanded = false
-                onStartRecordingWithMicrophoneAndDelay(startDelaySeconds)
+                onDrawScreen()
             }
-            RadialAction(
-                offsetX = 56.dp,
-                offsetY = (-72).dp,
-                progress = progress,
-                description = "Open settings",
-                icon = Icons.Filled.Settings,
-                background = ActionSurface
-            ) {
+            RadialAction(offsetX = (-72).dp, offsetY = 28.dp, progress = progress,
+                description = "Start recording with microphone", icon = Icons.Filled.Mic, background = ActionSurface) {
+                expanded = false
+                onStartRecordingWithMicrophoneAndDelay(0)
+            }
+            RadialAction(offsetX = 56.dp, offsetY = (-72).dp, progress = progress,
+                description = "Open settings", icon = Icons.Filled.Settings, background = ActionSurface) {
                 expanded = false
                 onOpenSettings()
             }
-            RadialAction(
-                offsetX = 72.dp,
-                offsetY = (-28).dp,
-                progress = progress,
-                description = "Set up live stream",
-                icon = Icons.Filled.Cast,
-                background = ActionSurface
-            ) {
+            RadialAction(offsetX = 72.dp, offsetY = (-28).dp, progress = progress,
+                description = "Set up live stream", icon = Icons.Filled.Cast, background = ActionSurface) {
                 expanded = false
                 onOpenLiveStream()
             }
-            RadialAction(
-                offsetX = 0.dp,
-                offsetY = 76.dp,
-                progress = progress,
-                description = "Hide floating controls",
-                icon = Icons.Filled.Close,
-                background = ActionSurface
-            ) {
+            RadialAction(offsetX = 72.dp, offsetY = 28.dp, progress = progress,
+                description = "Toggle facecam overlay", icon = Icons.Filled.Videocam, background = ActionSurface) {
                 expanded = false
-                onHide()
+                onFacecamToggle()
             }
         }
 
@@ -420,14 +331,14 @@ fun FloatingRadialMenu(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.clickable {
-                            registerInteraction()
+
                             expanded = true
                         }
                     )
                     Spacer(Modifier.size(10.dp))
                     Surface(
                         modifier = Modifier.size(34.dp).clickable {
-                            registerInteraction()
+
                             if (paused) onResume() else onPause()
                         },
                         shape = CircleShape,
@@ -445,7 +356,7 @@ fun FloatingRadialMenu(
                     Spacer(Modifier.size(7.dp))
                     Surface(
                         modifier = Modifier.size(34.dp).clickable {
-                            registerInteraction()
+
                             onStop()
                         },
                         shape = CircleShape,
@@ -469,7 +380,7 @@ fun FloatingRadialMenu(
                     .size(46.dp)
                     .then(dragModifier)
                     .clickable {
-                        registerInteraction()
+
                         expanded = !expanded
                     }
                     .semantics {

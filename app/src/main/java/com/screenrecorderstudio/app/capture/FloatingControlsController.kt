@@ -78,7 +78,6 @@ class FloatingControlsController(
     private val onOpenLibrary: () -> Unit = onOpenApp,
     private val onOpenLiveStream: () -> Unit = {},
     private val onDiscard: () -> Unit = {},
-    private val onHide: () -> Unit = {},
     private val onDismiss: () -> Unit = {}
 ) {
     private val appContext = context.applicationContext
@@ -135,7 +134,6 @@ class FloatingControlsController(
                     onResume = onResume,
                     onStop = onStop,
                     onDiscard = onDiscard,
-                    onHide = onHide,
                     onMicrophoneToggle = onMicrophoneToggle,
                     onInternalAudioToggle = onInternalAudioToggle,
                     onDrawScreen = onDrawScreen,
@@ -259,19 +257,16 @@ class FloatingControlsController(
             return
         }
         val current = window ?: return
-        if (overlayWidthPx > 0 && overlayHeightPx > 0 &&
-            (width != overlayWidthPx || height != overlayHeightPx)
-        ) {
+        // Keep the collapsed bubble anchored while the radial fan opens or closes.
+        if (overlayWidthPx > 0 && overlayHeightPx > 0) {
             layout.x -= (width - overlayWidthPx) / 2
             layout.y -= (height - overlayHeightPx) / 2
-            clampPosition(layout, width, height)
-            runCatching { windowManager.updateViewLayout(current, layout) }
-                .onFailure { Log.w(TAG, "Unable to resize floating controls (${it.javaClass.simpleName})") }
         }
         overlayWidthPx = width
         overlayHeightPx = height
         clampPosition(layout, width, height)
         runCatching { windowManager.updateViewLayout(current, layout) }
+            .onFailure { Log.w(TAG, "Unable to resize floating controls (layout update failed)") }
     }
 
     private fun showDismissTarget() {

@@ -526,8 +526,7 @@ class ScreenCaptureService : Service() {
             onMark = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_MARK)) },
             onStop = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP)) },
             onDiscard = { stopCapture(discard = true) },
-            onHide = { hideFloatingControls() },
-            onError = { message, error ->
+recording hide callback            onError = { message, error ->
                 if (error != null) Log.e(TAG, "Overlay operation failed (${error.javaClass.simpleName})")
                 sendCaptureError(message)
             },

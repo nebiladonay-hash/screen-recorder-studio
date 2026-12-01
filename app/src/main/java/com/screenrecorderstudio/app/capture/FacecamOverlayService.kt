@@ -188,7 +188,14 @@ class FacecamOverlayService : Service() {
                 setStroke(dp(2), 0xCCFFFFFF.toInt())
             }
             clipToOutline = true
-            addView(texture, FrameLayout.LayoutParams(-1, -1))
+            val previewLayout = if (shape == SHAPE_CIRCLE) {
+                // Preserve the 4:3 camera frame; the circular parent crops edges,
+                // rather than stretching the face into a square.
+                FrameLayout.LayoutParams(dp(148), dp(111), Gravity.CENTER)
+            } else {
+                FrameLayout.LayoutParams(-1, -1)
+            }
+            addView(texture, previewLayout)
             val close = TextView(this@FacecamOverlayService).apply {
                 text = "×"
                 textSize = 20f
@@ -215,7 +222,7 @@ class FacecamOverlayService : Service() {
                         val screen = resources.displayMetrics
                         params.x = (dragWindowX - (event.rawX - dragStartX).toInt())
                             .coerceIn(0, (screen.widthPixels - view.width).coerceAtLeast(0))
-                        params.y = (dragWindowY + (event.rawY - dragStartY).toInt())
+                        params.y = (dragWindowY - (event.rawY - dragStartY).toInt())
                             .coerceIn(0, (screen.heightPixels - view.height).coerceAtLeast(0))
                         runCatching { windowManager.updateViewLayout(view, params) }
                         true
@@ -225,14 +232,14 @@ class FacecamOverlayService : Service() {
             }
         }
         val params = WindowManager.LayoutParams(
-            if (shape == SHAPE_CIRCLE) dp(156) else dp(180),
-            if (shape == SHAPE_CIRCLE) dp(156) else dp(135),
+            if (shape == SHAPE_CIRCLE) dp(112) else dp(144),
+            if (shape == SHAPE_CIRCLE) dp(112) else dp(108),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.END
-            x = dp(18); y = dp(150)
+            gravity = Gravity.BOTTOM or Gravity.END
+            x = dp(16); y = dp(176)
         }
         rootView = root
         windowParams = params
@@ -315,7 +322,11 @@ class FacecamOverlayService : Service() {
 
     private fun choosePreviewSize(map: StreamConfigurationMap?): Pair<Int, Int> {
         val sizes = map?.getOutputSizes(SurfaceTexture::class.java).orEmpty()
-        val best = sizes.minByOrNull { size ->
+        val fourByThree = sizes.filter { size ->
+            kotlin.math.abs(size.width.toFloat() / size.height.toFloat() - (4f / 3f)) < 0.02f
+        }
+        val candidates = fourByThree.ifEmpty { sizes }
+        val best = candidates.minByOrNull { size ->
             kotlin.math.abs(size.width - 640) + kotlin.math.abs(size.height - 480)
         }
         return (best?.width ?: 640) to (best?.height ?: 480)

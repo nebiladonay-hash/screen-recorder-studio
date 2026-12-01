@@ -770,7 +770,9 @@ class MainActivity : ComponentActivity() {
                     },
                     onEnableFloatingControls = {
                         getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
-                            .putBoolean("floating_controls_enabled", true).apply()
+                            .putBoolean("floating_controls_enabled", true)
+                            .putBoolean("floating_controls_hidden_for_session", false)
+                            .apply()
                         floatingControlsEnabled.value = true
                         if (captureActive.value) {
                             hideIdleFloatingControls()

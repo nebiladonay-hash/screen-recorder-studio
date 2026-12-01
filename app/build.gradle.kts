@@ -95,6 +95,9 @@ android {
 
     buildTypes {
         debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            if (releaseSigningReady) signingConfig = signingConfigs.getByName("release")
             manifestPlaceholders["admobAppId"] = debugAdmobAppId
             buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", quotedBuildConfig(debugRewardedAdUnitId))
             buildConfigField("boolean", "ADMOB_ENABLED", "true")
@@ -113,7 +116,11 @@ android {
             manifestPlaceholders["admobAppId"] = debugAdmobAppId
             buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", quotedBuildConfig(debugRewardedAdUnitId))
             buildConfigField("boolean", "ADMOB_ENABLED", "true")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (releaseSigningReady) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             buildConfigField("String", "ENVIRONMENT", "\"staging\"")
             buildConfigField("String", "PRIVACY_POLICY_URL", quotedBuildConfig(providers.environmentVariable("PRIVACY_POLICY_URL_STAGING").orNull?.takeIf { it.isNotBlank() } ?: defaultPrivacyPolicyUrl))
             buildConfigField("String", "TERMS_OF_USE_URL", quotedBuildConfig(providers.environmentVariable("TERMS_OF_USE_URL_STAGING").orNull?.takeIf { it.isNotBlank() } ?: defaultTermsOfUseUrl))

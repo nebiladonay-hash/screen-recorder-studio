@@ -27,6 +27,8 @@ import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultAssetLoaderFactory
 import androidx.media3.transformer.DefaultDecoderFactory
+import androidx.media3.transformer.DefaultEncoderFactory
+import androidx.media3.transformer.VideoEncoderSettings
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.ExportException
@@ -121,6 +123,12 @@ class VerticalExportManager(
             val foregroundScale = VerticalCompositionLayout.fitScale(
                 dimensions.first, dimensions.second, outputWidth, outputHeight
             )
+            // Preserve fine text and UI edges in screen/tutor­ial recordings.
+            val outputVideoBitrate = when {
+                outputWidth >= 2160 -> 32_000_000
+                outputWidth >= 1080 -> 14_000_000
+                else -> 8_000_000
+            }
             val markerTimesMs = readMarkerTimesMs(sourceUri)
                 .filter { it >= trimRange.startMs && it < trimRange.endMs }
                 .map { it - trimRange.startMs }
@@ -188,7 +196,9 @@ class VerticalExportManager(
                 val croppedSequence = EditedMediaItemSequence.Builder(listOf(croppedItem)).build()
                 Composition.Builder(croppedSequence).build()
             } else {
-                Composition.Builder(backgroundSequence, foregroundSequence)
+                // The first sequence is the top overlay layer. Keep the sharp foreground
+                // above the blurred background to avoid a dark/blank export.
+                Composition.Builder(foregroundSequence, backgroundSequence)
                     .setVideoCompositorSettings(compositorSettings)
                     .build()
             }
@@ -231,6 +241,7 @@ class VerticalExportManager(
                                 outputFile = null
                                 return@execute
                             }
+                            verifyOutputResolution(temp, outputWidth, outputHeight)
                             val savedUri = publishOutput(temp)
                             publishedUri = savedUri
                             if (cancelled) {
@@ -280,7 +291,7 @@ class VerticalExportManager(
                         fallbackAttempted = true
                         temp.delete()
                         try {
-                            val retryTransformer = createTransformer(this)
+                            val retryTransformer = createTransformer(this, outputVideoBitrate)
                             transformer = retryTransformer
                             retryTransformer.start(fallbackComposition, temp.absolutePath)
                             mainHandler.post(progressRunnable)
@@ -310,7 +321,7 @@ class VerticalExportManager(
                     })
                 }
             }
-            val activeTransformer = createTransformer(listener)
+            val activeTransformer = createTransformer(listener, outputVideoBitrate)
             transformer = activeTransformer
             activeTransformer.start(composition, temp.absolutePath)
             mainHandler.post(progressRunnable)
@@ -325,7 +336,7 @@ class VerticalExportManager(
         }
     }
 
-    private fun createTransformer(listener: Transformer.Listener): Transformer {
+    private fun createTransformer(listener: Transformer.Listener, outputVideoBitrate: Int): Transformer {
         // Some vendor decoders fail while configuring an otherwise valid source stream.
         // Allow Media3 to try the next compatible decoder before reporting export failure.
         val decoderFactory = DefaultDecoderFactory.Builder(appContext)
@@ -336,8 +347,17 @@ class VerticalExportManager(
             decoderFactory,
             Clock.DEFAULT
         )
+        val encoderFactory = DefaultEncoderFactory.Builder(appContext)
+            .setEnableFormatFallback(false)
+            .setRequestedVideoEncoderSettings(
+                VideoEncoderSettings.Builder()
+                    .setBitrate(outputVideoBitrate)
+                    .build()
+            )
+            .build()
         return Transformer.Builder(appContext)
             .setAssetLoaderFactory(assetLoaderFactory)
+            .setEncoderFactory(encoderFactory)
             .setVideoMimeType(MimeTypes.VIDEO_H264)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
             .addListener(listener)
@@ -372,6 +392,25 @@ class VerticalExportManager(
             retriever.setDataSource(appContext, uri)
             return retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull()?.coerceAtLeast(1L) ?: error("Video duration is unavailable")
+        } finally {
+            retriever.release()
+        }
+    }
+
+    private fun verifyOutputResolution(file: File, expectedWidth: Int, expectedHeight: Int) {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(file.absolutePath)
+            val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                ?.toIntOrNull() ?: error("The exported video width is unavailable")
+            val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                ?.toIntOrNull() ?: error("The exported video height is unavailable")
+            val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+                ?.toIntOrNull() ?: 0
+            val actual = if (rotation == 90 || rotation == 270) height to width else width to height
+            check(actual.first == expectedWidth && actual.second == expectedHeight) {
+                "The encoder returned ${actual.first}×${actual.second} instead of ${expectedWidth}×${expectedHeight}. The export was not saved to avoid a low-resolution result."
+            }
         } finally {
             retriever.release()
         }
@@ -462,6 +501,6 @@ class VerticalExportManager(
     companion object {
         private const val BACKGROUND_BLUR_SIGMA = 30f
         private const val BACKGROUND_BRIGHTNESS = -0.18f
-        private const val FOREGROUND_SEQUENCE_INDEX = 1
+        private const val FOREGROUND_SEQUENCE_INDEX = 0
     }
 }

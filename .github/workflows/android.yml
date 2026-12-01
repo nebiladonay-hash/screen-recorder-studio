@@ -145,6 +145,23 @@ jobs:
           done <<< "$IDS"
           grep -Fq 'android:name="com.google.android.gms.ads.APPLICATION_ID"' "$MANIFEST"
           grep -Fq 'implementation(libs.google.play.services.ads)' "$APP"
+      - name: Prepare release upload keystore
+        env:
+          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${ANDROID_RELEASE_KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$ANDROID_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release-upload.jks"
+            echo "ANDROID_RELEASE_STORE_FILE=$RUNNER_TEMP/release-upload.jks" >> "$GITHUB_ENV"
+            echo "ANDROID_RELEASE_STORE_PASSWORD=$ANDROID_RELEASE_STORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "ANDROID_RELEASE_KEY_ALIAS=$ANDROID_RELEASE_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "ANDROID_RELEASE_KEY_PASSWORD=$ANDROID_RELEASE_KEY_PASSWORD" >> "$GITHUB_ENV"
+          else
+            echo "No upload keystore secret configured; debug/staging use the runner debug key."
+          fi
       - name: Assemble debug APK
         run: gradle --no-daemon :app:assembleDebug
       - name: Assemble staging APK
@@ -178,16 +195,6 @@ jobs:
             done <<<"$NATIVE_ABIS"
           fi
           ls -lh "$AAB"
-      - name: Prepare release upload keystore
-        env:
-          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "${ANDROID_RELEASE_KEYSTORE_BASE64:-}" ]; then
-            printf '%s' "$ANDROID_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release-upload.jks"
-            echo "ANDROID_RELEASE_STORE_FILE=$RUNNER_TEMP/release-upload.jks" >> "$GITHUB_ENV"
-          else
-            echo "No upload keystore secret configured; release variant will be assembled unsigned."
-          fi
       - name: Assemble minified release APK
         env:
           ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}

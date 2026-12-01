@@ -1,13 +1,17 @@
 package com.screenrecorderstudio.app.capture
 
+import android.Manifest
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.IBinder
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
+import android.widget.Toast
+import androidx.core.content.ContextCompat
 import com.screenrecorderstudio.app.EXTRA_OPEN_OVERLAY_ROUTE
 import com.screenrecorderstudio.app.OVERLAY_ROUTE_LIBRARY
 import com.screenrecorderstudio.app.OVERLAY_ROUTE_LIVE_STREAM
@@ -23,6 +27,7 @@ import com.screenrecorderstudio.app.OVERLAY_ROUTE_SETTINGS
  */
 class IdleFloatingControlsService : Service() {
     private var controls: FloatingControlsController? = null
+    private var drawingOverlay: ScreenDrawingOverlayController? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private val overlayWatchdog = object : Runnable {
         override fun run() {
@@ -81,6 +86,8 @@ class IdleFloatingControlsService : Service() {
                     .putBoolean(KEY_MICROPHONE_ENABLED, enabled).apply()
                 controls?.setMicrophoneMuted(!enabled)
             },
+            onDrawScreen = { toggleDrawingOverlay() },
+            onFacecamToggle = { toggleFacecamOverlay() },
             onMark = {},
             onStop = {},
             recording = false,
@@ -99,10 +106,6 @@ class IdleFloatingControlsService : Service() {
             onOpenLibrary = { launchRecorder(route = OVERLAY_ROUTE_LIBRARY) },
             onOpenLiveStream = { launchRecorder(route = OVERLAY_ROUTE_LIVE_STREAM) },
             onOpenApp = { launchRecorder() },
-            onHide = {
-                preferences.edit().putBoolean(KEY_HIDDEN_FOR_SESSION, true).apply()
-                hideControls()
-            },
             onDismiss = {
                 preferences.edit().putBoolean(KEY_HIDDEN_FOR_SESSION, true).apply()
                 hideControls()
@@ -114,6 +117,41 @@ class IdleFloatingControlsService : Service() {
         )
         controller.setMicrophoneMuted(!microphoneEnabled)
         if (controller.show()) controls = controller
+    }
+
+    private fun toggleDrawingOverlay() {
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Allow Display over other apps to draw on the screen.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val existing = drawingOverlay
+        if (existing == null) {
+            val created = ScreenDrawingOverlayController(this) { message ->
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            }
+            if (created.show()) drawingOverlay = created
+        } else {
+            existing.toggleDrawingMode()
+        }
+    }
+
+    private fun toggleFacecamOverlay() {
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "Open Screen Recorder Studio and grant Camera permission to use facecam.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Allow Display over other apps to use facecam.", Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching {
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, FacecamOverlayService::class.java).setAction(FacecamOverlayService.ACTION_TOGGLE)
+            )
+        }.onFailure {
+            Toast.makeText(this, it.message ?: "Facecam could not be opened.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun setMicrophoneEnabled(enabled: Boolean) {
@@ -144,6 +182,8 @@ class IdleFloatingControlsService : Service() {
     private fun hideControls() {
         controls?.hide()
         controls = null
+        drawingOverlay?.hide()
+        drawingOverlay = null
     }
 
     override fun onDestroy() {
