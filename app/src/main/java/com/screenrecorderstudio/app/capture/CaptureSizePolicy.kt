@@ -4,11 +4,11 @@ internal data class CaptureDimensions(val width: Int, val height: Int)
 
 internal object CaptureSizePolicy {
     /** Fit inside edge limits without changing the captured region's aspect ratio. */
-    fun fit(sourceWidth: Int, sourceHeight: Int, maxShortSide: Int, maxLongSide: Int): CaptureDimensions {
+    fun fit(sourceWidth: Int, sourceHeight: Int, maxShortSide: Int, maxLongSide: Int, allowUpscale: Boolean = false): CaptureDimensions {
         require(sourceWidth > 0 && sourceHeight > 0)
         require(maxShortSide >= 2 && maxLongSide >= 2)
         val scale = minOf(
-            1f,
+            if (allowUpscale) Float.MAX_VALUE else 1f,
             maxShortSide.toFloat() / minOf(sourceWidth, sourceHeight),
             maxLongSide.toFloat() / maxOf(sourceWidth, sourceHeight)
         )
