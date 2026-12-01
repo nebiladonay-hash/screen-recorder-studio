@@ -195,7 +195,7 @@ class FacecamOverlayService : Service() {
                 gravity = Gravity.CENTER
                 setTextColor(0xFFFFFFFF.toInt())
                 background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
+                    this.setShape(GradientDrawable.OVAL)
                     setColor(0xCC222222.toInt())
                 }
                 setOnClickListener { stopFacecam() }
