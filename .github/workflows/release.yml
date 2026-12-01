@@ -116,12 +116,10 @@ jobs:
             echo "Only Google sample test ad IDs are permitted in this build." >&2
             exit 1
           fi
-      - name: Trace release native library dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-          gradle --no-daemon :app:dependencyInsight --configuration releaseRuntimeClasspath --dependency androidx.graphics:graphics-path
-          gradle --no-daemon :app:dependencyInsight --configuration releaseRuntimeClasspath --dependency io.sentry:sentry-android-ndk
+          if grep -R -n -E 'PathIterator|androidx\\.graphics\\.path' app/src/main/java; then
+            echo "App code must not call Compose PathIterator while its optional JNI bridge is excluded." >&2
+            exit 1
+          fi
       - name: Build signed Android App Bundle
         env:
           ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
@@ -145,7 +143,58 @@ jobs:
           SYMBOLS="app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip"
           AAB="app/build/outputs/bundle/release/app-release.aab"
           test -s "$AAB"
-          if [[ -s "$SYMBOLS" ]]; then
+          NATIVE_LIBS="$(unzip -Z1 "$AAB" | grep -E '(^|/)lib/[^/]+/[^/]+\\.so      - name: Upload native debug symbols for Play Console
+        if: env.NATIVE_SYMBOLS_FOUND == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen-recorder-studio-native-debug-symbols
+          path: app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Verify AAB signature, bundle validity and native ABIs
+        shell: bash
+        run: |
+          set -euo pipefail
+          AAB="app/build/outputs/bundle/release/app-release.aab"
+          test -s "$AAB"
+          jarsigner -verify "$AAB"
+          BUNDLETOOL_VERSION="1.18.3"
+          BUNDLETOOL="$RUNNER_TEMP/bundletool-all-${BUNDLETOOL_VERSION}.jar"
+          curl --fail --silent --show-error --location "https://github.com/google/bundletool/releases/download/${BUNDLETOOL_VERSION}/bundletool-all-${BUNDLETOOL_VERSION}.jar" -o "$BUNDLETOOL"
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $BUNDLETOOL" | sha256sum --check
+          java -jar "$BUNDLETOOL" validate --bundle="$AAB"
+          java -jar "$BUNDLETOOL" dump manifest --bundle="$AAB" --module=base > "$RUNNER_TEMP/release-manifest.xml"
+          if grep -E 'com.google.android.gms.ads.MobileAdsInitProvider|com.google.android.gms.ads.APPLICATION_ID|com.google.android.gms.permission.AD_ID|android.permission.ACCESS_ADSERVICES_(AD_ID|ATTRIBUTION|TOPICS)' "$RUNNER_TEMP/release-manifest.xml"; then
+            echo "Release manifest unexpectedly contains automatic ads initialization or advertising identifier permissions." >&2
+            exit 1
+          fi
+          NATIVE_ABIS="$(unzip -Z1 "$AAB" | awk -F/ '$2 == "lib" && $4 ~ /\.so$/ { print $1 "/" $3 }' | sort -u)"
+          if [[ -z "$NATIVE_ABIS" ]]; then
+            echo "No native shared libraries found; the bundle is ABI-agnostic."
+          else
+            printf '%s\n' "$NATIVE_ABIS"
+            while IFS= read -r MODULE_ABI; do
+              [[ -n "$MODULE_ABI" ]] || continue
+              MODULE="${MODULE_ABI%%/*}"
+              ABI="${MODULE_ABI#*/}"
+              case "$ABI" in
+                armeabi-v7a) grep -qx "$MODULE/arm64-v8a" <<<"$NATIVE_ABIS" || { echo "Missing arm64-v8a in $MODULE"; exit 1; } ;;
+                x86) grep -qx "$MODULE/x86_64" <<<"$NATIVE_ABIS" || { echo "Missing x86_64 in $MODULE"; exit 1; } ;;
+              esac
+            done <<<"$NATIVE_ABIS"
+          fi
+          ls -lh "$AAB"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screen-recorder-studio-release-aab
+          path: app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30
+ || true)"
+          if [[ -z "$NATIVE_LIBS" ]]; then
+            echo "NATIVE_SYMBOLS_FOUND=false" >> "$GITHUB_ENV"
+            echo "No native shared libraries are packaged; native debug symbols are not applicable."
+          elif [[ -s "$SYMBOLS" ]]; then
             unzip -tqq "$SYMBOLS"
             ENTRY_COUNT="$(unzip -Z1 "$SYMBOLS" | sed '/^$/d' | wc -l)"
             test "$ENTRY_COUNT" -gt 0
@@ -156,7 +205,8 @@ jobs:
             echo "NATIVE_SYMBOLS_FOUND=false" >> "$GITHUB_ENV"
             echo "Native debug symbols are embedded in the AAB metadata."
           else
-            echo "::error::No native debug-symbol archive or embedded AAB debug-symbol metadata was produced. The release build must not be published without symbols."
+            echo "::error::Native code is present but no matching native debug-symbol metadata was produced."
+            printf '%s\\n' "$NATIVE_LIBS" >&2
             exit 1
           fi
       - name: Upload native debug symbols for Play Console
