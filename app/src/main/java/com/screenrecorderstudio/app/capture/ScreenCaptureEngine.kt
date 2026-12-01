@@ -30,6 +30,8 @@ import android.view.Surface
 import android.view.WindowManager
 import com.screenrecorderstudio.app.media.StorageLocationPolicy
 import java.io.File
+
+private const val MIN_4K_RAM_BYTES = 8L * 1024L * 1024L * 1024L
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
@@ -537,14 +539,16 @@ class ScreenCaptureEngine(
         val powerManager = context.getSystemService(PowerManager::class.java)
         val thermalLimited = Build.VERSION.SDK_INT >= 29 &&
             powerManager.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
-        val maxShortSide = CaptureQualityPolicy.maxShortSide(
-            qualityMode, lowMemoryDevice, thermalLimited
-        ).toFloat()
-        val maxLongSide = CaptureQualityPolicy.maxLongSide(
-            qualityMode, lowMemoryDevice, thermalLimited
-        ).toFloat()
+        if (qualityMode == "4k") {
+            check(memoryInfo.totalMem >= MIN_4K_RAM_BYTES && !thermalLimited) {
+                "4K recording requires at least 8 GB RAM and a device that is not thermally constrained. Choose 1080p on this device."
+            }
+        }
+        val maxShortSide = CaptureQualityPolicy.maxShortSide(qualityMode, lowMemoryDevice, thermalLimited)
+        val maxLongSide = CaptureQualityPolicy.maxLongSide(qualityMode, lowMemoryDevice, thermalLimited)
         return CaptureSizePolicy.fit(
-            bounds.width(), bounds.height(), maxShortSide.toInt(), maxLongSide.toInt()
+            bounds.width(), bounds.height(), maxShortSide, maxLongSide,
+            allowUpscale = qualityMode == "4k"
         ).let { it.width to it.height }
     }
 
@@ -554,11 +558,17 @@ class ScreenCaptureEngine(
         val lowMemoryDevice = memoryInfo.totalMem <= 3_500L * 1024L * 1024L
         val thermalLimited = Build.VERSION.SDK_INT >= 29 &&
             context.getSystemService(PowerManager::class.java).currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
+        if (qualityMode == "4k") {
+            check(memoryInfo.totalMem >= MIN_4K_RAM_BYTES && !thermalLimited) {
+                "4K recording requires at least 8 GB RAM and a device that is not thermally constrained. Choose 1080p on this device."
+            }
+        }
         return CaptureSizePolicy.fit(
             sourceWidth,
             sourceHeight,
             CaptureQualityPolicy.maxShortSide(qualityMode, lowMemoryDevice, thermalLimited),
-            CaptureQualityPolicy.maxLongSide(qualityMode, lowMemoryDevice, thermalLimited)
+            CaptureQualityPolicy.maxLongSide(qualityMode, lowMemoryDevice, thermalLimited),
+            allowUpscale = qualityMode == "4k"
         ).let { it.width to it.height }
     }
 
@@ -566,7 +576,8 @@ class ScreenCaptureEngine(
 
     private fun hardwareAvcEncoder(width: Int, height: Int, requestedFrameRate: Int): EncoderConfig {
         val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
-        val scales = floatArrayOf(1f, 0.85f, 0.75f, 0.66f, 0.5f)
+        // Never silently downscale a requested 4K recording to an HD stream.
+        val scales = if (qualityMode == "4k") floatArrayOf(1f) else floatArrayOf(1f, 0.85f, 0.75f, 0.66f, 0.5f)
         for (info in codecs) {
             if (!info.isEncoder ||
                 !info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, true) } ||
