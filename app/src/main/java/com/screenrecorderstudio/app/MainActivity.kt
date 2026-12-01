@@ -1006,6 +1006,13 @@ class MainActivity : ComponentActivity() {
                                 putExtra(ScreenCaptureService.EXTRA_QUALITY_MODE, captureQualityMode.value)
                                 putExtra(ScreenCaptureService.EXTRA_FRAME_RATE, captureFrameRate.value)
                                 putExtra(ScreenCaptureService.EXTRA_BITRATE_MODE, captureBitrateMode.value)
+                                putExtra(
+                                    ScreenCaptureService.EXTRA_SHOW_FLOATING_CONTROLS,
+                                    floatingControlsEnabled.value &&
+                                        !getSharedPreferences("recorder_settings", MODE_PRIVATE)
+                                            .getBoolean("floating_controls_hidden_for_session", false) &&
+                                        Settings.canDrawOverlays(this)
+                                )
                             }
                             ContextCompat.startForegroundService(this, serviceIntent)
                             true
