@@ -196,6 +196,8 @@ class FloatingControlsController(
         }
     }
 
+    fun isVisible(): Boolean = window?.isAttachedToWindow == true
+
     fun setPaused(value: Boolean) {
         pausedState = value
     }

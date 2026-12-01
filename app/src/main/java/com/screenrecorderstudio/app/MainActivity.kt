@@ -119,7 +119,6 @@ import androidx.core.content.ContextCompat
 import com.screenrecorderstudio.app.capture.CaptureQualityPolicy
 import com.screenrecorderstudio.app.capture.ScreenCaptureService
 import com.screenrecorderstudio.app.capture.ScreenshotCaptureService
-import com.screenrecorderstudio.app.capture.FloatingControlsController
 import com.screenrecorderstudio.app.diagnostics.DiagnosticsReporter
 import com.screenrecorderstudio.app.legal.LegalScreen
 import com.screenrecorderstudio.app.media.RecordingItem
