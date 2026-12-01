@@ -520,7 +520,7 @@ fun FloatingRadialMenu(
                         )
                     } else {
                         Icon(
-                            imageVector = if (expanded) Icons.Filled.Close else Icons.Filled.Videocam,
+                            imageVector = if (expanded) Icons.Filled.Close else Icons.Filled.Circle,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(23.dp)
