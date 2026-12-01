@@ -301,7 +301,6 @@ class FacecamOverlayService : Service() {
         cameraDevice = null
         runCatching { previewSurface?.release() }
         previewSurface = null
-        dismissShapeChooser()
         if (attached) runCatching { rootView?.let(windowManager::removeView) }
         rootView = null
         textureView = null

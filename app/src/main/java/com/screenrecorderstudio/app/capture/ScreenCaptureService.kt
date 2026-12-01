@@ -395,7 +395,6 @@ class ScreenCaptureService : Service() {
         startService(Intent(this, FacecamOverlayService::class.java).setAction(FacecamOverlayService.ACTION_STOP))
         restoreTouchIndicatorsForSession()
         restoreOrientationLockForSession()
-        pendingCapturedContentSize = null
         val activeEngine = engine
         val activeProjection = projection
         engine = null
