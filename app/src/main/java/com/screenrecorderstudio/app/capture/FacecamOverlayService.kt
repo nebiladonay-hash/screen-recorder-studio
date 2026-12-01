@@ -321,17 +321,30 @@ class FacecamOverlayService : Service() {
     }
 
     private fun choosePreviewSize(map: StreamConfigurationMap?): Pair<Int, Int> {
-        val sizes = map?.getOutputSizes(SurfaceTexture::class.java).orEmpty()
-        val fourByThree = sizes.filter { size ->
-            kotlin.math.abs(size.width.toFloat() / size.height.toFloat() - (4f / 3f)) < 0.02f
+        // Convert Android's Java Size[] explicitly to a Kotlin List. Avoid relying on
+        // platform-array collection extensions, which vary with Kotlin compiler versions.
+        val sizes: List<android.util.Size> =
+            map?.getOutputSizes(SurfaceTexture::class.java)?.toList() ?: emptyList()
+        if (sizes.size == 0) return 640 to 480
+
+        var best: android.util.Size? = null
+        var bestScore = Int.MAX_VALUE
+        var bestFourByThree = false
+        for (candidate in sizes) {
+            val isFourByThree =
+                kotlin.math.abs(candidate.width.toFloat() / candidate.height.toFloat() - (4f / 3f)) < 0.02f
+            val score = kotlin.math.abs(candidate.width - 640) + kotlin.math.abs(candidate.height - 480)
+            if (best == null ||
+                (isFourByThree && !bestFourByThree) ||
+                (isFourByThree == bestFourByThree && score < bestScore)
+            ) {
+                best = candidate
+                bestScore = score
+                bestFourByThree = isFourByThree
+            }
         }
-        val candidates = fourByThree.ifEmpty { sizes }
-        if (candidates.isEmpty()) return 640 to 480
-        // minBy is supported by the collection type returned by the Android camera API.
-        val best = candidates.minBy { size ->
-            kotlin.math.abs(size.width - 640) + kotlin.math.abs(size.height - 480)
-        }
-        return best.width to best.height
+        val selected = best ?: return 640 to 480
+        return selected.width to selected.height
     }
 
     private fun stopFacecam() {
