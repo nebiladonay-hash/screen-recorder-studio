@@ -31,7 +31,6 @@ import android.view.WindowManager
 import com.screenrecorderstudio.app.media.StorageLocationPolicy
 import java.io.File
 
-private const val MIN_4K_RAM_BYTES = 8L * 1024L * 1024L * 1024L
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
@@ -539,11 +538,9 @@ class ScreenCaptureEngine(
         val powerManager = context.getSystemService(PowerManager::class.java)
         val thermalLimited = Build.VERSION.SDK_INT >= 29 &&
             powerManager.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
-        if (qualityMode == "4k") {
-            check(memoryInfo.totalMem >= MIN_4K_RAM_BYTES && !thermalLimited) {
-                "4K recording requires at least 8 GB RAM and a device that is not thermally constrained. Choose 1080p on this device."
-            }
-        }
+        CaptureQualityPolicy.unavailableReason(
+            qualityMode, lowMemoryDevice, thermalLimited, memoryInfo.totalMem
+        )?.let { error(it) }
         val maxShortSide = CaptureQualityPolicy.maxShortSide(qualityMode, lowMemoryDevice, thermalLimited)
         val maxLongSide = CaptureQualityPolicy.maxLongSide(qualityMode, lowMemoryDevice, thermalLimited)
         return CaptureSizePolicy.fit(
@@ -600,7 +597,11 @@ class ScreenCaptureEngine(
                 if (supported) return EncoderConfig(info.name, candidateWidth, candidateHeight)
             }
         }
-        error("This device has no compatible hardware H.264 surface encoder at 30 fps")
+        error(if (qualityMode == "4k") {
+            "This device's hardware H.264 encoder cannot produce the requested 4K dimensions at 30 fps. Choose 1080p."
+        } else {
+            "This device has no compatible hardware H.264 surface encoder at 30 fps"
+        })
     }
 
     private fun bitrate(width: Int, height: Int): Int =
