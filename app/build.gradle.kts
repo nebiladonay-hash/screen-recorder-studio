@@ -135,6 +135,14 @@ android {
         }
     }
 
+    // ui-graphics exposes PathIterator through this bridge, but the app does not use it.
+    // Keep the AndroidX classes while excluding the unused JNI library from packaged variants.
+    packaging {
+        jniLibs {
+            excludes += "**/libandroidx.graphics.path.so"
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
