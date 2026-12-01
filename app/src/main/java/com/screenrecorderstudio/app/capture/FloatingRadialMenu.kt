@@ -272,7 +272,7 @@ fun FloatingRadialMenu(
                 onOpenLibrary()
             }
             RadialAction(offsetX = 0.dp, offsetY = (-76).dp, progress = progress,
-                description = "Start screen recording", icon = Icons.Filled.Circle, background = RecordRed) {
+                description = "Start screen recording", icon = Icons.Filled.Videocam, background = RecordRed) {
                 expanded = false
                 onStartRecordingWithDelay(0)
             }
@@ -291,11 +291,15 @@ fun FloatingRadialMenu(
                 expanded = false
                 onOpenSettings()
             }
-            RadialAction(offsetX = 72.dp, offsetY = (-28).dp, progress = progress,
-                description = "Set up live stream", icon = Icons.Filled.Cast, background = ActionSurface) {
-                expanded = false
-                onOpenLiveStream()
-            }
+            RadialAction(
+                offsetX = 72.dp,
+                offsetY = (-28).dp,
+                progress = progress,
+                description = "Drawing is available while recording",
+                icon = Icons.Filled.Brush,
+                background = ActionSurface,
+                enabled = false
+            ) { }
             RadialAction(offsetX = 72.dp, offsetY = 28.dp, progress = progress,
                 description = "Toggle facecam overlay", icon = Icons.Filled.Videocam, background = ActionSurface) {
                 expanded = false
@@ -377,7 +381,7 @@ fun FloatingRadialMenu(
             Surface(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(46.dp)
+                    .size(56.dp)
                     .then(dragModifier)
                     .clickable {
 
@@ -401,7 +405,7 @@ fun FloatingRadialMenu(
                         )
                     } else {
                         Icon(
-                            imageVector = if (expanded) Icons.Filled.Close else Icons.Filled.Circle,
+                            imageVector = if (expanded) Icons.Filled.Close else Icons.Filled.Videocam,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(23.dp)

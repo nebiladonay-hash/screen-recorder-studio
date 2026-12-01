@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.graphics.SurfaceTexture
 import android.graphics.drawable.GradientDrawable
@@ -188,13 +189,11 @@ class FacecamOverlayService : Service() {
                 setStroke(dp(2), 0xCCFFFFFF.toInt())
             }
             clipToOutline = true
-            val previewLayout = if (shape == SHAPE_CIRCLE) {
-                // Preserve the 4:3 camera frame; the circular parent crops edges,
-                // rather than stretching the face into a square.
-                FrameLayout.LayoutParams(dp(148), dp(111), Gravity.CENTER)
-            } else {
-                FrameLayout.LayoutParams(-1, -1)
-            }
+            val previewLayout = FrameLayout.LayoutParams(
+                dp(120),
+                dp(160),
+                Gravity.CENTER
+            )
             addView(texture, previewLayout)
             val close = TextView(this@FacecamOverlayService).apply {
                 text = "×"
@@ -232,8 +231,8 @@ class FacecamOverlayService : Service() {
             }
         }
         val params = WindowManager.LayoutParams(
-            if (shape == SHAPE_CIRCLE) dp(112) else dp(144),
-            if (shape == SHAPE_CIRCLE) dp(112) else dp(108),
+            if (shape == SHAPE_CIRCLE) dp(160) else dp(144),
+            if (shape == SHAPE_CIRCLE) dp(160) else dp(180),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
@@ -289,6 +288,22 @@ class FacecamOverlayService : Service() {
         val map = characteristics.get(android.hardware.camera2.CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         val size = choosePreviewSize(map)
         texture.setDefaultBufferSize(size.first, size.second)
+        texture.post {
+            val viewWidth = texture.width.toFloat()
+            val viewHeight = texture.height.toFloat()
+            if (viewWidth > 0f && viewHeight > 0f) {
+                val scale = kotlin.math.max(
+                    viewWidth / size.first.toFloat(),
+                    viewHeight / size.second.toFloat()
+                )
+                val offsetX = (viewWidth - size.first * scale) / 2f
+                val offsetY = (viewHeight - size.second * scale) / 2f
+                texture.setTransform(Matrix().apply {
+                    setScale(scale, scale)
+                    postTranslate(offsetX, offsetY)
+                })
+            }
+        }
         val surface = Surface(texture)
         previewSurface = surface
         try {

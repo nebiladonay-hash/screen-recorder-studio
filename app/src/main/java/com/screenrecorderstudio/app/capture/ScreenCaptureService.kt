@@ -675,6 +675,11 @@ class ScreenCaptureService : Service() {
             Intent(this, ScreenCaptureService::class.java).setAction(ACTION_ENABLE_OVERLAY),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val toggleDrawing = PendingIntent.getService(
+            this, 6,
+            Intent(this, ScreenCaptureService::class.java).setAction(ACTION_TOGGLE_DRAWING),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_record_notification)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
@@ -716,6 +721,9 @@ class ScreenCaptureService : Service() {
             .apply {
                 if (overlayDismissed && getSharedPreferences(PREFERENCES, MODE_PRIVATE).getBoolean(KEY_FLOATING_CONTROLS, false)) {
                     addAction(android.R.drawable.ic_menu_view, "Show controls", restoreOverlay)
+                }
+                if (engine != null) {
+                    addAction(android.R.drawable.ic_menu_edit, "Draw", toggleDrawing)
                 }
                 if (microphoneAvailable) {
                     addAction(
