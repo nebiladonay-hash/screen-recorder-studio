@@ -543,38 +543,77 @@ class ScreenCaptureEngine(
 
     private data class EncoderConfig(val codecName: String, val width: Int, val height: Int)
 
+    private data class HardwareAvcEncoder(
+        val info: MediaCodecInfo,
+        val capabilities: MediaCodecInfo.VideoCapabilities,
+        val supportsSurfaceInput: Boolean
+    )
+
     private fun hardwareAvcEncoder(width: Int, height: Int, requestedFrameRate: Int): EncoderConfig {
-        val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
-        // Keep every selected preset at its requested dimensions. If hardware cannot
-        // encode the exact size and frame rate, report it rather than silently blurring video.
-        val scales = floatArrayOf(1f)
-        for (info in codecs) {
+        val hardwareEncoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.mapNotNull { info ->
             if (!info.isEncoder ||
                 !info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, true) } ||
                 (Build.VERSION.SDK_INT >= 29 && !info.isHardwareAccelerated)
-            ) continue
-            val videoCapabilities = runCatching {
-                info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities
-            }.getOrNull() ?: continue
-            for (scale in scales) {
-                val candidateWidth = ((width * scale).toInt() / videoCapabilities.widthAlignment) *
-                    videoCapabilities.widthAlignment
-                val candidateHeight = ((height * scale).toInt() / videoCapabilities.heightAlignment) *
-                    videoCapabilities.heightAlignment
-                if (candidateWidth < 2 || candidateHeight < 2) continue
-                val supported = runCatching {
-                    info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
-                        .colorFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface) &&
-                        videoCapabilities.areSizeAndRateSupported(candidateWidth, candidateHeight, requestedFrameRate.toDouble())
-                }.getOrDefault(false)
-                if (supported) return EncoderConfig(info.name, candidateWidth, candidateHeight)
+            ) {
+                null
+            } else {
+                runCatching {
+                    val codecCapabilities = info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
+                    HardwareAvcEncoder(
+                        info = info,
+                        capabilities = codecCapabilities.videoCapabilities,
+                        supportsSurfaceInput = codecCapabilities.colorFormats.contains(
+                            MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface
+                        )
+                    )
+                }.getOrNull()?.takeIf { it.supportsSurfaceInput }
             }
         }
-        error(when (qualityMode) {
-            "4k" -> "This device's hardware H.264 encoder cannot produce the requested 4K dimensions at $requestedFrameRate fps. Choose 1080p."
-            "1080" -> "This device's hardware H.264 encoder cannot produce the requested Full HD dimensions at $requestedFrameRate fps. Choose 720p."
-            else -> "This device's hardware H.264 encoder cannot produce the requested ${width}×${height} resolution at $requestedFrameRate fps. Choose a lower resolution or frame rate and try again."
-        })
+
+        // Try the exact requested dimensions first, then progressively smaller
+        // aspect-ratio-preserving sizes. Every candidate is aligned to the specific
+        // encoder's width/height requirements before querying its capabilities.
+        val scales = (20 downTo 6).map { it / 20.0 }
+        for (scale in scales) {
+            for (encoder in hardwareEncoders) {
+                val caps = encoder.capabilities
+                val candidateWidth = EncoderSizePolicy.alignDown(
+                    (width * scale).toInt(), caps.widthAlignment
+                )
+                val candidateHeight = EncoderSizePolicy.alignDown(
+                    (height * scale).toInt(), caps.heightAlignment
+                )
+                if (candidateWidth < 2 || candidateHeight < 2) continue
+                if (!EncoderSizePolicy.preservesAspectRatio(width, height, candidateWidth, candidateHeight)) continue
+                val supported = runCatching {
+                    caps.areSizeAndRateSupported(
+                        candidateWidth, candidateHeight, requestedFrameRate.toDouble()
+                    )
+                }.getOrDefault(false)
+                if (supported) return EncoderConfig(encoder.info.name, candidateWidth, candidateHeight)
+            }
+        }
+
+        // Last-resort conventional 720p fallback. Keep the source orientation so
+        // portrait captures use 720x1280 and landscape captures use 1280x720.
+        val fallback = if (height >= width) 720 to 1280 else 1280 to 720
+        for (encoder in hardwareEncoders) {
+            val caps = encoder.capabilities
+            val fallbackWidth = EncoderSizePolicy.alignDown(fallback.first, caps.widthAlignment)
+            val fallbackHeight = EncoderSizePolicy.alignDown(fallback.second, caps.heightAlignment)
+            if (fallbackWidth < 2 || fallbackHeight < 2) continue
+            val supported = runCatching {
+                caps.areSizeAndRateSupported(
+                    fallbackWidth, fallbackHeight, requestedFrameRate.toDouble()
+                )
+            }.getOrDefault(false)
+            if (supported) return EncoderConfig(encoder.info.name, fallbackWidth, fallbackHeight)
+        }
+
+        error(
+            "This device's hardware H.264 encoder cannot record the display at $requestedFrameRate fps, " +
+                "including aligned lower-resolution and 720p fallback sizes. Choose a lower frame rate or try again."
+        )
     }
 
     private fun bitrate(width: Int, height: Int): Int =

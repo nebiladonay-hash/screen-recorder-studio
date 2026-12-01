@@ -111,7 +111,15 @@ class FacecamOverlayService : Service() {
 
     private fun attachBubble() {
         if (attached) return
-        val texture = TextureView(this)
+        val texture = TextureView(this).apply {
+            // Give TextureView its own circular outline as well as the parent's
+            // outline so the camera surface cannot escape the bubble mask.
+            background = GradientDrawable().apply {
+                setColor(android.graphics.Color.TRANSPARENT)
+                setShape(GradientDrawable.OVAL)
+            }
+            clipToOutline = true
+        }
         textureView = texture
         val root = FrameLayout(this).apply {
             background = GradientDrawable().apply {
@@ -165,8 +173,7 @@ class FacecamOverlayService : Service() {
             dp(80),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.END
@@ -225,16 +232,15 @@ class FacecamOverlayService : Service() {
             val viewWidth = preview.width.toFloat()
             val viewHeight = preview.height.toFloat()
             if (viewWidth > 0f && viewHeight > 0f) {
-                // Center-crop the camera buffer into the preview bounds without distorting faces.
-                val scale = kotlin.math.max(
-                    viewWidth / size.first.toFloat(),
-                    viewHeight / size.second.toFloat()
-                )
-                val offsetX = (viewWidth - size.first * scale) / 2f
-                val offsetY = (viewHeight - size.second * scale) / 2f
+                // TextureView already maps its buffer into its view bounds. Scale in
+                // view-space (not raw buffer pixels) to preserve aspect ratio and crop
+                // the long edges around the center of the circular preview.
+                val bufferAspect = size.first.toFloat() / size.second.toFloat()
+                val viewAspect = viewWidth / viewHeight
+                val scaleX = if (bufferAspect > viewAspect) bufferAspect / viewAspect else 1f
+                val scaleY = if (bufferAspect < viewAspect) viewAspect / bufferAspect else 1f
                 preview.setTransform(Matrix().apply {
-                    setScale(scale, scale)
-                    postTranslate(offsetX, offsetY)
+                    setScale(scaleX, scaleY, viewWidth / 2f, viewHeight / 2f)
                 })
             }
         }
