@@ -93,7 +93,7 @@ Do not claim that swiping away the recording notification stops the session. The
 
 ### Reviewer demonstration video
 
-Record one continuous 60–120 second video from the actual submission build. Show: fresh install; in-app explanation for the idle floating button; the Android Display over other apps settings grant; return to the app with the idle bubble visible automatically; tap the bubble; Android MediaProjection system consent; active recording in another app; the ongoing notification; Pause and Resume; optional microphone enabled before recording and microphone mute during capture; Stop; return to the app; the saved local MP4; Trim & export vertical; progress notification; completed local vertical output. Show the Not now path on a separate fresh install/reset to demonstrate that overlay access is optional. Provide a publicly reachable YouTube unlisted URL or direct MP4 URL in each relevant Play foreground-service declaration. The video is not currently recorded or hosted.
+Record one continuous 60–120 second video from the actual submission build. Show: fresh install; in-app explanation for the idle floating button; the Android Display over other apps settings grant; return to the app with the idle bubble visible automatically; tap the bubble; Android MediaProjection system consent; active recording in another app; the ongoing notification; Pause and Resume; optional microphone enabled before recording and microphone mute during capture; optional facecam permission and its circular overlay; confirm facecam stops when recording ends; Stop; return to the app; the saved local MP4; Trim & export vertical; progress notification; completed local vertical output. Show the Not now path on a separate fresh install/reset to demonstrate that overlay access is optional. Provide a publicly reachable YouTube unlisted URL or direct MP4 URL in each relevant Play foreground-service declaration. The video is not currently recorded or hosted.
 
 ## Block 3 — Data Safety form: current production binary
 
@@ -234,7 +234,7 @@ Complete the IARC questionnaire in Play Console against the actual app. Use the 
 3. Idle floating record button visible over a normal app after permission was granted. Claim: quick-start bubble is available across apps.
 4. Android MediaProjection consent prompt. Claim: every capture is system-approved and user initiated.
 5. Active recording in another app with ongoing notification showing recording state and Pause/Stop controls. Claim: recording is transparent and stoppable.
-6. Expanded floating pill showing timer, Pause/Resume, Stop, Microphone and Marker. Claim: compact controls stay accessible without a large panel.
+6. Expanded compact recording pill showing only Microphone, Brush, Pause/Resume and Stop. Confirm there is no timer text in the pill. Claim: compact controls stay accessible without a large panel.
 7. Recent recordings showing thumbnail, filename, duration, file size and overflow menu. Claim: local recordings are manageable.
 8. Actual trim/export screen and completed vertical 9:16 output. Claim: user can create a vertical clip on-device. Do not show the finished output if this exact export is not working in the release build.
 
