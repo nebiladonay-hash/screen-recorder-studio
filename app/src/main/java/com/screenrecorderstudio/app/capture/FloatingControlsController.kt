@@ -258,7 +258,12 @@ class FloatingControlsController(
             return
         }
         val current = window ?: return
-        // Keep the collapsed bubble anchored while the radial fan opens or closes.
+        if (width <= 0 || height <= 0) return
+        // Compose can report the same measured size more than once. Avoid
+        // redundant WindowManager updates, which can make the overlay shimmer.
+        if (width == overlayWidthPx && height == overlayHeightPx) return
+
+        // Preserve the launcher centre while the idle fan expands/collapses.
         if (overlayWidthPx > 0 && overlayHeightPx > 0) {
             layout.x -= (width - overlayWidthPx) / 2
             layout.y -= (height - overlayHeightPx) / 2
@@ -266,8 +271,12 @@ class FloatingControlsController(
         overlayWidthPx = width
         overlayHeightPx = height
         clampPosition(layout, width, height)
-        runCatching { windowManager.updateViewLayout(current, layout) }
-            .onFailure { Log.w(TAG, "Unable to resize floating controls (layout update failed)") }
+        current.post {
+            if (window === current && current.isAttachedToWindow) {
+                runCatching { windowManager.updateViewLayout(current, layout) }
+                    .onFailure { Log.w(TAG, "Unable to resize floating controls (layout update failed)") }
+            }
+        }
     }
 
     private fun showDismissTarget() {
@@ -325,8 +334,8 @@ class FloatingControlsController(
         val layout = params ?: return
         val current = window ?: return
         val bounds = safeBounds()
-        val width = current.width.takeIf { it > 0 } ?: overlayWidthPx.takeIf { it > 0 } ?: dp(56)
-        val height = current.height.takeIf { it > 0 } ?: overlayHeightPx.takeIf { it > 0 } ?: dp(56)
+        val width = current.width.takeIf { it > 0 } ?: overlayWidthPx.takeIf { it > 0 } ?: dp(48)
+        val height = current.height.takeIf { it > 0 } ?: overlayHeightPx.takeIf { it > 0 } ?: dp(48)
         val centerX = layout.x + width / 2
         val centerY = layout.y + height / 2
         val targetCenterX = appContext.resources.displayMetrics.widthPixels / 2.0
@@ -378,8 +387,8 @@ class FloatingControlsController(
         pendingDragX = 0
         pendingDragY = 0
         if (deltaX == 0 && deltaY == 0) return
-        val width = current.width.takeIf { it > 0 } ?: overlayWidthPx.takeIf { it > 0 } ?: dp(56)
-        val height = current.height.takeIf { it > 0 } ?: overlayHeightPx.takeIf { it > 0 } ?: dp(56)
+        val width = current.width.takeIf { it > 0 } ?: overlayWidthPx.takeIf { it > 0 } ?: dp(48)
+        val height = current.height.takeIf { it > 0 } ?: overlayHeightPx.takeIf { it > 0 } ?: dp(48)
         layout.x += deltaX
         layout.y += deltaY
         clampPosition(layout, width, height)
@@ -408,7 +417,7 @@ class FloatingControlsController(
         val navId = appContext.resources.getIdentifier("navigation_bar_height", "dimen", "android")
         val top = if (statusId > 0) appContext.resources.getDimensionPixelSize(statusId) else dp(24)
         val bottom = if (navId > 0) appContext.resources.getDimensionPixelSize(navId) else dp(24)
-        return Rect(0, top, metrics.widthPixels, (metrics.heightPixels - bottom).coerceAtLeast(top + dp(56)))
+        return Rect(0, top, metrics.widthPixels, (metrics.heightPixels - bottom).coerceAtLeast(top + dp(48)))
     }
 
     private fun clampPosition(layout: WindowManager.LayoutParams, width: Int, height: Int) {

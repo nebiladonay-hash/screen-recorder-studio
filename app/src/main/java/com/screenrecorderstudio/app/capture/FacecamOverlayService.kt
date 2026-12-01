@@ -46,7 +46,6 @@ class FacecamOverlayService : Service() {
     private var previewSurface: Surface? = null
     private var textureView: TextureView? = null
     private var rootView: FrameLayout? = null
-    private var shapeChooserView: View? = null
     private var windowParams: WindowManager.LayoutParams? = null
     private var attached = false
     private var cameraId: String? = null
@@ -66,17 +65,17 @@ class FacecamOverlayService : Service() {
         when (intent?.action) {
             ACTION_START -> startFacecam()
             ACTION_STOP -> stopFacecam()
-            ACTION_TOGGLE -> if (attached || shapeChooserView != null) stopFacecam() else startFacecam()
+            ACTION_TOGGLE -> if (attached) stopFacecam() else startFacecam()
             ACTION_QUERY_STATE -> {
-                sendFacecamState(attached || shapeChooserView != null)
-                if (!attached && shapeChooserView == null) stopSelf(startId)
+                sendFacecamState(attached)
+                if (!attached) stopSelf(startId)
             }
         }
         return START_NOT_STICKY
     }
 
     private fun startFacecam() {
-        if (attached || shapeChooserView != null) return
+        if (attached) return
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ||
             !android.provider.Settings.canDrawOverlays(this)
         ) {
@@ -87,78 +86,16 @@ class FacecamOverlayService : Service() {
         }
         try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
-            selectShape(SHAPE_CIRCLE)
+            selectShape()
         } catch (error: Exception) {
             sendFacecamError(error.message ?: "Facecam could not start.")
             stopFacecam()
         }
     }
 
-    private fun showShapeChooser() {
-        val chooser = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = GradientDrawable().apply {
-                setColor(0xF21D1D22.toInt())
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), 0x66FFFFFF)
-            }
-            addView(TextView(this@FacecamOverlayService).apply {
-                text = "Facecam shape"
-                textSize = 14f
-                setTextColor(0xFFFFFFFF.toInt())
-                gravity = Gravity.CENTER
-                setPadding(dp(8), dp(2), dp(8), dp(10))
-            })
-            val choices = LinearLayout(this@FacecamOverlayService).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-            }
-            choices.addView(shapeChoice("Circle") { selectShape(SHAPE_CIRCLE) },
-                LinearLayout.LayoutParams(dp(104), dp(42)).apply { marginEnd = dp(8) })
-            choices.addView(shapeChoice("Rectangle") { selectShape(SHAPE_RECTANGLE) },
-                LinearLayout.LayoutParams(dp(104), dp(42)))
-            addView(choices)
-            addView(TextView(this@FacecamOverlayService).apply {
-                text = "Cancel"
-                textSize = 12f
-                gravity = Gravity.CENTER
-                setTextColor(0xFFBDBDC5.toInt())
-                setPadding(dp(12), dp(8), dp(12), dp(2))
-                setOnClickListener { stopFacecam() }
-            })
-        }
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = dp(112)
-        }
-        windowManager.addView(chooser, params)
-        shapeChooserView = chooser
-    }
-
-    private fun shapeChoice(label: String, onClick: () -> Unit) = TextView(this).apply {
-        text = label
-        textSize = 13f
-        gravity = Gravity.CENTER
-        setTextColor(0xFFFFFFFF.toInt())
-        background = GradientDrawable().apply {
-            setColor(0xFF3B3B42.toInt())
-            cornerRadius = dp(12).toFloat()
-        }
-        setOnClickListener { onClick() }
-    }
-
-    private fun selectShape(shape: String) {
-        dismissShapeChooser()
+    private fun selectShape() {
         try {
-            attachBubble(shape)
+            attachBubble()
             val frontId = cameraManager.cameraIdList.firstOrNull { id ->
                 cameraManager.getCameraCharacteristics(id).get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) ==
                     android.hardware.camera2.CameraCharacteristics.LENS_FACING_FRONT
@@ -171,12 +108,7 @@ class FacecamOverlayService : Service() {
         }
     }
 
-    private fun dismissShapeChooser() {
-        shapeChooserView?.let { runCatching { windowManager.removeView(it) } }
-        shapeChooserView = null
-    }
-
-    private fun attachBubble(shape: String) {
+    private fun attachBubble() {
         if (attached) return
         val texture = TextureView(this)
         textureView = texture
@@ -184,8 +116,7 @@ class FacecamOverlayService : Service() {
             background = GradientDrawable().apply {
                 setColor(0xFF16161A.toInt())
                 // Use the Java setter explicitly; the enclosing service also has a `shape` value.
-                if (shape == SHAPE_CIRCLE) this.setShape(GradientDrawable.OVAL)
-                else cornerRadius = dp(18).toFloat()
+                this.setShape(GradientDrawable.OVAL)
                 setStroke(dp(2), 0xCCFFFFFF.toInt())
             }
             clipToOutline = true
@@ -229,8 +160,8 @@ class FacecamOverlayService : Service() {
             }
         }
         val params = WindowManager.LayoutParams(
-            if (shape == SHAPE_CIRCLE) dp(92) else dp(120),
-            if (shape == SHAPE_CIRCLE) dp(92) else dp(90),
+            dp(92),
+            dp(92),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
@@ -433,8 +364,6 @@ class FacecamOverlayService : Service() {
         const val ACTION_ERROR = "com.screenrecorderstudio.app.capture.FACECAM_ERROR"
         const val EXTRA_ERROR = "facecam_error"
         const val EXTRA_ACTIVE = "facecam_active"
-        const val SHAPE_CIRCLE = "circle"
-        const val SHAPE_RECTANGLE = "rectangle"
         private const val CHANNEL_ID = "facecam_overlay"
         private const val NOTIFICATION_ID = 4204
     }
