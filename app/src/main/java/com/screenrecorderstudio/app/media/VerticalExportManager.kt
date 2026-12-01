@@ -334,8 +334,7 @@ class VerticalExportManager(
         val assetLoaderFactory = DefaultAssetLoaderFactory(
             appContext,
             decoderFactory,
-            Clock.DEFAULT,
-            null
+            Clock.DEFAULT
         )
         return Transformer.Builder(appContext)
             .setAssetLoaderFactory(assetLoaderFactory)
