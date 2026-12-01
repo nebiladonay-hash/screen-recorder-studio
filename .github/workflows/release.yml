@@ -130,7 +130,7 @@ jobs:
           gradle --no-daemon \
             -PVERSION_CODE="$VERSION_CODE" \
             -PVERSION_NAME="$VERSION_NAME" \
-            --info \\
+            --info \
             :app:bundleRelease
       - name: Locate native debug symbols
         shell: bash
