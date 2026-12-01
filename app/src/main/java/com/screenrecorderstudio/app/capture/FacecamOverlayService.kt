@@ -29,6 +29,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.screenrecorderstudio.app.MainActivity
@@ -359,6 +360,7 @@ class FacecamOverlayService : Service() {
     }
 
     private fun sendFacecamError(message: String) {
+        main.post { Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
         sendBroadcast(
             Intent(ACTION_ERROR).setPackage(packageName)
                 .putExtra(EXTRA_ERROR, message)
