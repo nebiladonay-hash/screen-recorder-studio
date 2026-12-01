@@ -193,7 +193,9 @@ private class GoogleRewardedAdGateway(
     }
 
     private fun ensureInitialized(onReady: () -> Unit) {
-        if (initialized) {
+        // After a failed initialization, don't enqueue callbacks behind a worker that
+        // will never restart. Complete each later request as unavailable immediately.
+        if (initialized || initializationFailed) {
             onReady()
             return
         }

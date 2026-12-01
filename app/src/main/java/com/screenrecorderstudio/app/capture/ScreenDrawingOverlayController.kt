@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.provider.Settings
 import kotlin.math.max
+import com.screenrecorderstudio.app.R
 
 /**
  * Full-screen transparent annotation layer. In pass-through mode the overlay is not

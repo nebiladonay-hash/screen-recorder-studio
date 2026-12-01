@@ -17,6 +17,8 @@ class RtmpStreamPolicyTest {
         assertFalse(RtmpStreamPolicy.isValidEndpoint("rtmp:///live/key"))
         assertFalse(RtmpStreamPolicy.isValidEndpoint("rtmp://live.example.com"))
         assertFalse(RtmpStreamPolicy.isValidEndpoint("rtmp://live.example.com/live/key with spaces"))
+        assertFalse(RtmpStreamPolicy.isValidEndpoint("rtmp://live.example.com/live/key?token=unexpected"))
+        assertFalse(RtmpStreamPolicy.isValidEndpoint("rtmp://live.example.com/live/key#fragment"))
     }
     @Test fun requestsAudioPermissionsOnlyForAudioModes() {
         assertFalse(RtmpStreamPolicy.requiresMicrophonePermission(RtmpStreamPolicy.AUDIO_NONE))
@@ -47,6 +49,8 @@ class RtmpStreamPolicyTest {
         assertNull(RtmpStreamPolicy.composeEndpoint("https://live.example.com/app", "key"))
         assertNull(RtmpStreamPolicy.composeEndpoint("rtmp://live.example.com/app", "key with spaces"))
         assertNull(RtmpStreamPolicy.composeEndpoint("rtmp://live.example.com/app", "/key"))
+        assertNull(RtmpStreamPolicy.composeEndpoint("rtmp://live.example.com/app", "key?token=unexpected"))
+        assertNull(RtmpStreamPolicy.composeEndpoint("rtmp://live.example.com/app", "key#fragment"))
     }
 
 }

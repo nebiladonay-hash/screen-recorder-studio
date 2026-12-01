@@ -33,7 +33,7 @@ internal object RtmpStreamPolicy {
         val uri = runCatching { URI(text) }.getOrNull() ?: return false
         return uri.scheme?.lowercase() in setOf("rtmp", "rtmps") &&
             !uri.host.isNullOrBlank() && !uri.rawPath.isNullOrBlank() && uri.rawPath != "/" &&
-            uri.rawUserInfo == null
+            uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null
     }
 
     fun requiresMicrophonePermission(audioMode: String) =
