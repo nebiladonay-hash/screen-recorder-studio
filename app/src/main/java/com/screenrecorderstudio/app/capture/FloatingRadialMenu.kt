@@ -98,6 +98,7 @@ fun FloatingRadialMenu(
     var activityTick by remember { mutableStateOf(0) }
     var startDelaySeconds by remember { mutableStateOf(0) }
     var countdownRemaining by remember { mutableStateOf<Int?>(null) }
+    var countdownStartsWithMicrophone by remember { mutableStateOf(false) }
     fun registerInteraction() {
         faded = false
         activityTick += 1
@@ -106,7 +107,12 @@ fun FloatingRadialMenu(
         val remaining = countdownRemaining ?: return@LaunchedEffect
         if (remaining <= 0) {
             countdownRemaining = null
-            onStartRecording()
+            if (countdownStartsWithMicrophone) {
+                countdownStartsWithMicrophone = false
+                onStartRecordingWithMicrophone()
+            } else {
+                onStartRecording()
+            }
         } else {
             delay(1_000L)
             countdownRemaining = remaining - 1
@@ -358,6 +364,7 @@ fun FloatingRadialMenu(
                     else -> 0
                 }
                 countdownRemaining = null
+                countdownStartsWithMicrophone = false
             }
             RadialAction(
                 offsetX = (-72).dp,
@@ -368,8 +375,12 @@ fun FloatingRadialMenu(
                 background = ActionSurface
             ) {
                 expanded = false
-                countdownRemaining = null
-                onStartRecordingWithMicrophone()
+                if (startDelaySeconds > 0) {
+                    countdownStartsWithMicrophone = true
+                    countdownRemaining = startDelaySeconds
+                } else {
+                    onStartRecordingWithMicrophone()
+                }
             }
             RadialAction(
                 offsetX = 56.dp,
@@ -477,7 +488,12 @@ fun FloatingRadialMenu(
                     .then(dragModifier)
                     .clickable {
                         registerInteraction()
-                        expanded = !expanded
+                        if (countdownRemaining != null) {
+                            countdownRemaining = null
+                            countdownStartsWithMicrophone = false
+                        } else {
+                            expanded = !expanded
+                        }
                     }
                     .semantics {
                         contentDescription = if (expanded) "Close floating controls" else "Open floating controls"
@@ -493,6 +509,13 @@ fun FloatingRadialMenu(
                             text = formatElapsed(elapsedMs),
                             color = Color.White,
                             fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    } else if (countdownRemaining != null) {
+                        Text(
+                            text = countdownRemaining.toString(),
+                            color = Color.White,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
                     } else {
