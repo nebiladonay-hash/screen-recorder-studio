@@ -1409,6 +1409,8 @@ private fun RecorderHome(
         }
     }
     fun beginCapture() {
+        val countdownForThisStart = captureCountdownOverride ?: captureCountdownSeconds
+        onConsumeCaptureCountdownOverride()
         showQualityMenu = false
         if (liveStreamActive) {
             Toast.makeText(context, "Stop the live stream before starting a local recording.", Toast.LENGTH_LONG).show()
@@ -1435,8 +1437,6 @@ private fun RecorderHome(
             openNotificationSettings()
             return
         }
-        val countdownForThisStart = captureCountdownOverride ?: captureCountdownSeconds
-        onConsumeCaptureCountdownOverride()
         if (countdownForThisStart > 0) {
             countdownRemaining = countdownForThisStart
             captureScope.launch {
