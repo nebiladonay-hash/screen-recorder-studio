@@ -13,6 +13,7 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.os.StatFs
 import androidx.media3.common.util.Size
+import androidx.media3.common.util.Clock
 import androidx.media3.transformer.Effects
 import androidx.media3.common.MimeTypes
 import androidx.media3.effect.OverlaySettings
@@ -24,6 +25,8 @@ import androidx.media3.effect.Crop
 import androidx.media3.effect.GaussianBlur
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
+import androidx.media3.transformer.DefaultAssetLoaderFactory
+import androidx.media3.transformer.DefaultDecoderFactory
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.ExportException
@@ -189,6 +192,26 @@ class VerticalExportManager(
                     .setVideoCompositorSettings(compositorSettings)
                     .build()
             }
+            // If the two-layer compositor cannot initialize both decoders on a device, retry
+            // once with a single decoded video layer. This keeps vertical export functional
+            // while preserving the full source frame (letterboxed) instead of failing outright.
+            val singleLayerFallbackComposition = if (cropToShorts) null else {
+                val fallbackItem = EditedMediaItem.Builder(input)
+                    .setEffects(
+                        Effects(
+                            emptyList(),
+                            listOf(
+                                Presentation.createForWidthAndHeight(
+                                    outputWidth, outputHeight, Presentation.LAYOUT_SCALE_TO_FIT
+                                )
+                            )
+                        )
+                    )
+                    .build()
+                val fallbackSequence = EditedMediaItemSequence.Builder(listOf(fallbackItem)).build()
+                Composition.Builder(fallbackSequence).build()
+            }
+            var fallbackAttempted = false
             val temp = File(appContext.cacheDir, "vertical_export_${System.currentTimeMillis()}.mp4")
             outputFile = temp
             val listener = object : Transformer.Listener {
@@ -251,18 +274,43 @@ class VerticalExportManager(
                         publishExecutor.shutdown()
                         return
                     }
+
+                    val fallbackComposition = singleLayerFallbackComposition
+                    if (!fallbackAttempted && fallbackComposition != null) {
+                        fallbackAttempted = true
+                        temp.delete()
+                        try {
+                            val retryTransformer = createTransformer(this)
+                            transformer = retryTransformer
+                            retryTransformer.start(fallbackComposition, temp.absolutePath)
+                            mainHandler.post(progressRunnable)
+                            return
+                        } catch (retryError: Exception) {
+                            transformer = null
+                            temp.delete()
+                            outputFile = null
+                            publishExecutor.shutdown()
+                            val originalMessage = exportException.message ?: "Two-layer vertical export failed"
+                            val retryMessage = retryError.message ?: "Single-layer fallback could not start"
+                            onError("$originalMessage. Automatic compatibility retry also failed: $retryMessage")
+                            return
+                        }
+                    }
+
                     transformer = null
                     temp.delete()
                     outputFile = null
                     publishExecutor.shutdown()
-                    onError(exportException.message ?: "Vertical export failed")
+                    val message = exportException.message ?: "Vertical export failed"
+                    val causeMessage = exportException.cause?.message
+                    onError(if (causeMessage.isNullOrBlank() || message.contains(causeMessage)) {
+                        message
+                    } else {
+                        "$message (Cause: $causeMessage)"
+                    })
                 }
             }
-            val activeTransformer = Transformer.Builder(appContext)
-                .setVideoMimeType(MimeTypes.VIDEO_H264)
-                .setAudioMimeType(MimeTypes.AUDIO_AAC)
-                .addListener(listener)
-                .build()
+            val activeTransformer = createTransformer(listener)
             transformer = activeTransformer
             activeTransformer.start(composition, temp.absolutePath)
             mainHandler.post(progressRunnable)
@@ -275,6 +323,26 @@ class VerticalExportManager(
             onError(error.message ?: "Unable to start vertical export")
             false
         }
+    }
+
+    private fun createTransformer(listener: Transformer.Listener): Transformer {
+        // Some vendor decoders fail while configuring an otherwise valid source stream.
+        // Allow Media3 to try the next compatible decoder before reporting export failure.
+        val decoderFactory = DefaultDecoderFactory.Builder(appContext)
+            .setEnableDecoderFallback(true)
+            .build()
+        val assetLoaderFactory = DefaultAssetLoaderFactory(
+            appContext,
+            decoderFactory,
+            Clock.DEFAULT,
+            null
+        )
+        return Transformer.Builder(appContext)
+            .setAssetLoaderFactory(assetLoaderFactory)
+            .setVideoMimeType(MimeTypes.VIDEO_H264)
+            .setAudioMimeType(MimeTypes.AUDIO_AAC)
+            .addListener(listener)
+            .build()
     }
 
     fun cancel() {
