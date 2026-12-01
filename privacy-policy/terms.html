@@ -16,7 +16,7 @@ h1{font-size:2rem;line-height:1.2;margin:0 0 8px}h2{font-size:1.15rem;margin:30p
 </head>
 <body><main>
 <h1>Terms of Use</h1>
-<p class="meta">Screen Recorder Studio · Last updated: 27 November 2026</p>
+<p class="meta">Screen Recorder Studio · Last updated: 1 December 2026</p>
 <p class="meta">Developer: Screen Recorder Studio (independent developer)<br>Application: Screen Recorder Studio<br>Android package: com.screenrecorderstudio.app</p>
 <h2>1. Scope</h2>
 <p>Screen Recorder Studio is a utility for user-initiated Android screen recording and local video editing. The current version does not provide cloud recording storage or user accounts.</p>
@@ -27,7 +27,8 @@ h1{font-size:2rem;line-height:1.2;margin:0 0 8px}h2{font-size:1.15rem;margin:30p
 <h2>4. User content and sharing</h2>
 <p>You are responsible for recordings you create and for the destination you choose through Android's Share interface. The app does not upload recordings to a developer-operated server. A third-party destination may process shared files under its own terms.</p>
 <h2>5. Advertising and diagnostics</h2>
-<p>The app may offer an optional Google rewarded test ad before the enhanced 1440p export. The user must explicitly choose that option. A reward is granted only after Google's SDK reports that the reward was earned. If the ad is unavailable or fails to show, standard export remains available. The current source uses Google's official test identifiers; they do not create publisher monetization and must be replaced or removed before a monetized production release. Google Mobile Ads and UMP may process information as described in the <a href="./">Privacy Policy</a> and Google's own policies. Optional crash and ANR diagnostics are disabled by default and are sent to Sentry only when a DSN is configured and the user enables the diagnostics switch.</p>
+<p>The current production release configuration disables advertising. No rewarded-ad offer or advertising unlock is available in the production release. Debug and staging builds may contain Google Mobile Ads SDK test inventory for development and testing; those builds are not the production advertising configuration. Google Mobile Ads may process device, app, and ad-interaction information when its advertising functionality is enabled in an applicable build, under Google's own policies. The current production build keeps the SDK's ad functionality disabled pending a complete consent implementation and production review.</p>
+<p>Optional crash and ANR diagnostics are disabled by default. They are transmitted to Sentry only if a diagnostics endpoint is configured in the build and you enable the diagnostics setting in the app. See the <a href="./">Privacy Policy</a> for details about diagnostic data and service providers.</p>
 <h2>6. Availability and warranty</h2>
 <p>The app is provided on an as-available basis to the extent permitted by applicable law. Recording, playback, output quality and export time depend on Android version, device hardware, available storage, protected surfaces and system resource limits. Nothing in these terms limits non-waivable statutory consumer rights.</p>
 <h2>7. Limitation of liability</h2>

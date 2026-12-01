@@ -32,6 +32,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import com.screenrecorderstudio.app.MainActivity
 import com.screenrecorderstudio.app.R
@@ -328,12 +329,51 @@ class FacecamOverlayService : Service() {
         .build()
 
     private fun createChannel() {
-        if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CHANNEL_ID, "Facecam overlay", NotificationManager.IMPORTANCE_LOW))
+        if (Build.VERSION.SDK_INT >= 26) {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Facecam overlay", NotificationManager.IMPORTANCE_LOW)
+            )
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    ERROR_CHANNEL_ID,
+                    "Facecam alerts",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                )
+            )
+        }
     }
 
     private fun sendFacecamError(message: String) {
-        main.post { Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
+        main.post {
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            // A Toast is easy to miss when the app is backgrounded. Keep a separate
+            // user-visible alert after the camera service has stopped and released
+            // its foreground notification.
+            val openApp = PendingIntent.getActivity(
+                this,
+                ERROR_NOTIFICATION_REQUEST_CODE,
+                Intent(this, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = NotificationCompat.Builder(this, ERROR_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_record_notification)
+                .setContentTitle("Facecam could not continue")
+                .setContentText(message.take(120))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+                .setContentIntent(openApp)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .build()
+            runCatching {
+                NotificationManagerCompat.from(this).notify(ERROR_NOTIFICATION_ID, notification)
+            }.onFailure {
+                Log.w(TAG, "Facecam error notification could not be shown (${it.javaClass.simpleName})")
+            }
+        }
         sendBroadcast(
             Intent(ACTION_ERROR).setPackage(packageName)
                 .putExtra(EXTRA_ERROR, message)
@@ -364,6 +404,9 @@ class FacecamOverlayService : Service() {
         const val EXTRA_ERROR = "facecam_error"
         const val EXTRA_ACTIVE = "facecam_active"
         private const val CHANNEL_ID = "facecam_overlay"
+        private const val ERROR_CHANNEL_ID = "facecam_alerts"
         private const val NOTIFICATION_ID = 4204
+        private const val ERROR_NOTIFICATION_ID = 4205
+        private const val ERROR_NOTIFICATION_REQUEST_CODE = 432
     }
 }
