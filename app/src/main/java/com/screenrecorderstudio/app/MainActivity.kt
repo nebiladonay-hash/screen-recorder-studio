@@ -170,6 +170,7 @@ class MainActivity : ComponentActivity() {
     private val EXTRA_CAPTURE_COUNTDOWN_OVERRIDE = "capture_countdown_override"
     private val overlayRouteRequest = mutableStateOf<String?>(null)
     private val captureActive = mutableStateOf(false)
+    private var lastBroadcastCaptureActive = false
     private val startCaptureRequested = mutableStateOf(false)
     private lateinit var rewardManager: RewardManager
     private val darkTheme = mutableStateOf(true)
@@ -277,8 +278,9 @@ class MainActivity : ComponentActivity() {
                 ).show()
                 return
             }
-            val wasRecording = captureActive.value
+            val wasRecording = lastBroadcastCaptureActive
             val nextRecording = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false) ?: false
+            lastBroadcastCaptureActive = nextRecording
             val nextStopping = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_STOPPING, false) ?: false
             captureActive.value = nextRecording
             capturePaused.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_PAUSED, false) ?: false
@@ -325,6 +327,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 CaptureSessionState.state.collect { snapshot ->
+                    captureActive.value = snapshot.active
                     capturePaused.value = snapshot.paused
                     captureStopping.value = snapshot.stopping
                     recordingElapsedMs.value = snapshot.elapsedMs
