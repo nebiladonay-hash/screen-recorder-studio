@@ -641,7 +641,7 @@ class MainActivity : ComponentActivity() {
         }
         val savedQuality = recorderPreferences.getString("capture_quality_mode", "720") ?: "720"
         val allowedQualityModes = if (hasHighQualityReward) {
-            setOf("auto", "480", "720", "1080", "4k")
+            setOf("auto", "480", "720", "1080") + if (canExport4k()) setOf("4k") else emptySet()
         } else {
             setOf("auto", "480", "720")
         }
@@ -1028,7 +1028,6 @@ private fun RecorderHome(
     microphoneEnabled: Boolean,
     internalAudioEnabled: Boolean,
     captureQualityMode: String,
-    canRecord4k: Boolean,
     captureFrameRate: Int,
     onCaptureFrameRateChanged: (Int) -> Unit,
     captureBitrateMode: String,
@@ -2237,6 +2236,7 @@ private fun RecorderSettingsScreen(
     internalAudioEnabled: Boolean,
     onInternalAudioEnabledChanged: (Boolean) -> Unit,
     captureQualityMode: String,
+    canRecord4k: Boolean,
     captureFrameRate: Int,
     onCaptureFrameRateChanged: (Int) -> Unit,
     captureBitrateMode: String,
