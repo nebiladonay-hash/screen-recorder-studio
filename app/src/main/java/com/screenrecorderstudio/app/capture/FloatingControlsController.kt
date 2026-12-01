@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
+import android.view.Choreographer
 import android.view.WindowManager
 import android.widget.TextView
 import androidx.compose.runtime.getValue
@@ -94,6 +95,10 @@ class FloatingControlsController(
     private var overlayWidthPx = 0
     private var overlayHeightPx = 0
     private var configurationCallbacksRegistered = false
+    private var pendingDragX = 0
+    private var pendingDragY = 0
+    private var dragFrameScheduled = false
+    private val dragFrameCallback = Choreographer.FrameCallback { applyPendingDrag() }
     private val configurationCallbacks = object : ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) {
             window?.post { restorePositionAndClamp() }
@@ -102,7 +107,8 @@ class FloatingControlsController(
     }
 
     fun show(): Boolean {
-        if (window != null) return true
+        if (window?.isAttachedToWindow == true) return true
+        if (window != null) hide()
         if (!Settings.canDrawOverlays(appContext)) {
             onError("Allow Screen Recorder Studio to display over other apps to show the floating controls.", null)
             return false
@@ -207,6 +213,10 @@ class FloatingControlsController(
     }
 
     fun hide() {
+        Choreographer.getInstance().removeFrameCallback(dragFrameCallback)
+        dragFrameScheduled = false
+        pendingDragX = 0
+        pendingDragY = 0
         hideDismissTarget()
         if (configurationCallbacksRegistered) {
             runCatching { appContext.unregisterComponentCallbacks(configurationCallbacks) }
@@ -311,6 +321,9 @@ class FloatingControlsController(
     }
 
     private fun finishDrag() {
+        Choreographer.getInstance().removeFrameCallback(dragFrameCallback)
+        dragFrameScheduled = false
+        applyPendingDrag()
         val layout = params ?: return
         val current = window ?: return
         val bounds = safeBounds()
@@ -349,8 +362,24 @@ class FloatingControlsController(
     }
 
     private fun moveWindow(deltaX: Int, deltaY: Int) {
+        if (window == null || params == null) return
+        pendingDragX += deltaX
+        pendingDragY += deltaY
+        if (!dragFrameScheduled) {
+            dragFrameScheduled = true
+            Choreographer.getInstance().postFrameCallback(dragFrameCallback)
+        }
+    }
+
+    private fun applyPendingDrag() {
+        dragFrameScheduled = false
         val current = window ?: return
         val layout = params ?: return
+        val deltaX = pendingDragX
+        val deltaY = pendingDragY
+        pendingDragX = 0
+        pendingDragY = 0
+        if (deltaX == 0 && deltaY == 0) return
         val width = current.width.takeIf { it > 0 } ?: overlayWidthPx.takeIf { it > 0 } ?: dp(56)
         val height = current.height.takeIf { it > 0 } ?: overlayHeightPx.takeIf { it > 0 } ?: dp(56)
         layout.x += deltaX

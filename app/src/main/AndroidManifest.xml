@@ -45,6 +45,9 @@
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
         <service
+            android:name=".capture.IdleFloatingControlsService"
+            android:exported="false" />
+        <service
             android:name=".capture.ScreenCaptureService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection|microphone" />

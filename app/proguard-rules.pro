@@ -8,3 +8,19 @@
 # recognized by the Android Gradle Plugin and remain authoritative.
 -allowaccessmodification
 -repackageclasses 'r'
+
+# Screen Recorder Studio services are referenced by AndroidManifest.xml and started
+# by explicit class intents. Keep their entry points and service callback members.
+-keep class com.screenrecorderstudio.app.capture.ScreenCaptureService { *; }
+-keep class com.screenrecorderstudio.app.capture.IdleFloatingControlsService { *; }
+-keep class com.screenrecorderstudio.app.capture.FacecamOverlayService { *; }
+-keep class com.screenrecorderstudio.app.capture.LiveCaptionOverlayService { *; }
+-keep class com.screenrecorderstudio.app.media.VerticalExportService { *; }
+-keep class com.screenrecorderstudio.app.stream.LiveStreamService { *; }
+-keep class com.screenrecorderstudio.app.capture.** { *; }
+
+# Preserve any model fields explicitly annotated for runtime/reflection-based access.
+-keepclassmembers,allowoptimization class * {
+    @androidx.annotation.Keep <fields>;
+    @androidx.annotation.Keep <methods>;
+}

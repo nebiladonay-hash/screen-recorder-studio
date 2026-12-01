@@ -43,6 +43,16 @@ val releaseRewardedAdUnitId = providers.environmentVariable("ADMOB_REWARDED_AD_U
 val releaseUmpConsentReady = false
 val releaseAdmobEnabled = providers.environmentVariable("ADMOB_ENABLE_IN_RELEASE").orNull == "true" &&
     releaseUmpConsentReady && !releaseAdmobAppId.isNullOrBlank() && !releaseRewardedAdUnitId.isNullOrBlank()
+val releaseArtifactRequested = gradle.startParameter.taskNames.any { taskName ->
+    taskName.contains("bundleRelease", ignoreCase = true) ||
+        taskName.contains("assembleRelease", ignoreCase = true)
+}
+if (releaseArtifactRequested) {
+    require(releaseSigningReady) {
+        "Release signing is mandatory. Set ANDROID_RELEASE_STORE_FILE, ANDROID_RELEASE_STORE_PASSWORD, ANDROID_RELEASE_KEY_ALIAS, and ANDROID_RELEASE_KEY_PASSWORD."
+    }
+}
+
 require(appVersionCode > 0) { "VERSION_CODE must be a positive integer" }
 require(appVersionName.isNotBlank()) { "VERSION_NAME must not be blank" }
 

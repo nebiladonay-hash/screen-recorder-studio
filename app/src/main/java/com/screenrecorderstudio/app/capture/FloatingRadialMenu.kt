@@ -125,7 +125,7 @@ fun FloatingRadialMenu(
         label = "radialMenuProgress"
     )
 
-    val dragModifier = Modifier.pointerInput(recording) {
+    val dragModifier = Modifier.pointerInput(Unit) {
         var remainderX = 0f
         var remainderY = 0f
         detectDragGestures(

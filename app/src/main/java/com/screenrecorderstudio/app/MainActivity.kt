@@ -169,7 +169,6 @@ class MainActivity : ComponentActivity() {
     private val overlayRouteRequest = mutableStateOf<String?>(null)
     private val captureActive = mutableStateOf(false)
     private val startCaptureRequested = mutableStateOf(false)
-    private var idleFloatingControls: FloatingControlsController? = null
     private lateinit var rewardManager: RewardManager
     private val darkTheme = mutableStateOf(true)
     private val capturePaused = mutableStateOf(false)
@@ -473,7 +472,6 @@ class MainActivity : ComponentActivity() {
         if (::rewardManager.isInitialized) rewardManager else null
 
     override fun onDestroy() {
-        hideIdleFloatingControls()
         if (::rewardManager.isInitialized) {
             if (isChangingConfigurations) rewardManager.cancelPendingReward()
             else rewardManager.dispose()
@@ -511,74 +509,19 @@ class MainActivity : ComponentActivity() {
         if (!floatingControlsEnabled.value || captureActive.value || captureStopping.value ||
             getSharedPreferences("recorder_settings", MODE_PRIVATE)
                 .getBoolean("floating_controls_hidden_for_session", false) ||
-            !Settings.canDrawOverlays(this) || idleFloatingControls != null
+            !Settings.canDrawOverlays(this)
         ) return
-
-        val controller = FloatingControlsController(
-            context = this,
-            microphoneAvailable = true,
-            onPause = {},
-            onResume = {},
-            onMicrophoneToggle = {
-                val enabled = !microphoneEnabled.value
-                getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
-                    .putBoolean("microphone_enabled", enabled)
-                    .apply()
-                microphoneEnabled.value = enabled
-                idleFloatingControls?.setMicrophoneMuted(!enabled)
-            },
-            onMark = {},
-            onStop = {},
-            recording = false,
-            onStartRecording = { launchCaptureFromOverlay() },
-            onStartRecordingWithDelay = { seconds -> launchCaptureFromOverlay(seconds) },
-            onScreenshot = { launchFromFloatingControls(OVERLAY_ROUTE_SCREENSHOT) },
-            onOpenSettings = { launchFromFloatingControls(OVERLAY_ROUTE_SETTINGS) },
-            onOpenLibrary = { launchFromFloatingControls(OVERLAY_ROUTE_LIBRARY) },
-            onOpenLiveStream = { launchFromFloatingControls(OVERLAY_ROUTE_LIVE_STREAM) },
-            onHide = {
-                idleFloatingControls?.hide()
-                idleFloatingControls = null
-                getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
-                    .putBoolean("floating_controls_hidden_for_session", true)
-                    .apply()
-            },
-            onStartRecordingWithMicrophone = {
-                getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
-                    .putBoolean("microphone_enabled", true)
-                    .apply()
-                microphoneEnabled.value = true
-                idleFloatingControls?.setMicrophoneMuted(false)
-                launchCaptureFromOverlay()
-            },
-            onStartRecordingWithMicrophoneAndDelay = { seconds ->
-                getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
-                    .putBoolean("microphone_enabled", true)
-                    .apply()
-                microphoneEnabled.value = true
-                idleFloatingControls?.setMicrophoneMuted(false)
-                launchCaptureFromOverlay(seconds)
-            },
-            onOpenApp = { launchFromFloatingControls() },
-            onError = { message, error ->
-                if (error != null) android.util.Log.e("MainActivity", "Capture service request failed (${error.javaClass.simpleName})")
-                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-            },
-            onDismiss = {
-                idleFloatingControls = null
-                // Hide only until this app process is relaunched; keep the OS overlay grant and setting.
-                getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
-                    .putBoolean("floating_controls_hidden_for_session", true)
-                    .apply()
-            }
+        startService(
+            Intent(this, IdleFloatingControlsService::class.java)
+                .setAction(IdleFloatingControlsService.ACTION_SHOW)
         )
-        controller.setMicrophoneMuted(!microphoneEnabled.value)
-        if (controller.show()) idleFloatingControls = controller
     }
 
     private fun hideIdleFloatingControls() {
-        idleFloatingControls?.hide()
-        idleFloatingControls = null
+        startService(
+            Intent(this, IdleFloatingControlsService::class.java)
+                .setAction(IdleFloatingControlsService.ACTION_HIDE)
+        )
     }
 
     private fun requestModifySystemSettingsAccess() {
