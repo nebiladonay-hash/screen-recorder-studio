@@ -574,7 +574,7 @@ class ScreenCaptureEngine(
     private fun hardwareAvcEncoder(width: Int, height: Int, requestedFrameRate: Int): EncoderConfig {
         val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
         // Never silently downscale a requested 4K recording to an HD stream.
-        val scales = if (qualityMode == "4k") floatArrayOf(1f) else floatArrayOf(1f, 0.85f, 0.75f, 0.66f, 0.5f)
+        val scales = if (qualityMode == "4k" || qualityMode == "1080") floatArrayOf(1f) else floatArrayOf(1f, 0.85f, 0.75f, 0.66f, 0.5f)
         for (info in codecs) {
             if (!info.isEncoder ||
                 !info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, true) } ||
@@ -597,10 +597,10 @@ class ScreenCaptureEngine(
                 if (supported) return EncoderConfig(info.name, candidateWidth, candidateHeight)
             }
         }
-        error(if (qualityMode == "4k") {
-            "This device's hardware H.264 encoder cannot produce the requested 4K dimensions at 30 fps. Choose 1080p."
-        } else {
-            "This device has no compatible hardware H.264 surface encoder at 30 fps"
+        error(when (qualityMode) {
+            "4k" -> "This device's hardware H.264 encoder cannot produce the requested 4K dimensions at $requestedFrameRate fps. Choose 1080p."
+            "1080" -> "This device's hardware H.264 encoder cannot produce the requested Full HD dimensions at $requestedFrameRate fps. Choose 720p."
+            else -> "This device has no compatible hardware H.264 surface encoder at $requestedFrameRate fps"
         })
     }
 
