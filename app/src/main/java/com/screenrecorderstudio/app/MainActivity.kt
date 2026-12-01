@@ -969,7 +969,7 @@ class MainActivity : ComponentActivity() {
                                     floatingControlsEnabled.value &&
                                         !getSharedPreferences("recorder_settings", MODE_PRIVATE)
                                             .getBoolean("floating_controls_hidden_for_session", false) &&
-                                        Settings.canDrawOverlays(this)
+                                        Settings.canDrawOverlays(this@MainActivity)
                                 )
                             }
                             ContextCompat.startForegroundService(this, serviceIntent)
