@@ -220,3 +220,16 @@ jobs:
           path: app/build/outputs/bundle/debug/app-debug.aab
           if-no-files-found: error
           retention-days: 14
+
+  dispatch_signed_release:
+    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Dispatch signed release after NDK fix')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Dispatch signed release bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref implementation -f version_code=3 -f version_name=1.0.2
