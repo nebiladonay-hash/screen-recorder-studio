@@ -4,6 +4,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import com.screenrecorderstudio.app.EXTRA_OPEN_OVERLAY_ROUTE
@@ -21,8 +23,26 @@ import com.screenrecorderstudio.app.OVERLAY_ROUTE_SETTINGS
  */
 class IdleFloatingControlsService : Service() {
     private var controls: FloatingControlsController? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val overlayWatchdog = object : Runnable {
+        override fun run() {
+            val preferences = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            if (preferences.getBoolean(KEY_ENABLED, false) &&
+                !preferences.getBoolean(KEY_HIDDEN_FOR_SESSION, false) &&
+                Settings.canDrawOverlays(this@IdleFloatingControlsService)
+            ) {
+                if (controls?.isVisible() != true) showControls()
+                mainHandler.postDelayed(this, OVERLAY_WATCHDOG_INTERVAL_MS)
+            }
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        mainHandler.postDelayed(overlayWatchdog, OVERLAY_WATCHDOG_INTERVAL_MS)
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -124,6 +144,7 @@ class IdleFloatingControlsService : Service() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(overlayWatchdog)
         hideControls()
         super.onDestroy()
     }
@@ -136,6 +157,7 @@ class IdleFloatingControlsService : Service() {
         private const val KEY_ENABLED = "floating_controls_enabled"
         private const val KEY_HIDDEN_FOR_SESSION = "floating_controls_hidden_for_session"
         private const val KEY_MICROPHONE_ENABLED = "microphone_enabled"
+        private const val OVERLAY_WATCHDOG_INTERVAL_MS = 2_000L
         private const val EXTRA_START_CAPTURE_FROM_OVERLAY = "start_capture_from_overlay"
         private const val EXTRA_CAPTURE_COUNTDOWN_OVERRIDE = "capture_countdown_override"
     }

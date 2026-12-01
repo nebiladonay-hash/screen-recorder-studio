@@ -76,6 +76,7 @@ class ScreenCaptureService : Service() {
                     stopCapture()
                     return
                 }
+                if (floatingControls?.isVisible() != true) showFloatingControlsIfAllowed()
                 floatingControls?.setElapsedMs(activeElapsedMs())
                 sendCaptureState(true, paused)
                 mainHandler.postDelayed(this, 1_000L)
