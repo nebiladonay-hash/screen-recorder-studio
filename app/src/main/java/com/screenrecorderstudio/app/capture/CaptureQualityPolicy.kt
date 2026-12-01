@@ -4,6 +4,12 @@ package com.screenrecorderstudio.app.capture
  * Centralized capture constraints. Explicit presets remain subject to a conservative
  * device-memory and thermal fallback before the encoder is configured.
  */
+/**
+ * Minimum physical RAM required before offering the explicit 4K capture preset.
+ * Shared by the quality policy and capture engine.
+ */
+internal const val MIN_4K_RAM_BYTES = 8L * 1024L * 1024L * 1024L
+
 internal object CaptureQualityPolicy {
     fun maxShortSide(mode: String, lowMemory: Boolean, thermalLimited: Boolean): Int {
         return when (mode) {
@@ -29,7 +35,7 @@ internal object CaptureQualityPolicy {
         return when {
             mode == "1080" && (lowMemory || thermalLimited) ->
                 "1080p is unavailable while this device is low on memory or thermally constrained. Choose 720p."
-            mode == "4k" && totalRamBytes < 8L * 1024L * 1024L * 1024L ->
+            mode == "4k" && totalRamBytes < MIN_4K_RAM_BYTES ->
                 "4K recording requires at least 8 GB RAM. Choose 1080p on this device."
             mode == "4k" && thermalLimited ->
                 "4K recording is temporarily unavailable because the device is too hot. Let it cool or choose 1080p."
