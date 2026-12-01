@@ -181,7 +181,7 @@ class FacecamOverlayService : Service() {
             addView(texture, FrameLayout.LayoutParams(-1, -1))
             val close = TextView(this@FacecamOverlayService).apply {
                 text = "×"
-                textSize = 24f
+                textSize = 20f
                 gravity = Gravity.CENTER
                 setTextColor(0xFFFFFFFF.toInt())
                 background = GradientDrawable().apply {
@@ -190,7 +190,7 @@ class FacecamOverlayService : Service() {
                 }
                 setOnClickListener { stopFacecam() }
             }
-            addView(close, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.TOP or Gravity.END).apply {
+            addView(close, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.TOP or Gravity.END).apply {
                 topMargin = dp(6); marginEnd = dp(6)
             })
             setOnTouchListener { view, event ->
@@ -202,8 +202,11 @@ class FacecamOverlayService : Service() {
                         true
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        params.x = dragWindowX - (event.rawX - dragStartX).toInt()
-                        params.y = dragWindowY + (event.rawY - dragStartY).toInt()
+                        val screen = resources.displayMetrics
+                        params.x = (dragWindowX - (event.rawX - dragStartX).toInt())
+                            .coerceIn(0, (screen.widthPixels - view.width).coerceAtLeast(0))
+                        params.y = (dragWindowY + (event.rawY - dragStartY).toInt())
+                            .coerceIn(0, (screen.heightPixels - view.height).coerceAtLeast(0))
                         runCatching { windowManager.updateViewLayout(view, params) }
                         true
                     }
@@ -212,8 +215,8 @@ class FacecamOverlayService : Service() {
             }
         }
         val params = WindowManager.LayoutParams(
-            if (shape == SHAPE_CIRCLE) dp(156) else dp(172),
-            if (shape == SHAPE_CIRCLE) dp(156) else dp(210),
+            if (shape == SHAPE_CIRCLE) dp(156) else dp(180),
+            if (shape == SHAPE_CIRCLE) dp(156) else dp(135),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
