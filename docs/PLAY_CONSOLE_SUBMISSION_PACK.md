@@ -28,7 +28,7 @@ The target API 36 requirement applies to new apps and updates submitted from 31 
 
 **Play Console path:** App content → Foreground service permissions declaration. In the current Play Console navigation, open Monitor and improve → Policy and programs → App content, then complete the Foreground service permissions section.
 
-The app declares three foreground-service types. Declare all three; do not submit only mediaProjection.
+The app declares four foreground-service types: mediaProjection, microphone, mediaProcessing and camera. Declare all four; do not submit only mediaProjection.
 
 ### mediaProjection declaration — paste into Play Console
 
@@ -54,6 +54,14 @@ Screen Recorder Studio uses the mediaProcessing foreground-service type only aft
 
 **User impact if interrupted:** the current export may fail and must be restarted by the user. The original recording remains unchanged; an incomplete export is not treated as a completed result.
 
+### camera declaration — paste into Play Console
+
+Screen Recorder Studio uses the camera foreground-service type only when the user explicitly starts the optional facecam overlay and grants CAMERA and Display over other apps permissions. The service opens the front-facing camera and displays a compact circular preview over the screen. When screen recording is active, the facecam appears in the captured screen video; during a user-started live stream, the enabled camera feed may be sent to the RTMP/RTMPS destination the user configured. The app does not send camera footage to a developer-operated server. The user can close the facecam overlay, and the service stops when the recording session ends or the user turns facecam off.
+
+**User impact if deferred:** facecam remains unavailable until camera and overlay permissions are granted; screen recording without facecam remains available.
+
+**User impact if interrupted:** the camera preview closes and the app reports the failure. Screen recording can continue without facecam if the recording session itself remains active.
+
 ### Manifest declarations — must match the Play declaration
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -61,6 +69,8 @@ Screen Recorder Studio uses the mediaProcessing foreground-service type only aft
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
@@ -73,6 +83,11 @@ Screen Recorder Studio uses the mediaProcessing foreground-service type only aft
         android:name=".media.VerticalExportService"
         android:exported="false"
         android:foregroundServiceType="mediaProcessing" />
+
+    <service
+        android:name=".capture.FacecamOverlayService"
+        android:exported="false"
+        android:foregroundServiceType="camera" />
 
 Do not claim that swiping away the recording notification stops the session. The current notification uses setOngoing(true) and is intended to remain non-dismissible. Its Stop action explicitly stops capture. Android projection revocation also stops capture. On Android 13 and later, the app now requires notification permission before starting a recording, so the ongoing recording notification is not knowingly omitted because permission was denied.
 
@@ -238,7 +253,7 @@ Feature graphic spec: 1024 × 500 px; charcoal/coral design; use a genuine captu
 | Package name | PASS | `com.screenrecorderstudio.app` |
 | VersionCode increment | MANUAL CHECK | Verify the highest Play versionCode before dispatch; the next release must be greater. |
 | Manifest foreground-service types | PASS in source | Confirm the merged manifest from the signed AAB. |
-| Play foreground-service declarations | UNKNOWN | Complete mediaProjection, microphone and mediaProcessing declarations; include microphone use by live captions. |
+| Play foreground-service declarations | UNKNOWN | Complete mediaProjection, microphone, mediaProcessing and camera declarations; include microphone use by live captions and the optional facecam service. |
 | FGS demo video links | FAIL | Record and publish the 60–120 second reviewer demonstration. |
 | Data Safety saved in Play Console | UNKNOWN / BLOCKED | Resolve live-caption SpeechRecognizer processing and live-stream recipient classification; then complete the form against the exact signed AAB. |
 | Public privacy policy URL | PASS | https://screen-recorder-studio-privacy.pages.dev/ |
