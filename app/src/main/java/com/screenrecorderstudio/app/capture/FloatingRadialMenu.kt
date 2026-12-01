@@ -400,6 +400,13 @@ fun FloatingRadialMenu(
                     modifier = Modifier.padding(start = 13.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Icon(
+                        imageVector = Icons.Filled.Timer,
+                        contentDescription = "Recording stopwatch",
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(Modifier.size(5.dp))
                     Text(
                         text = formatElapsed(elapsedMs),
                         color = Color.White,
