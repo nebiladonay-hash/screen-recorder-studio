@@ -43,7 +43,12 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
           set -o pipefail
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+          NDK_VERSION="27.2.12479018"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36" "build-tools;36.0.0" "platform-tools" "ndk;$NDK_VERSION"
+          NDK_ROOT="$SDK_ROOT/ndk/$NDK_VERSION"
+          test -x "$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+          echo "ANDROID_NDK_HOME=$NDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$NDK_ROOT" >> "$GITHUB_ENV"
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.11.1"
@@ -119,18 +124,28 @@ jobs:
           gradle --no-daemon \
             -PVERSION_CODE="$VERSION_CODE" \
             -PVERSION_NAME="$VERSION_NAME" \
+            --info \\
             :app:bundleRelease
       - name: Locate native debug symbols
         shell: bash
         run: |
           set -euo pipefail
           SYMBOLS="app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip"
+          AAB="app/build/outputs/bundle/release/app-release.aab"
+          test -s "$AAB"
           if [[ -s "$SYMBOLS" ]]; then
+            unzip -tqq "$SYMBOLS"
+            ENTRY_COUNT="$(unzip -Z1 "$SYMBOLS" | sed '/^$/d' | wc -l)"
+            test "$ENTRY_COUNT" -gt 0
             echo "NATIVE_SYMBOLS_FOUND=true" >> "$GITHUB_ENV"
+            echo "NATIVE_SYMBOLS_ARCHIVE=$SYMBOLS" >> "$GITHUB_ENV"
             ls -lh "$SYMBOLS"
-          else
+          elif unzip -Z1 "$AAB" | grep -q '^BUNDLE-METADATA/com.android.tools.build.debugsymbols/'; then
             echo "NATIVE_SYMBOLS_FOUND=false" >> "$GITHUB_ENV"
-            echo "::warning::AGP did not emit native-debug-symbols.zip. The AAB can still be tested, but Play Console may continue showing the native-symbols warning."
+            echo "Native debug symbols are embedded in the AAB metadata."
+          else
+            echo "::error::No native debug-symbol archive or embedded AAB debug-symbol metadata was produced. The release build must not be published without symbols."
+            exit 1
           fi
       - name: Upload native debug symbols for Play Console
         if: env.NATIVE_SYMBOLS_FOUND == 'true'
