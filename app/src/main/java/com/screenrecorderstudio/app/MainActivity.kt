@@ -257,6 +257,12 @@ class MainActivity : ComponentActivity() {
                 facecamEnabled.value = intent.getBooleanExtra(FacecamOverlayService.EXTRA_ACTIVE, false)
                 return
             }
+            if (intent?.action == FacecamOverlayService.ACTION_ERROR) {
+                val message = intent.getStringExtra(FacecamOverlayService.EXTRA_ERROR) ?: "Facecam could not start."
+                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                facecamEnabled.value = false
+                return
+            }
             if (intent?.action == ScreenCaptureService.ACTION_SCREENSHOT_SAVED) {
                 Toast.makeText(this@MainActivity, "Screenshot saved to Pictures/Screen Recorder Studio.", Toast.LENGTH_SHORT).show()
                 return
@@ -323,6 +329,7 @@ class MainActivity : ComponentActivity() {
                 addAction(ScreenCaptureService.ACTION_SCREENSHOT_SAVED)
                 addAction(ScreenshotCaptureService.ACTION_COMPLETED)
                 addAction(FacecamOverlayService.ACTION_STATE_CHANGED)
+                addAction(FacecamOverlayService.ACTION_ERROR)
             },
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
