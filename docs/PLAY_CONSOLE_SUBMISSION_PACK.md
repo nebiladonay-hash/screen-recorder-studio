@@ -1,6 +1,6 @@
 # Screen Recorder Studio — Play Console Submission Pack
 
-Audit date: 27 November 2026  
+Audit date: 1 December 2026  
 Branch: implementation  
 Audit source: implementation branch as of 27 November 2026; update this date and re-audit after material code or SDK changes.  
 Package: com.screenrecorderstudio.app  
@@ -40,11 +40,11 @@ Screen Recorder Studio is a user-initiated Android screen-recording utility. A r
 
 ### microphone declaration — paste into Play Console
 
-Screen Recorder Studio uses the microphone foreground-service type only when the user enables Microphone before a screen-recording session and grants Android RECORD_AUDIO permission. Microphone capture is started together with the user-approved screen-recording session and is written into that session's local MP4. The microphone is not recorded independently or while no recording session is active. If microphone permission is not granted, the app continues with screen-only recording. If microphone capture or finalization is interrupted during a microphone-enabled session, the app reports the recording failure and does not silently continue recording audio.
+Screen Recorder Studio uses the microphone foreground-service type for two user-initiated features: (1) microphone narration when the user enables Microphone before a screen-recording session and approves Android's MediaProjection consent, and (2) live captions when the user explicitly enables captions in Live & Assist and grants RECORD_AUDIO permission. During recording, microphone audio is mixed into the local MP4. During live captions, the app uses Android SpeechRecognizer to display recognized text in a floating overlay. The app requests offline recognition, but the Android-selected speech provider may ignore that preference and may process audio on-device or through its network service depending on device and provider configuration. The app itself does not upload microphone tracks or caption audio to a developer-operated server. See the public Privacy Policy for the provider disclosure.
 
-**User impact if deferred:** the session cannot include microphone narration until the user grants permission; screen-only recording remains available.
+**User impact if deferred:** microphone narration and live captions remain unavailable until the user grants permission; screen-only recording remains available.
 
-**User impact if interrupted:** the microphone track cannot be completed. The current implementation reports finalization failure and may discard the pending output rather than publish a corrupt file.
+**User impact if interrupted:** the affected audio capture or caption session stops. The app reports a recording failure rather than silently continuing microphone capture.
 
 ### mediaProcessing declaration — paste into Play Console
 
@@ -82,24 +82,33 @@ Record one continuous 60–120 second video from the actual submission build. Sh
 
 ## Block 3 — Data Safety form: current production binary
 
-**Current source configuration:** Google Mobile Ads SDK 25.5.0 and UMP are included, with Google's official test app ID and test rewarded-ad unit ID. The app can request a rewarded ad only after the user explicitly chooses the optional 1440p export upgrade. The release workflow passes SENTRY_DSN_RELEASE from GitHub Actions variables; Sentry reports are off unless a DSN is configured and the user enables the diagnostics switch.
+**Audit date:** 1 December 2026. This is a source/configuration audit, not a completed Play Console declaration. Do not submit the form until the exact signed AAB and the behavior of optional third-party services have been reviewed.
 
-| Data type | Collected/shared by developer in current release? | Purpose | Optional/required | Encrypted in transit | Deletion route |
-|---|---|---|---|---|---|
-| Screen recordings / screen content | No. Files stay in local Android MediaStore; not sent to developer servers. | Core recording | User-initiated | N/A: no transmission by this app | Delete from app library or Android media app |
-| Microphone audio | No. Optional audio is mixed into the local MP4 only. | Optional narration | Optional; user toggle and RECORD_AUDIO permission | N/A: no transmission by this app | Delete associated MP4 |
-| Approximate location (IP-derived) | Google Mobile Ads SDK automatically collects/shares IP address, which may estimate general location | Advertising, analytics and fraud prevention | Subject to UMP consent and SDK request state; verify final binary | TLS in transit, per Google's disclosure | Google's privacy controls |
-| App interactions | Google Mobile Ads SDK automatically collects/shares app launches, taps and ad/video views | Advertising, analytics and fraud prevention | Subject to UMP consent and SDK request state; verify final binary | TLS in transit, per Google's disclosure | Google's privacy controls |
-| App info and performance / diagnostics | Google Mobile Ads SDK automatically collects/shares crash logs, app launch time, hang rate and energy-use diagnostics | Advertising, analytics and fraud prevention | Subject to UMP consent and SDK request state; verify final binary | TLS in transit, per Google's disclosure | Google's privacy controls |
-| Device or other identifiers | Google Mobile Ads SDK may collect Android Advertising ID (where permitted), App Set ID and applicable account-related identifiers | Advertising, analytics and fraud prevention | AAID collection is optional; inspect merged manifest and SDK configuration | TLS in transit, per Google's disclosure | Android advertising ID settings and Google's privacy controls |
-| Crash / ANR diagnostics (Sentry) | Only when SENTRY_DSN_RELEASE is configured and the user enables diagnostics; events are sanitized by the app | Stability diagnostics | Optional; off by default and consent-gated | HTTPS/TLS | User can disable future reports; retention depends on Sentry project settings |
-| Account identifiers / credentials | No accounts or sign-in | None | N/A | N/A | No account deletion flow applies |
-| Payment / financial information | No payment processing | None | N/A | N/A | N/A |
-| Location, contacts, messages, camera | Not requested or collected | None | N/A | N/A | N/A |
+### Release configuration
 
-**Data Safety action:** do not submit a blanket 'no data collected' declaration. Include the Google Mobile Ads SDK data categories above for the version that contains the SDK. Confirm the exact SDK version's disclosure and the final merged manifest in the signed AAB. Do not mark screen content or microphone media as developer-collected merely because the user records it locally: those files remain in MediaStore unless the user explicitly shares them. Android Sharesheet transfers the selected URI to the user's chosen destination app.
+- `releaseUmpConsentReady` is currently `false`. Release AdMob functionality is therefore disabled by the app's Gradle release configuration; debug and staging variants may use Google's official sample test IDs.
+- Sentry diagnostics are off unless a Sentry endpoint is configured for the release and the user enables the diagnostics control. A blank `SENTRY_DSN_RELEASE` means no Sentry reporting endpoint is configured.
+- Screen recordings, screenshots, vertical exports, GIFs and animated WebP outputs are ordinarily processed and saved locally. The app does not upload ordinary recordings to a developer-operated storage server.
+- Live streaming deliberately transmits the user's selected screen and enabled audio/camera feeds to the RTMP/RTMPS destination the user configures.
+- Live captions use Android `SpeechRecognizer`. The app requests offline recognition, but the Android-selected speech service may ignore that request and process audio on-device or through a network service.
 
-**Privacy policy URL:** NOT LIVE. The repository is private, so repository document URLs are not public privacy-policy URLs. Publish docs/PRIVACY_POLICY.md at a public HTTPS website, then set GitHub Actions variable PRIVACY_POLICY_URL_RELEASE to that URL. The release workflow checks the URL and requires a successful HTTPS response. Do not submit until a real public URL is saved in Play Console and tested outside a logged-in GitHub session.
+### Data types that require an explicit decision in Play Console
+
+| Feature / information | Current source behavior | What must be checked for the declaration |
+|---|---|---|
+| Screen recordings and screenshots | Saved locally during ordinary recording; not uploaded to the developer | Do not mark local-only files as developer-collected. When live streaming is used, screen/video content is sent to the user-configured destination; assess the relevant Photos and videos / shared-data entries and the provider's role. |
+| Microphone and app audio | Optional audio is captured for a local recording; app audio is captured only where Android permits it | Local recording alone is not an off-device transmission to the developer. During live streaming, enabled audio is transmitted to the configured destination. |
+| Live-caption speech input | The app passes microphone input to Android SpeechRecognizer and displays recognized text; offline mode is requested but not guaranteed | Identify the Android speech provider and determine whether audio or transcripts leave the device. Do not claim that all caption processing is on-device based solely on `EXTRA_PREFER_OFFLINE`. |
+| Live-stream screen, camera and audio | Sent to the user's configured RTMP/RTMPS destination only after the user starts a stream | Determine how the selected provider receives and uses the stream and answer the Play sharing/collection questions for the actual transfer. |
+| Crash / ANR diagnostics | Sentry is consent-gated and requires a configured DSN; data is sanitized by the app | Declare applicable diagnostic/device data only if the submitted release config has a DSN and reporting can occur. Inspect the exact release configuration and SDK behavior. |
+| Advertising identifiers, ad interactions and ad diagnostics | Production ad functionality is disabled by current release configuration; debug/staging use official test IDs | Verify the final signed AAB's merged manifest and release behavior. Do not copy the old test-build AdMob data categories into a production declaration unless the submitted binary actually transmits them. |
+| Account, payment, contact and location data | No account sign-in or in-app payments; no contacts/location permission is requested | Confirm against the exact release variant. |
+
+**Data Safety decision:** do not submit a blanket "no data collected/shared" answer from this source audit. Equally, do not claim that locally saved recordings are developer-collected merely because the app creates them. The two off-device paths that require review are the user's explicitly configured live-stream destination and Android's selected speech-recognition provider for live captions. Use the data types and purposes that match the actual provider flow. If the speech provider is remote, determine which Audio files / voice recordings and related data types the Play form requires. Treat user-configured streaming transfers according to the receiving provider's role and the current Play Console definitions.
+
+**Release SDK verification:** before saving the form, inspect the final signed AAB's merged base manifest and confirm the ad initialization provider, application ID, advertising ID permission and ad-services permissions match the disabled release configuration. The release workflow already checks these manifest entries. Also confirm whether Sentry has a release DSN and that the consent gate remains enabled.
+
+**Privacy policy URL:** LIVE — https://screen-recorder-studio-privacy.pages.dev/. The page explains local recordings, RTMP/RTMPS streaming, optional diagnostics, test-build ads and the SpeechRecognizer offline-preference limitation. The Terms of Use is live at https://screen-recorder-studio-privacy.pages.dev/terms.html.
 
 **Account deletion:** no account creation or login exists in this version; no account deletion flow applies. Local recordings can be deleted from the app library or another Android media app. Shared MediaStore videos remain after app uninstall until the user deletes them.
 
@@ -107,21 +116,19 @@ Record one continuous 60–120 second video from the actual submission build. Sh
 
 Screen Recorder Studio's core function is screen recording. Recording is always initiated by the user through the Record Screen control or optional floating record control and cannot begin until the user approves Android's system MediaProjection consent dialog for that session. A persistent foreground-service notification is shown throughout the active recording session and contains an explicit Stop action. The user can stop recording from the app, floating controls or notification; Android can also revoke the projection session, which ends capture. The app has no boot-triggered, hidden or unattended screen-recording capability. Recorded video and optional microphone audio are saved locally, and no recording content is uploaded to a server; a user may separately select an Android Share destination.
 
-## Block 5 — AdMob placement audit
+## Block 5 — Advertising audit for the submitted release variant
 
-**Current source binary:** Google Mobile Ads SDK + UMP are included, and a user-triggered rewarded test ad is offered for the optional 1440p export. There are no banner, interstitial or app-open placements. Because an ad can be displayed in this configuration, answer the Play Console Ads declaration **Yes** for a binary that retains this placement. Re-check against the exact submitted variant.
+**Current production configuration:** release UMP readiness is false, and release AdMob functionality is disabled. Debug and staging builds may use Google's official sample test app/ad IDs; they must not be submitted as the production binary. The existing release workflow checks that the signed AAB's merged manifest does not contain the automatic Mobile Ads initialization provider, the AdMob application ID, the advertising ID permission or Android ad-services permissions.
 
-| Format | Current placement | Trigger | Closeable within 15 seconds? | Accidental-click protection |
-|---|---|---|---|---|
-| Banner | None | None | N/A | No ad rendered |
-| Interstitial | None | None | N/A | No full-screen ad rendered |
-| Rewarded | Optional 1440p vertical export upgrade | User explicitly taps the rewarded 1440p option | **Not guaranteed by app code.** Google controls creative duration and close-button timing; test actual creatives. If <=15 seconds is mandatory, disable placement until verified. | Standard Google rewarded-ad UI; no fake close control |
+| Format | Submitted production release configuration | Required verification |
+|---|---|---|
+| Banner | Disabled / no placement | Confirm no banner is rendered in the signed release AAB. |
+| Interstitial | Disabled / no placement | Confirm no interstitial request or placement is reachable in release. |
+| Rewarded | Disabled until a real consent flow and release configuration are deliberately enabled | Confirm no rewarded request is made in the submitted release. |
 
-**Hard-rule result:** no pre-splash or app-exit interstitial; no ad during capture/export or between a normal action tap and its result; no ad beside interactive controls; no overlay ad; no custom refresh; no fake close control; no outside-app ads. The only placement is an opt-in rewarded ad after a separate explicit user choice for the optional 1440p export. If no ad is available or it fails to show, standard export remains available. The reward callback is guarded to grant the upgrade only once after Google reports earned reward.
+**Play Console Ads declaration:** answer against the exact submitted AAB, not debug or staging. The expected release answer is **No** only if the signed AAB verification and device test confirm that no ads are displayed and no production ad functionality is active. If ad functionality is enabled before submission, re-audit the Data Safety form, privacy policy, app-ads.txt and Ads declaration.
 
-**Test-only status:** the source contains Google's official sample app and rewarded IDs; these are for development/testing and do not earn publisher revenue. Do not treat a test-ID build as a monetized production release. Production monetization requires real publisher configuration and a fresh privacy/Data Safety review.
-
-**Full-screen close timing:** app code uses the Google SDK's standard rewarded UI and cannot force an ad creative to expose its close control by 15 seconds. Verify actual test/production creatives on supported devices. If <=15 seconds is mandatory and cannot be verified, disable the rewarded placement rather than claim compliance.
+**Test-only status:** Google's official sample IDs are for development/testing and do not earn publisher revenue. Do not treat a test-ID build as a monetized production release. No app-ads.txt publisher entry should be invented or published with a placeholder.
 
 ## Block 6 — app-ads.txt
 
@@ -191,7 +198,7 @@ Android asks for permission before each screen-recording session. Android 13 and
 
 | Topic | Answer for this app |
 |---|---|
-| Ads | Yes for the current source configuration: optional rewarded test ad can be displayed; verify exact submitted binary |
+| Ads | Expected No for the submitted release only after the signed AAB and device test confirm ads remain disabled; debug/staging test ads are not the submission binary |
 | Sexual content / nudity | No app-supplied sexual content or nudity |
 | Violence / gore | No app-supplied violence or gore |
 | Strong language | No app-supplied strong language |
@@ -222,32 +229,31 @@ Feature graphic spec: 1024 × 500 px; charcoal/coral design; use a genuine captu
 
 | Check | State | Exact blocker / next action |
 |---|---|---|
-| targetSdk 36 / minSdk 29 | PASS | No code change |
-| 64-bit support in final signed AAB | UNKNOWN | Run signed release AAB through bundletool and Play pre-launch report; current source has no native .so files |
-| Production AAB workflow exists | PASS | .github/workflows/release.yml |
-| Signed production AAB artifact | UNKNOWN | Configure upload key secrets and public policy URLs, dispatch release workflow, verify artifact |
-| Play App Signing enrollment | UNKNOWN | Check Play Console → App integrity and enroll using separate upload key |
-| Upload keystore not committed | PASS | Keep JKS only in secure offline backup and GitHub Actions secrets |
-| Package name | PASS | com.screenrecorderstudio.app |
-| VersionCode increment | PASS procedure | Verify current Play highest versionCode before dispatch |
-| Manifest foreground-service types | PASS in source | Confirm merged manifest from signed AAB |
-| Play foreground-service declarations | UNKNOWN | Complete mediaProjection, microphone and mediaProcessing declarations |
-| FGS demo video links | FAIL | Record and publish the 60–120 second reviewer demonstration |
-| Data Safety saved in Play Console | UNKNOWN | Complete the form using Google Mobile Ads SDK 25.5.0 disclosures and the exact merged manifest / signed AAB |
-| Public privacy policy URL | FAIL | Publish docs/PRIVACY_POLICY.md at public HTTPS URL; set PRIVACY_POLICY_URL_RELEASE |
-| Public terms URL | FAIL | Publish docs/TERMS_OF_USE.md at public HTTPS URL after legal review; set TERMS_OF_USE_URL_RELEASE |
-| Account deletion requirement | PASS | No accounts exist |
-| Ads declaration | OPEN | Select Yes for a submitted binary that contains the optional rewarded test-ad placement; re-check the exact variant |
-| AdMob app ID / units | TEST IDS ONLY | Google's sample IDs are in source; configure production IDs only after publisher setup and privacy review |
-| Rewarded close timing | OPEN | SDK creative timing is not controlled by app code; verify <=15 seconds or disable the placement if mandatory |
-| app-ads.txt | NOT READY | Replace publisher placeholder only after real AdMob publisher ID and developer website exist |
-| 12 testers / 14 days | UNKNOWN | Check personal account creation date and Play closed-test dashboard |
-| IARC rating | UNKNOWN | Complete IARC questionnaire in Play Console |
-| Target audience | UNKNOWN | Select actual intended age groups; confirm not child-directed |
-| Store listing screenshots | FAIL | Capture the eight genuine states above |
-| Public support/developer website | FAIL | Add a public developer website to Play listing contact details |
+| targetSdk 36 / minSdk 29 | PASS in source | Confirm against the signed release AAB. |
+| 64-bit support in final signed AAB | UNKNOWN | Run signed AAB through bundletool and Play pre-launch report. |
+| Production AAB workflow exists | PASS | `.github/workflows/release.yml` |
+| Signed production AAB artifact | UNKNOWN | Dispatch the release workflow and verify the signed AAB artifact. |
+| Play App Signing enrollment | UNKNOWN | Check Play Console → App integrity and enroll using the separate upload key. |
+| Upload keystore not committed | PASS in current repository | Keep JKS only in secure offline backup and GitHub Actions secrets. |
+| Package name | PASS | `com.screenrecorderstudio.app` |
+| VersionCode increment | MANUAL CHECK | Verify the highest Play versionCode before dispatch; the next release must be greater. |
+| Manifest foreground-service types | PASS in source | Confirm the merged manifest from the signed AAB. |
+| Play foreground-service declarations | UNKNOWN | Complete mediaProjection, microphone and mediaProcessing declarations; include microphone use by live captions. |
+| FGS demo video links | FAIL | Record and publish the 60–120 second reviewer demonstration. |
+| Data Safety saved in Play Console | UNKNOWN / BLOCKED | Resolve live-caption SpeechRecognizer processing and live-stream recipient classification; then complete the form against the exact signed AAB. |
+| Public privacy policy URL | PASS | https://screen-recorder-studio-privacy.pages.dev/ |
+| Public terms URL | PASS | https://screen-recorder-studio-privacy.pages.dev/terms.html |
+| Account deletion requirement | PASS | No accounts exist in this version. |
+| Ads declaration | UNKNOWN until signed AAB/device verification | Expected No only if release ads remain disabled in the final binary. |
+| Production AdMob inventory | DISABLED | Debug/staging use test IDs only; do not submit test inventory as monetized production ads. |
+| app-ads.txt | NOT REQUIRED FOR CURRENT DISABLED ADS CONFIG | Revisit only if production AdMob monetization is deliberately enabled. |
+| 12 testers / 14 days | UNKNOWN | Check personal account creation date and Play closed-test dashboard. |
+| IARC rating | UNKNOWN | Complete IARC questionnaire in Play Console. |
+| Target audience | UNKNOWN | Select actual intended age groups; confirm not child-directed. |
+| Store listing screenshots | FAIL | Capture the genuine states listed above from the signed submission build. |
+| Public support/developer website | FAIL | Add a public developer website to Play listing contact details. |
 
-**Submission decision:** BLOCKED. Do not upload to a production track while any applicable FAIL or UNKNOWN item remains unresolved.
+**Submission decision:** BLOCKED. Do not upload to a production track while any applicable FAIL or UNKNOWN item remains unresolved. The public legal pages are live, but the signed AAB, Play Console declarations, reviewer video, store listing assets and device testing remain open.
 
 ## References
 

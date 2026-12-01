@@ -1,6 +1,6 @@
 # Privacy Policy — Screen Recorder Studio
 
-**Last updated: 27 November 2026**
+**Last updated: 1 December 2026**
 
 **Developer:** Screen Recorder Studio (independent developer)  
 **Privacy contact:** nebiladonay@gmail.com  
@@ -9,51 +9,73 @@
 
 ## What the app does
 
-Screen Recorder Studio records the device screen only after the user initiates recording and approves Android's MediaProjection system consent dialog for that session. The user can enable microphone audio separately and grant Android microphone permission. Recordings are saved locally in the device's Movies/Screen Recorder Studio media folder.
+Screen Recorder Studio provides user-initiated screen recording, screenshots, local video editing and export, optional face-camera overlay, optional live captions, and optional live streaming. Screen recording begins only after the user approves Android's MediaProjection consent dialog for that session.
 
-## Recordings and audio
+## Information stored on your device
 
-Screen recordings and optional microphone audio are processed on the device. The app does not provide user accounts, cloud recording uploads or developer-operated video storage. The app does not send screen content, screenshots or microphone audio to the developer.
+The app can create screen recordings, screenshots, exported videos, GIFs, animated WebP files and editing metadata. Recordings and exports are saved to Android shared media storage. App preferences and editing metadata may be stored in app-private storage. Ordinary recording and editing files are processed on the device and are not uploaded to a developer-operated server.
 
-When the user chooses Share, Android hands the selected local video URI to the destination app chosen by the user. That app or service receives the video and handles it under its own terms and privacy policy. The user controls that transfer.
+You can delete recordings and screenshots using the app's library or another Android media/file-management app. Uninstalling the app removes app-private data, but media saved in shared storage may remain until you delete it.
 
-## Permissions
+## Permissions and capture features
 
-- **MediaProjection:** used only for a screen-recording session approved by the user in Android's system consent dialog.
-- **Microphone / RECORD_AUDIO:** optional; used only when enabled by the user and permitted by Android.
-- **Display over other apps:** optional; used for the floating quick-start bubble and active recording controls after the user grants Android's special access.
-- **Notifications:** used to show the ongoing foreground-service recording notification and provide recording controls. Recording is blocked if the required notification cannot be shown.
-- **Internet and network state:** used by Google Mobile Ads and the User Messaging Platform (UMP) for consent and ad requests, and by Sentry only when diagnostics are configured and the user opts in.
-- The app does not request camera, contacts, location or SMS runtime permissions.
+- **Screen capture:** Android's screen-capture consent is requested when you start a capture. The selected screen content is processed to create the recording or screenshot you requested.
+- **Microphone:** If you enable microphone recording, audio is captured for the recording you start and mixed into its local output. Microphone access is optional.
+- **Camera:** If you enable the face-camera overlay, camera video is used in the capture or stream you initiate.
+- **Live captions:** If you enable live captions, the app uses Android's `SpeechRecognizer` service to turn speech into text shown in the floating caption overlay. The app requests offline recognition, but Android's recognition provider may ignore that preference. Depending on the device, selected provider and settings, speech may be processed on-device or sent to the provider's service. The app does not send caption audio or recognized text to a developer-operated server. The Android speech-recognition provider may handle audio and transcripts under its own privacy policy and retention rules.
+- **Display over other apps:** This permission supports the floating recording controls and optional overlays. It is not used to collect information about other apps.
+- **Notifications and foreground services:** These support visible recording, streaming, captions and capture controls while the app is in use.
+- **Network access:** Network access is used when the user starts a live stream, by optional third-party SDK features in applicable builds, and by Sentry only when diagnostics are configured and the user opts in.
 
-## Advertising, consent and SDK data
+## Live streaming
 
-The app includes Google Mobile Ads SDK 25.5.0 and Google's User Messaging Platform (UMP). UMP refreshes the consent state at app launch, displays any required privacy message, and provides a privacy-options form when Google requires one. The app requests a rewarded ad only when the user explicitly chooses the optional 1440p export reward. The app does not implement banner, interstitial or app-open ads. The reward is granted only when Google's rewarded-ad SDK reports that the reward was earned. If an ad is unavailable or fails to load or show, the standard export remains available.
-
-The source currently uses Google's official test AdMob application ID and test rewarded-ad unit ID. These test identifiers do not create publisher monetization. They are not production publisher identifiers.
-
-When the Google Mobile Ads SDK is initialized and permitted to request ads, Google states that the SDK automatically collects and shares the device IP address, user product interactions (such as app launches, taps and ad/video views), diagnostic information (such as crash logs, app launch time, hang rate and energy use), and device/account identifiers (including the Android advertising ID where permitted, App Set ID and applicable account-related identifiers). Google uses these data for advertising, analytics and fraud prevention. Google states that SDK-collected data is encrypted in transit using TLS. UMP also processes consent and privacy-choice information to determine whether ad requests are allowed. The app does not send recorded screen content, microphone audio or saved videos to Google through its own recording or export code.
-
-You can review or change advertising privacy choices from the app's Privacy & Terms screen when UMP indicates that a privacy-options form is required. Google's handling of information is described in [Google's Privacy Policy](https://policies.google.com/privacy) and its [Google Mobile Ads SDK data disclosure](https://developers.google.com/admob/android/privacy/play-data-disclosure).
+If you choose to start a live stream, the app sends the screen and any audio or camera feed you enabled to the RTMP/RTMPS server address you provide. The receiving streaming provider may process, store, publish or otherwise use that stream under its own terms and privacy policy. You are responsible for choosing a destination you trust and checking whether it uses an encrypted connection (RTMPS). Live-stream content is not sent to the app developer by the app's ordinary recording-storage feature.
 
 ## Optional crash and ANR diagnostics
 
-Crash and ANR diagnostics are disabled by default. They are initialized only if a Sentry DSN is configured for the build and you enable the diagnostics consent switch in Privacy & Terms. If enabled, Sentry may receive technical diagnostic information, including app/build version, Android/device context and sanitized exception or stack-trace data, to help diagnose stability issues. The app disables default personal information, screenshots, view hierarchies, user identity, request data, breadcrumbs, tags and extras, and redacts exception messages. Screen recordings, microphone audio and screenshots are not attached by the app. You can turn diagnostics off in the app; disabling consent closes the Sentry client for the current process. See [Sentry's Privacy Policy](https://sentry.io/privacy/).
+Crash and ANR diagnostics are off by default. If a Sentry DSN is configured in the build and you enable "Share crash reports" in the app, the app uses Sentry to transmit limited technical diagnostic events so failures can be investigated. The app configures reporting to omit default personal information, screenshots, view hierarchies, request details, breadcrumbs, tags, extras and event context. Technical event metadata, such as app version, operating-system or device information, timestamps and sanitized crash details, may still be processed by Sentry.
 
-## Retention and deletion
+You can turn diagnostics off in the app. Turning it off stops future reporting from the app; it does not necessarily erase diagnostic events already received by Sentry. See [Sentry's Privacy Policy](https://sentry.io/privacy/).
 
-Recordings remain in Android shared media storage until the user deletes them from Screen Recorder Studio or another media app. Android removes app-private preferences and cache when the app is uninstalled. Videos saved in shared MediaStore remain until the user deletes them.
+## Advertising and test builds
 
-There are no accounts in the current app, so no account deletion procedure is applicable.
+The current production release configuration disables advertising and rewarded-ad requests. Debug and staging builds may use Google's official test ad identifiers for development and testing; these builds are not the production advertising configuration. If advertising is enabled in a future release, this policy and the Google Play Data Safety declaration will be updated before that release.
 
-## Security and sharing
+## Service providers and sharing
 
-The app uses Android scoped media storage and does not create a developer cloud copy of recordings. The user selects any sharing destination through Android's Sharesheet. The selected destination receives the video and controls its own processing and retention.
+- **Android speech-recognition provider:** receives speech input when you enable live captions. The app requests offline recognition, but the provider may ignore that preference and may use on-device or network processing depending on the device and service configuration.
+- **Your selected streaming provider:** receives the live audio/video stream when you deliberately start streaming to the destination you configured.
+- **Sentry:** may receive optional crash and ANR diagnostics only when the build has a Sentry endpoint configured and you enable diagnostics.
+- **Google:** debug and staging builds may use Google Mobile Ads test inventory; the current production configuration keeps ad functionality disabled.
 
-## Children
+These providers may process information under their own privacy policies and terms. The app developer does not control their independent practices. The app does not sell your personal information.
 
-Screen Recorder Studio is a general-purpose utility and is not designed or directed to children.
+## Security and retention
 
-## Policy updates and contact
+Saved recordings and screenshots remain in device storage unless you choose to share or stream content elsewhere. App-private settings and metadata are retained on the device until removed by the app or Android uninstall process. Diagnostic information, when enabled, is handled by Sentry under the applicable service configuration and retention terms. Speech-recognition and streaming providers apply their own retention rules.
 
-Material changes to data handling or third-party SDK configuration will be reflected in this policy and the Google Play Data Safety declaration before release. For privacy questions, contact **nebiladonay@gmail.com**.
+The app disables cleartext network traffic in its Android configuration. A user-configured RTMP destination may not encrypt a stream; use RTMPS when available. No method of electronic storage or transmission is completely risk-free.
+
+## Your choices and controls
+
+- Choose whether to grant screen-capture, microphone, camera, notification and overlay permissions.
+- Enable or disable live captions at any time.
+- Keep optional diagnostics off, or disable them at any time in the app.
+- Delete recordings and screenshots from the app library or Android media storage.
+- Do not start a live stream unless you intend to transmit the selected content to the configured destination.
+- Use Android settings to review or revoke app permissions and to review the speech-recognition service available on your device.
+
+## Children's privacy
+
+Screen Recorder Studio is a general-purpose utility and is not designed specifically for children. The app developer does not knowingly request personal information directly from children. If you believe information was sent through an optional third-party feature by a child, contact us so we can review the request.
+
+## Changes to this policy
+
+This policy may be updated when app features, SDKs or data practices change. The revised policy will be published at the same public address with an updated "Last updated" date. Material changes will be reflected in the app or its store listing where appropriate.
+
+## Contact
+
+For privacy questions, access or deletion requests relating to information processed through optional diagnostics, or concerns about this policy, contact:
+
+**Screen Recorder Studio — Privacy**  
+[nebiladonay@gmail.com](mailto:nebiladonay@gmail.com)

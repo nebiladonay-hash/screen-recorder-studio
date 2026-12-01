@@ -97,6 +97,7 @@ class AnimatedWebpExportManager(
             val (width, height) = GifExportPolicy.outputSize(sourceWidth, sourceHeight)
             val frameTimes = GifExportPolicy.frameTimes(range)
             check(frameTimes.isNotEmpty()) { "The selected video range is too short." }
+            AnimationExportStorage.requireSpace(appContext, width, height, frameTimes.size, "animated WebP")
 
             val frameWriter = AnimatedWebpFileWriter(
                 temp, width, height, GifExportPolicy.FRAME_INTERVAL_MS.toInt(), loopCount = 0

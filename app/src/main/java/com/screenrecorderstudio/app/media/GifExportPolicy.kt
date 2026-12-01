@@ -20,6 +20,19 @@ internal object GifExportPolicy {
         if (range.durationMs <= 0L) emptyList()
         else generateSequence(range.startMs) { t -> (t + FRAME_INTERVAL_MS).takeIf { it < range.endMs } }.toList()
 
+    /** Conservative uncompressed RGBA working-set estimate for all sampled frames. */
+    fun estimatedWorkingBytes(width: Int, height: Int, frameCount: Int): Long {
+        require(width > 0 && height > 0 && frameCount >= 0)
+        fun multiplySaturated(left: Long, right: Long): Long =
+            if (left == 0L || right == 0L) 0L
+            else if (left > Long.MAX_VALUE / right) Long.MAX_VALUE
+            else left * right
+
+        val pixelsPerFrame = multiplySaturated(width.toLong(), height.toLong())
+        val bytesPerFrame = multiplySaturated(pixelsPerFrame, 4L)
+        return multiplySaturated(bytesPerFrame, frameCount.toLong())
+    }
+
     fun outputSize(sourceWidth: Int, sourceHeight: Int): Pair<Int, Int> {
         require(sourceWidth > 0 && sourceHeight > 0)
         val scale = minOf(1f, MAX_FRAME_LONG_EDGE.toFloat() / maxOf(sourceWidth, sourceHeight))

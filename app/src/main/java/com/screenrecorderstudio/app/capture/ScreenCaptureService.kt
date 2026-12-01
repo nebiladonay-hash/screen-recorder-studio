@@ -723,13 +723,8 @@ class ScreenCaptureService : Service() {
             )
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stop)
             .apply {
-                if (overlayDismissed && getSharedPreferences(PREFERENCES, MODE_PRIVATE).getBoolean(KEY_FLOATING_CONTROLS, false)) {
-                    addAction(android.R.drawable.ic_menu_view, "Show controls", restoreOverlay)
-                }
-                if (engine != null) {
-                    addAction(android.R.drawable.ic_menu_camera, "Screenshot", screenshot)
-                    addAction(android.R.drawable.ic_menu_edit, "Draw", toggleDrawing)
-                }
+                // Keep the primary pause/stop actions first, then audio mute controls so
+                // microphone state remains visible in the collapsed system notification.
                 if (microphoneAvailable) {
                     addAction(
                         if (microphoneMuted) android.R.drawable.ic_lock_silent_mode else android.R.drawable.ic_lock_silent_mode_off,
@@ -743,6 +738,13 @@ class ScreenCaptureService : Service() {
                         if (internalAudioMuted) "Unmute app audio" else "Mute app audio",
                         toggleInternalAudio
                     )
+                }
+                if (overlayDismissed && getSharedPreferences(PREFERENCES, MODE_PRIVATE).getBoolean(KEY_FLOATING_CONTROLS, false)) {
+                    addAction(android.R.drawable.ic_menu_view, "Show controls", restoreOverlay)
+                }
+                if (engine != null) {
+                    addAction(android.R.drawable.ic_menu_camera, "Screenshot", screenshot)
+                    addAction(android.R.drawable.ic_menu_edit, "Draw", toggleDrawing)
                 }
             }
             .build()

@@ -45,6 +45,17 @@ internal object CaptureQualityPolicy {
         }
     }
 
+    fun nativeResolutionUnavailableReason(mode: String, actualShortSide: Int): String? {
+        val requestedShortSide = when (mode) {
+            "480" -> 480
+            "720" -> 720
+            "1080" -> 1080
+            else -> return null
+        }
+        if (actualShortSide >= requestedShortSide) return null
+        return "This display cannot provide the selected ${requestedShortSide}p capture resolution. Choose a lower preset or Auto."
+    }
+
     fun normalizeFrameRate(value: Int): Int = when (value) {
         24, 60 -> value
         else -> 30

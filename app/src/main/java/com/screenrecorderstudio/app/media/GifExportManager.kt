@@ -90,6 +90,7 @@ class GifExportManager(
             val (width, height) = GifExportPolicy.outputSize(sourceWidth, sourceHeight)
             val frames = GifExportPolicy.frameTimes(range)
             check(frames.isNotEmpty()) { "The selected video range is too short." }
+            AnimationExportStorage.requireSpace(appContext, width, height, frames.size, "GIF")
 
             FileOutputStream(temp).use { output ->
                 val encoder = GifEncoder(output, width, height, 0)

@@ -20,4 +20,14 @@ class ExportStoragePolicyTest {
     fun rejectsInsufficientSpace() {
         assertFalse(ExportStoragePolicy.hasSpace(200L * 1024L * 1024L, 100L * 1024L * 1024L))
     }
+
+    @Test
+    fun requiresSpaceOnBothTemporaryAndFinalOutputVolumes() {
+        val enough = 400L * 1024L * 1024L
+        val short = 200L * 1024L * 1024L
+        val source = 100L * 1024L * 1024L
+        assertTrue(ExportStoragePolicy.hasSpaceOnBothVolumes(enough, enough, source))
+        assertFalse(ExportStoragePolicy.hasSpaceOnBothVolumes(short, enough, source))
+        assertFalse(ExportStoragePolicy.hasSpaceOnBothVolumes(enough, short, source))
+    }
 }

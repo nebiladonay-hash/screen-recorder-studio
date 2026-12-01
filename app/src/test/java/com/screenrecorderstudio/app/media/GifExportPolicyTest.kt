@@ -29,6 +29,14 @@ class GifExportPolicyTest {
         )
     }
 
+    @Test fun estimatesDecodedFrameWorkingStorageWithoutIntegerOverflow() {
+        assertEquals(
+            640L * 360L * 4L * 50L,
+            GifExportPolicy.estimatedWorkingBytes(640, 360, 50)
+        )
+        assertEquals(Long.MAX_VALUE, GifExportPolicy.estimatedWorkingBytes(Int.MAX_VALUE, Int.MAX_VALUE, Int.MAX_VALUE))
+    }
+
     @Test fun capsLongestFrameEdgeWithoutUpscaling() {
         assertEquals(640 to 360, GifExportPolicy.outputSize(1920, 1080))
         assertEquals(360 to 640, GifExportPolicy.outputSize(360, 640))

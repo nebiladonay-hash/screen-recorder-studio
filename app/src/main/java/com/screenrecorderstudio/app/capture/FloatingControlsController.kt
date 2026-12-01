@@ -148,6 +148,7 @@ class FloatingControlsController(
                     onOpenSettings = onOpenSettings,
                     onOpenLibrary = onOpenLibrary,
                     onOpenLiveStream = onOpenLiveStream,
+                    onDismiss = onDismiss,
                     onDragWindow = ::moveWindow,
                     onDragStart = ::startDrag,
                     onDragEnd = ::finishDrag,

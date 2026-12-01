@@ -368,7 +368,11 @@ class FacecamOverlayService : Service() {
                 .setOnlyAlertOnce(true)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .build()
-            runCatching {
+            val notificationsAllowed =
+                (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
+                    NotificationManagerCompat.from(this).areNotificationsEnabled()
+            if (notificationsAllowed) runCatching {
                 NotificationManagerCompat.from(this).notify(ERROR_NOTIFICATION_ID, notification)
             }.onFailure {
                 android.util.Log.w("FacecamOverlayService", "Facecam error notification could not be shown (${it.javaClass.simpleName})")

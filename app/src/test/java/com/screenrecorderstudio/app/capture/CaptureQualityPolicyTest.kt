@@ -51,6 +51,21 @@ class CaptureQualityPolicyTest {
     }
 
     @Test
+    fun explicitPresetsRejectNativeDisplaysBelowTheSelectedResolutionButAutoAdapts() {
+        assertEquals(null, CaptureQualityPolicy.nativeResolutionUnavailableReason("1080", 1080))
+        assertEquals(
+            "This display cannot provide the selected 1080p capture resolution. Choose a lower preset or Auto.",
+            CaptureQualityPolicy.nativeResolutionUnavailableReason("1080", 720)
+        )
+        assertEquals(
+            "This display cannot provide the selected 480p capture resolution. Choose a lower preset or Auto.",
+            CaptureQualityPolicy.nativeResolutionUnavailableReason("480", 360)
+        )
+        assertEquals(null, CaptureQualityPolicy.nativeResolutionUnavailableReason("auto", 360))
+        assertEquals(null, CaptureQualityPolicy.nativeResolutionUnavailableReason("4k", 1080))
+    }
+
+    @Test
     fun frameRateAndBitrateAreBounded() {
         assertEquals(24, CaptureQualityPolicy.normalizeFrameRate(24))
         assertEquals(60, CaptureQualityPolicy.normalizeFrameRate(60))

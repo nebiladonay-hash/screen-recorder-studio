@@ -88,9 +88,15 @@ class VerticalExportManager(
         cancelled = false
         return try {
             val sourceBytes = readSourceSizeBytes(sourceUri)
-            val availableBytes = StatFs(appContext.cacheDir.absolutePath).availableBytes
-            check(ExportStoragePolicy.hasSpace(availableBytes, sourceBytes)) {
-                "Not enough free storage for vertical export. Free additional space and try again."
+            val temporaryAvailableBytes = StatFs(appContext.cacheDir.absolutePath).availableBytes
+            val destinationAvailableBytes =
+                StatFs(Environment.getExternalStorageDirectory().absolutePath).availableBytes
+            check(ExportStoragePolicy.hasSpaceOnBothVolumes(
+                temporaryAvailableBytes,
+                destinationAvailableBytes,
+                sourceBytes
+            )) {
+                "Not enough free storage for vertical export. Free space on the device and try again."
             }
             val dimensions = readVideoDimensions(sourceUri)
             val sourceDurationMs = readVideoDurationMs(sourceUri)

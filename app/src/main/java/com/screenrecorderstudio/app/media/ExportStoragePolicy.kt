@@ -14,4 +14,13 @@ internal object ExportStoragePolicy {
 
     fun hasSpace(availableBytes: Long, sourceBytes: Long): Boolean =
         availableBytes >= requiredBytes(sourceBytes)
+
+    fun hasSpaceOnBothVolumes(
+        temporaryAvailableBytes: Long,
+        destinationAvailableBytes: Long,
+        estimatedSourceBytes: Long
+    ): Boolean {
+        val required = requiredBytes(estimatedSourceBytes)
+        return temporaryAvailableBytes >= required && destinationAvailableBytes >= required
+    }
 }

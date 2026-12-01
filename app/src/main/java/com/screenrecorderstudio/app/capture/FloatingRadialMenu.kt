@@ -85,6 +85,7 @@ fun FloatingRadialMenu(
     onOpenSettings: () -> Unit = {},
     onOpenLibrary: () -> Unit = onOpenApp,
     onOpenLiveStream: () -> Unit = {},
+    onDismiss: () -> Unit = {},
     onDragWindow: (deltaX: Int, deltaY: Int) -> Unit,
     onDragStart: () -> Unit,
     onDragEnd: () -> Unit,
@@ -167,6 +168,11 @@ fun FloatingRadialMenu(
                 description = "Toggle facecam overlay", icon = Icons.Filled.Videocam, background = ActionSurface) {
                 expanded = false
                 onFacecamToggle()
+            }
+            RadialAction(offsetX = 72.dp, offsetY = (-28).dp, progress = progress,
+                description = "Hide floating controls", icon = Icons.Filled.Close, background = ActionSurface) {
+                expanded = false
+                onDismiss()
             }
             Surface(
                 modifier = Modifier

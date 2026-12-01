@@ -530,10 +530,15 @@ class ScreenCaptureEngine(
         )?.let { error(it) }
         val maxShortSide = CaptureQualityPolicy.maxShortSide(qualityMode, lowMemoryDevice, thermalLimited)
         val maxLongSide = CaptureQualityPolicy.maxLongSide(qualityMode, lowMemoryDevice, thermalLimited)
-        return CaptureSizePolicy.fit(
+        val dimensions = CaptureSizePolicy.fit(
             metrics.widthPixels, metrics.heightPixels, maxShortSide, maxLongSide,
             allowUpscale = qualityMode == "4k"
-        ).let { it.width to it.height }
+        )
+        CaptureQualityPolicy.nativeResolutionUnavailableReason(
+            qualityMode,
+            minOf(dimensions.width, dimensions.height)
+        )?.let { error(it) }
+        return dimensions.width to dimensions.height
     }
 
     private data class EncoderConfig(val codecName: String, val width: Int, val height: Int)
