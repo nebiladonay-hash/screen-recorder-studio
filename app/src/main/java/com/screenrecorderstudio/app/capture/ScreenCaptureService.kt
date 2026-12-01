@@ -384,6 +384,10 @@ class ScreenCaptureService : Service() {
         floatingControls = null
         drawingOverlay?.hide()
         drawingOverlay = null
+        // Facecam is a recording companion, not a background camera session.
+        // Stop it with the capture so the camera indicator and foreground service
+        // do not remain active after the user stops or discards a recording.
+        startService(Intent(this, FacecamOverlayService::class.java).setAction(FacecamOverlayService.ACTION_STOP))
         restoreTouchIndicatorsForSession()
         restoreOrientationLockForSession()
         pendingCapturedContentSize = null
