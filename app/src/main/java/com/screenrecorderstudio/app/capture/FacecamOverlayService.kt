@@ -65,6 +65,10 @@ class FacecamOverlayService : Service() {
             ACTION_START -> startFacecam()
             ACTION_STOP -> stopFacecam()
             ACTION_TOGGLE -> if (attached || shapeChooserView != null) stopFacecam() else startFacecam()
+            ACTION_QUERY_STATE -> {
+                sendFacecamState(attached || shapeChooserView != null)
+                if (!attached && shapeChooserView == null) stopSelf(startId)
+            }
         }
         return START_NOT_STICKY
     }
@@ -74,6 +78,7 @@ class FacecamOverlayService : Service() {
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ||
             !android.provider.Settings.canDrawOverlays(this)
         ) {
+            sendFacecamState(false)
             stopSelf()
             return
         }
@@ -228,6 +233,7 @@ class FacecamOverlayService : Service() {
         windowParams = params
         windowManager.addView(root, params)
         attached = true
+        sendFacecamState(true)
         texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
                 cameraId?.let { openCamera(it) }
@@ -317,6 +323,7 @@ class FacecamOverlayService : Service() {
         windowParams = null
         attached = false
         cameraId = null
+        sendFacecamState(false)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -341,6 +348,13 @@ class FacecamOverlayService : Service() {
             .createNotificationChannel(NotificationChannel(CHANNEL_ID, "Facecam overlay", NotificationManager.IMPORTANCE_LOW))
     }
 
+    private fun sendFacecamState(active: Boolean) {
+        sendBroadcast(
+            Intent(ACTION_STATE_CHANGED).setPackage(packageName)
+                .putExtra(EXTRA_ACTIVE, active)
+        )
+    }
+
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
@@ -352,6 +366,9 @@ class FacecamOverlayService : Service() {
         const val ACTION_START = "com.screenrecorderstudio.app.capture.FACECAM_START"
         const val ACTION_STOP = "com.screenrecorderstudio.app.capture.FACECAM_STOP"
         const val ACTION_TOGGLE = "com.screenrecorderstudio.app.capture.FACECAM_TOGGLE"
+        const val ACTION_QUERY_STATE = "com.screenrecorderstudio.app.capture.FACECAM_QUERY_STATE"
+        const val ACTION_STATE_CHANGED = "com.screenrecorderstudio.app.capture.FACECAM_STATE_CHANGED"
+        const val EXTRA_ACTIVE = "facecam_active"
         const val SHAPE_CIRCLE = "circle"
         const val SHAPE_RECTANGLE = "rectangle"
         private const val CHANNEL_ID = "facecam_overlay"
