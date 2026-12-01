@@ -17,6 +17,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.text.TextUtils
 import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
 import android.widget.TextView
@@ -107,6 +109,9 @@ class LiveCaptionOverlayService : Service() {
         val view = TextView(this).apply {
             text = "Listening for speech…"
             textSize = 16f
+            maxWidth = (safeOverlayBounds().width() * 0.90f).toInt().coerceAtLeast(dp(180))
+            maxLines = 3
+            ellipsize = TextUtils.TruncateAt.END
             setTextColor(0xFFFFFFFF.toInt())
             gravity = Gravity.CENTER
             setPadding(dp(18), dp(10), dp(18), dp(10))
@@ -126,11 +131,22 @@ class LiveCaptionOverlayService : Service() {
                         true
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        params.x = dragWindowX + (event.rawX - dragStartRawX).toInt()
-                        params.y = dragWindowY + (event.rawY - dragStartRawY).toInt()
+                        val bounds = safeOverlayBounds()
+                        val viewWidth = v.width.coerceAtLeast(v.measuredWidth).coerceAtLeast(1)
+                        val viewHeight = v.height.coerceAtLeast(v.measuredHeight).coerceAtLeast(1)
+                        // With CENTER_HORIZONTAL gravity, x is an offset from the display centre.
+                        val displayCenterX = resources.displayMetrics.widthPixels / 2
+                        val minX = bounds.left + viewWidth / 2 - displayCenterX
+                        val maxX = bounds.right - viewWidth / 2 - displayCenterX
+                        val maxY = (bounds.bottom - viewHeight).coerceAtLeast(bounds.top)
+                        params.x = (dragWindowX + (event.rawX - dragStartRawX).toInt())
+                            .coerceIn(minX, maxX.coerceAtLeast(minX))
+                        params.y = (dragWindowY + (event.rawY - dragStartRawY).toInt())
+                            .coerceIn(bounds.top, maxY)
                         runCatching { windowManager.updateViewLayout(v, params) }
                         true
                     }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
                     else -> true
                 }
             }
@@ -139,7 +155,7 @@ class LiveCaptionOverlayService : Service() {
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             else WindowManager.LayoutParams.TYPE_PHONE
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -213,6 +229,27 @@ class LiveCaptionOverlayService : Service() {
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CHANNEL_ID, "Live captions", NotificationManager.IMPORTANCE_LOW))
+    }
+
+    private fun safeOverlayBounds(): Rect {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val metrics = windowManager.maximumWindowMetrics
+            val insets = metrics.windowInsets.getInsets(
+                android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()
+            )
+            return Rect(
+                metrics.bounds.left + insets.left,
+                metrics.bounds.top + insets.top,
+                metrics.bounds.right - insets.right,
+                metrics.bounds.bottom - insets.bottom
+            )
+        }
+        val metrics = resources.displayMetrics
+        val statusId = resources.getIdentifier("status_bar_height", "dimen", "android")
+        val navId = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+        val top = if (statusId > 0) resources.getDimensionPixelSize(statusId) else dp(24)
+        val bottom = if (navId > 0) resources.getDimensionPixelSize(navId) else dp(24)
+        return Rect(0, top, metrics.widthPixels, (metrics.heightPixels - bottom).coerceAtLeast(top))
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()

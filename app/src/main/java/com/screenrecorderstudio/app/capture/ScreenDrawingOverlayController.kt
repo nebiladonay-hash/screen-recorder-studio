@@ -154,7 +154,7 @@ class ScreenDrawingOverlayController(
     private fun addEraserAction() {
         val button = ImageButton(appContext).apply {
             contentDescription = "Enable eraser"
-            setImageResource(android.R.drawable.ic_menu_delete)
+            setImageResource(R.drawable.ic_eraser)
             setColorFilter(Color.WHITE)
             setPadding(dp(8), dp(5), dp(8), dp(5))
             background = GradientDrawable().apply {

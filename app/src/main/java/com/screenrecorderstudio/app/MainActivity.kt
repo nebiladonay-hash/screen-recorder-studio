@@ -1652,7 +1652,8 @@ private fun RecorderHome(
                                 val gifUri = selected.uri
                                 val gifStartMs = trimStartMs.toLong()
                                 val gifEndMs = trimEndMs.toLong()
-                                trimRecording = null
+                                // Keep the trim dialog mounted until the reward is earned and
+                                // export starts. No-fill or ad failure must not lose the user's trim.
                                 requestFeatureUnlock(RewardFeature.GIF_EXPORT) {
                                     onExportGif(gifUri, gifStartMs, gifEndMs)
                                 }
