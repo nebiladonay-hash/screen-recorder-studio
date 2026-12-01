@@ -31,8 +31,10 @@ class CaptureQualityPolicyTest {
         assertEquals(480, CaptureQualityPolicy.maxShortSide("480", false, false))
         assertEquals(2160, CaptureQualityPolicy.maxShortSide("4k", false, false))
         assertEquals(720, CaptureQualityPolicy.maxShortSide("4k", false, true))
-        assertEquals(3840, CaptureQualityPolicy.maxLongSide("4k", false, false))
-        assertEquals(1920, CaptureQualityPolicy.maxLongSide("4k", true, false))
+        assertEquals(4800, CaptureQualityPolicy.maxLongSide("4k", false, false))
+        assertEquals(1600, CaptureQualityPolicy.maxLongSide("720", false, false))
+        assertEquals(2400, CaptureQualityPolicy.maxLongSide("1080", false, false))
+        assertEquals(1600, CaptureQualityPolicy.maxLongSide("4k", true, false))
     }
 
     @Test
