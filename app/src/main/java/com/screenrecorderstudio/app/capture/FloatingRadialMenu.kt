@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VolumeOff
@@ -95,9 +96,24 @@ fun FloatingRadialMenu(
     var expanded by remember { mutableStateOf(false) }
     var faded by remember { mutableStateOf(false) }
     var activityTick by remember { mutableStateOf(0) }
+    var startDelaySeconds by remember { mutableStateOf(0) }
+    var countdownRemaining by remember { mutableStateOf<Int?>(null) }
     fun registerInteraction() {
         faded = false
         activityTick += 1
+    }
+    LaunchedEffect(countdownRemaining) {
+        val remaining = countdownRemaining ?: return@LaunchedEffect
+        if (remaining <= 0) {
+            countdownRemaining = null
+            onStartRecording()
+        } else {
+            delay(1_000L)
+            countdownRemaining = remaining - 1
+        }
+    }
+    LaunchedEffect(recording) {
+        if (recording) countdownRemaining = null
     }
     LaunchedEffect(recording, expanded, activityTick) {
         if (recording && !expanded) {
@@ -152,7 +168,7 @@ fun FloatingRadialMenu(
         modifier = Modifier
             .size(
                 width = if (recording) if (expanded) 244.dp else 156.dp else if (expanded) 224.dp else 56.dp,
-                height = if (recording && expanded) 272.dp else if (expanded) 224.dp else 56.dp
+                height = if (recording && expanded) 272.dp else if (expanded) 264.dp else 56.dp
             )
             .graphicsLayer { alpha = overlayAlpha }
             .onSizeChanged { onWindowSizeChanged(it.width, it.height) },
@@ -311,14 +327,49 @@ fun FloatingRadialMenu(
             }
             RadialAction(
                 offsetX = 0.dp,
-                offsetY = (-88).dp,
+                offsetY = (-76).dp,
                 progress = progress,
-                description = "Start screen recording",
+                description = if (countdownRemaining != null) "Cancel recording countdown" else "Start screen recording",
                 icon = Icons.Filled.Circle,
-                background = RecordRed
+                background = RecordRed,
+                label = countdownRemaining?.toString() ?: if (startDelaySeconds > 0) "${startDelaySeconds}s" else null
             ) {
                 expanded = false
-                onStartRecording()
+                if (countdownRemaining != null) {
+                    countdownRemaining = null
+                } else if (startDelaySeconds > 0) {
+                    countdownRemaining = startDelaySeconds
+                } else {
+                    onStartRecording()
+                }
+            }
+            RadialAction(
+                offsetX = 0.dp,
+                offsetY = (-120).dp,
+                progress = progress,
+                description = "Recording start timer: ${if (startDelaySeconds == 0) "off" else "$startDelaySeconds seconds"}. Tap to change.",
+                icon = Icons.Filled.Timer,
+                background = if (startDelaySeconds == 0) ActionSurface else RecordRed
+            ) {
+                startDelaySeconds = when (startDelaySeconds) {
+                    0 -> 3
+                    3 -> 5
+                    5 -> 10
+                    else -> 0
+                }
+                countdownRemaining = null
+            }
+            RadialAction(
+                offsetX = (-72).dp,
+                offsetY = 28.dp,
+                progress = progress,
+                description = "Start recording with microphone",
+                icon = Icons.Filled.Mic,
+                background = ActionSurface
+            ) {
+                expanded = false
+                countdownRemaining = null
+                onStartRecordingWithMicrophone()
             }
             RadialAction(
                 offsetX = 56.dp,
@@ -467,6 +518,7 @@ private fun BoxScope.RadialAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     background: Color,
     enabled: Boolean = true,
+    label: String? = null,
     onClick: () -> Unit
 ) {
     Surface(
@@ -486,12 +538,16 @@ private fun BoxScope.RadialAction(
         shadowElevation = 6.dp
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(19.dp)
-            )
+            if (label != null) {
+                Text(label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
         }
     }
 }
