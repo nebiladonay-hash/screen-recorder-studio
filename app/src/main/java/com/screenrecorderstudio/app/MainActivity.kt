@@ -1576,8 +1576,8 @@ private fun RecorderHome(
                         val contentLeft = (maxWidth - videoContentWidth) / 2
                         val contentTop = (maxHeight - videoContentHeight) / 2
                         val density = LocalDensity.current
-                        val dragRangeXpx = with(density) { (videoContentWidth - frameWidth).toPx() }.coerceAtLeast(1f)
-                        val dragRangeYpx = with(density) { (videoContentHeight - frameHeight).toPx() }.coerceAtLeast(1f)
+                        val dragRangeXpx = with(density) { (videoContentWidth - frameWidth).toPx() }.coerceAtLeast(0f)
+                        val dragRangeYpx = with(density) { (videoContentHeight - frameHeight).toPx() }.coerceAtLeast(0f)
                         AndroidView(
                             factory = { previewView },
                             modifier = Modifier.fillMaxSize()
@@ -1591,11 +1591,15 @@ private fun RecorderHome(
                                 .width(frameWidth)
                                 .height(frameHeight)
                                 .border(2.dp, Color.White, RoundedCornerShape(8.dp))
-                                .pointerInput(Unit) {
+                                .pointerInput(dragRangeXpx, dragRangeYpx) {
                                     detectDragGestures { change, drag ->
                                         change.consume()
-                                        cropCenterX = (cropCenterX + drag.x / dragRangeXpx).coerceIn(0f, 1f)
-                                        cropCenterY = (cropCenterY + drag.y / dragRangeYpx).coerceIn(0f, 1f)
+                                        if (dragRangeXpx > 0f) {
+                                            cropCenterX = (cropCenterX + drag.x / dragRangeXpx).coerceIn(0f, 1f)
+                                        }
+                                        if (dragRangeYpx > 0f) {
+                                            cropCenterY = (cropCenterY + drag.y / dragRangeYpx).coerceIn(0f, 1f)
+                                        }
                                     }
                                 }
                         )

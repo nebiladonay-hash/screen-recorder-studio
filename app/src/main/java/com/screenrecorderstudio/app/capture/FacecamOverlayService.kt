@@ -371,7 +371,7 @@ class FacecamOverlayService : Service() {
             runCatching {
                 NotificationManagerCompat.from(this).notify(ERROR_NOTIFICATION_ID, notification)
             }.onFailure {
-                Log.w(TAG, "Facecam error notification could not be shown (${it.javaClass.simpleName})")
+                android.util.Log.w("FacecamOverlayService", "Facecam error notification could not be shown (${it.javaClass.simpleName})")
             }
         }
         sendBroadcast(
