@@ -196,15 +196,22 @@ fun FloatingRadialMenu(
                 onMarker()
                 expanded = false
             }
-            if (microphoneAvailable) {
-                RadialAction(
-                    offsetX = (-56).dp,
-                    offsetY = (-56).dp,
-                    progress = progress,
-                    description = if (microphoneMuted) "Unmute microphone" else "Mute microphone",
-                    icon = if (microphoneMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
-                    background = ActionSurface
-                ) {
+            RadialAction(
+                offsetX = (-56).dp,
+                offsetY = (-56).dp,
+                progress = progress,
+                description = if (!microphoneAvailable) {
+                    "Microphone was not enabled when this recording started"
+                } else if (microphoneMuted) {
+                    "Unmute microphone"
+                } else {
+                    "Mute microphone"
+                },
+                icon = if (!microphoneAvailable || microphoneMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
+                background = ActionSurface,
+                enabled = microphoneAvailable
+            ) {
+                if (microphoneAvailable) {
                     onMicrophoneToggle()
                     expanded = false
                 }
