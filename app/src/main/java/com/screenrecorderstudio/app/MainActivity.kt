@@ -395,31 +395,6 @@ class MainActivity : ComponentActivity() {
             thermalStatus < PowerManager.THERMAL_STATUS_SEVERE
     }
 
-    private fun startVerticalExport(
-        uri: Uri,
-        startMs: Long,
-        endMs: Long,
-        highResolution: Boolean = false
-    ) {
-        if (exportInProgress.value) return
-        exportInProgress.value = true
-        exportProgress.value = 0
-        exportError.value = null
-        val intent = Intent(this, VerticalExportService::class.java).apply {
-            action = VerticalExportService.ACTION_EXPORT
-            putExtra(VerticalExportService.EXTRA_SOURCE_URI, uri.toString())
-            putExtra(VerticalExportService.EXTRA_TRIM_START_MS, startMs)
-            putExtra(VerticalExportService.EXTRA_TRIM_END_MS, endMs)
-            putExtra(VerticalExportService.EXTRA_HIGH_RESOLUTION, highResolution)
-        }
-        try {
-            ContextCompat.startForegroundService(this, intent)
-        } catch (error: Exception) {
-            exportInProgress.value = false
-            exportError.value = error.message ?: "Vertical export could not start"
-        }
-    }
-
     private fun startGifExport(uri: Uri, startMs: Long, endMs: Long) {
         if (exportInProgress.value) return
         exportInProgress.value = true
@@ -436,46 +411,6 @@ class MainActivity : ComponentActivity() {
         } catch (error: Exception) {
             exportInProgress.value = false
             exportError.value = error.message ?: "GIF export could not start"
-        }
-    }
-
-    private fun startAnimatedWebpExport(uri: Uri, startMs: Long, endMs: Long) {
-        if (exportInProgress.value) return
-        exportInProgress.value = true
-        exportProgress.value = 0
-        exportError.value = null
-        val intent = Intent(this, VerticalExportService::class.java).apply {
-            action = VerticalExportService.ACTION_EXPORT_WEBP
-            putExtra(VerticalExportService.EXTRA_SOURCE_URI, uri.toString())
-            putExtra(VerticalExportService.EXTRA_TRIM_START_MS, startMs)
-            putExtra(VerticalExportService.EXTRA_TRIM_END_MS, endMs)
-        }
-        try {
-            ContextCompat.startForegroundService(this, intent)
-        } catch (error: Exception) {
-            exportInProgress.value = false
-            exportError.value = error.message ?: "Animated WebP export could not start"
-        }
-    }
-
-    private fun startShortsCropExport(uri: Uri, startMs: Long, endMs: Long, x: Float, y: Float) {
-        if (exportInProgress.value) return
-        exportInProgress.value = true
-        exportProgress.value = 0
-        exportError.value = null
-        val intent = Intent(this, VerticalExportService::class.java).apply {
-            action = VerticalExportService.ACTION_EXPORT_SHORTS_CROP
-            putExtra(VerticalExportService.EXTRA_SOURCE_URI, uri.toString())
-            putExtra(VerticalExportService.EXTRA_TRIM_START_MS, startMs)
-            putExtra(VerticalExportService.EXTRA_TRIM_END_MS, endMs)
-            putExtra(VerticalExportService.EXTRA_CROP_CENTER_X, x)
-            putExtra(VerticalExportService.EXTRA_CROP_CENTER_Y, y)
-        }
-        try {
-            ContextCompat.startForegroundService(this, intent)
-        } catch (error: Exception) {
-            exportInProgress.value = false
-            exportError.value = error.message ?: "Shorts crop export could not start"
         }
     }
 
@@ -874,7 +809,6 @@ class MainActivity : ComponentActivity() {
                     privacyPolicyUrl = BuildConfig.PRIVACY_POLICY_URL,
                     termsOfUseUrl = BuildConfig.TERMS_OF_USE_URL,
                     onCancelExport = { cancelVerticalExport() },
-                    canExport4k = canExport4k(),
                     canRecord4k = canExport4k(),
                     facecamEnabled = facecamEnabled.value,
                     onFacecamEnabledChanged = { enabled ->
@@ -932,15 +866,7 @@ class MainActivity : ComponentActivity() {
                     onStopLiveStream = {
                         startService(Intent(this, LiveStreamService::class.java).setAction(LiveStreamService.ACTION_STOP))
                     },
-                    onExportVertical4k = { uri, startMs, endMs ->
-                        startVerticalExport(uri, startMs, endMs, highResolution = true)
-                    },
-                    onExportVertical = { uri, startMs, endMs -> startVerticalExport(uri, startMs, endMs) },
                     onExportGif = { uri, startMs, endMs -> startGifExport(uri, startMs, endMs) },
-                    onExportAnimatedWebp = { uri, startMs, endMs -> startAnimatedWebpExport(uri, startMs, endMs) },
-                    onExportCroppedShorts = { uri, startMs, endMs, x, y ->
-                        startShortsCropExport(uri, startMs, endMs, x, y)
-                    },
                     onOpenRecording = { uri ->
                         startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                     },
@@ -1108,7 +1034,6 @@ private fun RecorderHome(
     exportError: String?,
     onDismissExportError: () -> Unit,
     onCancelExport: () -> Unit,
-    canExport4k: Boolean,
     canRecord4k: Boolean,
     facecamEnabled: Boolean,
     onFacecamEnabledChanged: (Boolean) -> Unit,
@@ -1120,11 +1045,7 @@ private fun RecorderHome(
     liveStreamError: String?,
     onStartLiveStream: (Int, Intent, String, String) -> Boolean,
     onStopLiveStream: () -> Unit,
-    onExportVertical4k: (Uri, Long, Long) -> Unit,
-    onExportVertical: (Uri, Long, Long) -> Unit,
     onExportGif: (Uri, Long, Long) -> Unit,
-    onExportAnimatedWebp: (Uri, Long, Long) -> Unit,
-    onExportCroppedShorts: (Uri, Long, Long, Float, Float) -> Unit,
     onOpenRecording: (Uri) -> Unit,
     onShareRecording: (Uri) -> Unit,
     onDeleteRecording: (Uri) -> Unit,
@@ -1159,10 +1080,6 @@ private fun RecorderHome(
     var trimRecording by remember { mutableStateOf<RecordingItem?>(null) }
     var trimStartMs by remember { mutableStateOf(0f) }
     var trimEndMs by remember { mutableStateOf(0f) }
-    var cropCenterX by remember { mutableStateOf(0.5f) }
-    var previewVideoWidth by remember { mutableStateOf(0) }
-    var previewVideoHeight by remember { mutableStateOf(0) }
-    var cropCenterY by remember { mutableStateOf(0.5f) }
     var countdownRemaining by remember { mutableStateOf(0) }
     var screenshotRequestPending by remember { mutableStateOf(false) }
     var showLiveStreamDialog by remember { mutableStateOf(false) }
@@ -1556,15 +1473,13 @@ private fun RecorderHome(
         val minEnd = (trimStartMs + minGap).coerceAtMost(duration)
         AlertDialog(
             onDismissRequest = { trimRecording = null },
-            title = { Text("Trim video") },
+            title = { Text("Create GIF") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val previewView = remember(selected.uri) { VideoView(context) }
                     DisposableEffect(selected.uri) {
                         previewView.setOnPreparedListener { player ->
                             player.setVolume(0f, 0f)
-                            previewVideoWidth = player.videoWidth
-                            previewVideoHeight = player.videoHeight
                             previewView.seekTo(trimStartMs.toInt())
                             previewView.start()
                         }
@@ -1575,147 +1490,47 @@ private fun RecorderHome(
                     LaunchedEffect(trimStartMs) {
                         if (previewView.isPlaying) previewView.seekTo(trimStartMs.toInt())
                     }
-                    BoxWithConstraints(Modifier.fillMaxWidth().height(180.dp)) {
-                        val targetAspect = 9f / 16f
-                        val containerAspect = maxWidth.value / maxHeight.value
-                        val sourceAspect = if (previewVideoWidth > 0 && previewVideoHeight > 0)
-                            previewVideoWidth.toFloat() / previewVideoHeight else containerAspect
-                        val videoContentWidth: Dp
-                        val videoContentHeight: Dp
-                        if (sourceAspect >= containerAspect) {
-                            videoContentWidth = maxWidth
-                            videoContentHeight = maxWidth / sourceAspect
-                        } else {
-                            videoContentHeight = maxHeight
-                            videoContentWidth = maxHeight * sourceAspect
-                        }
-                        val frameWidth: Dp
-                        val frameHeight: Dp
-                        if (sourceAspect >= targetAspect) {
-                            frameWidth = videoContentHeight * targetAspect
-                            frameHeight = videoContentHeight
-                        } else {
-                            frameWidth = videoContentWidth
-                            frameHeight = videoContentWidth / targetAspect
-                        }
-                        val contentLeft = (maxWidth - videoContentWidth) / 2
-                        val contentTop = (maxHeight - videoContentHeight) / 2
-                        val density = LocalDensity.current
-                        val dragRangeXpx = with(density) { (videoContentWidth - frameWidth).toPx() }.coerceAtLeast(0f)
-                        val dragRangeYpx = with(density) { (videoContentHeight - frameHeight).toPx() }.coerceAtLeast(0f)
-                        AndroidView(
-                            factory = { previewView },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Box(
-                            modifier = Modifier
-                                .offset(
-                                    x = contentLeft + (videoContentWidth - frameWidth) * cropCenterX,
-                                    y = contentTop + (videoContentHeight - frameHeight) * cropCenterY
-                                )
-                                .width(frameWidth)
-                                .height(frameHeight)
-                                .border(2.dp, Color.White, RoundedCornerShape(8.dp))
-                                .pointerInput(dragRangeXpx, dragRangeYpx) {
-                                    detectDragGestures { change, drag ->
-                                        change.consume()
-                                        if (dragRangeXpx > 0f) {
-                                            cropCenterX = (cropCenterX + drag.x / dragRangeXpx).coerceIn(0f, 1f)
-                                        }
-                                        if (dragRangeYpx > 0f) {
-                                            cropCenterY = (cropCenterY + drag.y / dragRangeYpx).coerceIn(0f, 1f)
-                                        }
-                                    }
-                                }
-                        )
-                    }
-                    Text("Drag the 9:16 frame left or right to set Shorts framing.", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                    AndroidView(
+                        factory = { previewView },
+                        modifier = Modifier.fillMaxWidth().height(180.dp)
+                    )
+                    Text("Select a short section to turn into an animated GIF.", color = colors.onSurfaceVariant)
                     Text("Start · ${formatDuration(trimStartMs.toLong())}", fontWeight = FontWeight.SemiBold)
                     Slider(
                         value = trimStartMs.coerceIn(0f, maxStart),
                         onValueChange = { trimStartMs = it.coerceIn(0f, maxStart) },
                         valueRange = 0f..maxStart,
-                        modifier = Modifier.semantics {
-                            contentDescription = "Trim start time control"
-                        }
+                        modifier = Modifier.semantics { contentDescription = "GIF start time control" }
                     )
                     Text("End · ${formatDuration(trimEndMs.toLong())}", fontWeight = FontWeight.SemiBold)
                     Slider(
                         value = trimEndMs.coerceIn(minEnd, duration),
                         onValueChange = { trimEndMs = it.coerceIn(minEnd, duration) },
                         valueRange = minEnd..duration,
-                        modifier = Modifier.semantics {
-                            contentDescription = "Trim end time control"
-                        }
+                        modifier = Modifier.semantics { contentDescription = "GIF end time control" }
                     )
-                    Text("The selected section will be composed into a vertical 9:16 video.", fontSize = 12.sp, color = colors.onSurfaceVariant)
-                    Text("Shorts crop framing", fontWeight = FontWeight.SemiBold)
-                    Text("Horizontal position · ${(cropCenterX * 100).toInt()}%", fontSize = 12.sp, color = colors.onSurfaceVariant)
-                    Slider(value = cropCenterX, onValueChange = { cropCenterX = it.coerceIn(0f, 1f) }, valueRange = 0f..1f)
-                    Text("Vertical position · ${(cropCenterY * 100).toInt()}%", fontSize = 12.sp, color = colors.onSurfaceVariant)
-                    Slider(value = cropCenterY, onValueChange = { cropCenterY = it.coerceIn(0f, 1f) }, valueRange = 0f..1f)
                     Text(
-                        "On landscape videos, horizontal framing moves the crop left or right. On taller videos, vertical framing moves it up or down.",
-                        fontSize = 11.sp,
+                        "GIF creation uses a rewarded unlock. Your original MP4 remains unchanged.",
+                        fontSize = 12.sp,
                         color = colors.onSurfaceVariant
                     )
                 }
             },
             confirmButton = {
-                Column(horizontalAlignment = Alignment.End) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(
-                            enabled = trimEndMs - trimStartMs >= minGap,
-                            onClick = {
-                                onExportVertical(selected.uri, trimStartMs.toLong(), trimEndMs.toLong())
-                                trimRecording = null
-                            }
-                        ) { Text("Export vertical") }
-                        TextButton(
-                            enabled = !exportInProgress && trimEndMs - trimStartMs >= minGap,
-                            onClick = {
-                                val gifUri = selected.uri
-                                val gifStartMs = trimStartMs.toLong()
-                                val gifEndMs = trimEndMs.toLong()
-                                // Keep the trim dialog mounted until the reward is earned and
-                                // export starts. No-fill or ad failure must not lose the user's trim.
-                                requestFeatureUnlock(RewardFeature.GIF_EXPORT) {
-                                    onExportGif(gifUri, gifStartMs, gifEndMs)
-                                }
-                            }
-                        ) { Text("Create 10s GIF") }
-                        TextButton(
-                            enabled = !exportInProgress && trimEndMs - trimStartMs >= minGap,
-                            onClick = {
-                                onExportAnimatedWebp(selected.uri, trimStartMs.toLong(), trimEndMs.toLong())
-                                trimRecording = null
-                            }
-                        ) { Text("Create 10s WebP") }
-                    }
-                    TextButton(
-                        enabled = !exportInProgress && trimEndMs - trimStartMs >= minGap,
-                        onClick = {
-                            onExportCroppedShorts(selected.uri, trimStartMs.toLong(), trimEndMs.toLong(), cropCenterX, cropCenterY)
-                            trimRecording = null
+                TextButton(
+                    enabled = !exportInProgress && trimEndMs - trimStartMs >= minGap,
+                    onClick = {
+                        val gifUri = selected.uri
+                        val gifStartMs = trimStartMs.toLong()
+                        val gifEndMs = trimEndMs.toLong()
+                        requestFeatureUnlock(RewardFeature.GIF_EXPORT) {
+                            onExportGif(gifUri, gifStartMs, gifEndMs)
                         }
-                    ) { Text("Export cropped Shorts") }
-                }
+                    }
+                ) { Text("Watch ad · Create GIF") }
             },
             dismissButton = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { trimRecording = null }) { Text("Cancel") }
-                    if (canExport4k) {
-                        TextButton(
-                            enabled = !exportInProgress,
-                            onClick = {
-                                onExportVertical4k(selected.uri, trimStartMs.toLong(), trimEndMs.toLong())
-                                trimRecording = null
-                            }
-                        ) {
-                            Text("Export 4K")
-                        }
-                    }
-                }
+                TextButton(onClick = { trimRecording = null }) { Text("Cancel") }
             }
         )
     }
@@ -1741,7 +1556,7 @@ private fun RecorderHome(
     if (exportError != null) {
         AlertDialog(
             onDismissRequest = onDismissExportError,
-            title = { Text("Vertical export failed") },
+            title = { Text("GIF export failed") },
             text = { Text(exportError) },
             confirmButton = { TextButton(onClick = onDismissExportError) { Text("OK") } }
         )
@@ -1789,7 +1604,7 @@ private fun RecorderHome(
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text("Delete recording?") },
-            text = { Text("This removes the exported video from this device. This cannot be undone.") },
+            text = { Text("This removes the original recording from this device. This cannot be undone.") },
             confirmButton = {
                 TextButton(onClick = {
                     pendingDelete?.let(onDeleteRecording)
@@ -2123,7 +1938,7 @@ private fun RecorderHome(
                         Card(colors = CardDefaults.cardColors(containerColor = colors.surface)) {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Preparing vertical video", modifier = Modifier.weight(1f), color = colors.onSurface)
+                                    Text("Creating GIF", modifier = Modifier.weight(1f), color = colors.onSurface)
                                     Text("$exportProgress%", color = colors.primary, fontWeight = FontWeight.SemiBold)
                                     TextButton(onClick = onCancelExport) { Text("Cancel") }
                                 }
@@ -2195,8 +2010,8 @@ private fun RecorderHome(
                                                 enabled = !exportInProgress
                                             )
                                             DropdownMenuItem(
-                                                text = { Text("Trim & export vertical") },
-                                                leadingIcon = { Icon(Icons.Filled.ContentCut, contentDescription = null) },
+                                                text = { Text("Create GIF") },
+                                                leadingIcon = { Icon(Icons.Filled.Movie, contentDescription = null) },
                                                 onClick = {
                                                     menuExpanded = false
                                                     trimRecording = item

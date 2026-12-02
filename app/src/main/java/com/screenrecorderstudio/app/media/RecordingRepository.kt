@@ -94,11 +94,12 @@ class RecordingRepository(private val context: Context) {
             MediaStore.Video.Media.DATE_ADDED,
             MediaStore.Video.Media.SIZE
         )
-        val selection = "${MediaStore.Video.Media.RELATIVE_PATH} IN (?, ?) AND ${MediaStore.Video.Media.DISPLAY_NAME} LIKE ? AND ${MediaStore.Video.Media.IS_PENDING} = 0"
+        val selection = "${MediaStore.Video.Media.RELATIVE_PATH} IN (?, ?) AND ${MediaStore.Video.Media.DISPLAY_NAME} LIKE ? AND ${MediaStore.Video.Media.DISPLAY_NAME} NOT LIKE ? AND ${MediaStore.Video.Media.IS_PENDING} = 0"
         val selectionArgs = arrayOf(
             StorageLocationPolicy.queryPath(StorageLocationPolicy.MOVIES),
             StorageLocationPolicy.queryPath(StorageLocationPolicy.DCIM),
-            "ScreenRecording_%"
+            "ScreenRecording_%",
+            "ScreenRecording_Vertical_%"
         )
         val result = mutableListOf<RecordingItem>()
         context.contentResolver.query(

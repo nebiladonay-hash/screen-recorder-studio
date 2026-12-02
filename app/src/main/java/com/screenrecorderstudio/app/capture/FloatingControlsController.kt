@@ -1,5 +1,8 @@
 package com.screenrecorderstudio.app.capture
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.ComponentCallbacks
 import android.content.res.Configuration
@@ -12,6 +15,7 @@ import android.util.Log
 import android.view.Gravity
 import android.view.Choreographer
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.TextView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -96,6 +100,7 @@ class FloatingControlsController(
     private var pendingDragX = 0
     private var pendingDragY = 0
     private var dragFrameScheduled = false
+    private var snapAnimator: ValueAnimator? = null
     private val dragFrameCallback = Choreographer.FrameCallback { applyPendingDrag() }
     private val configurationCallbacks = object : ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) {
@@ -176,7 +181,7 @@ class FloatingControlsController(
             appContext.registerComponentCallbacks(configurationCallbacks)
             configurationCallbacksRegistered = true
             window = overlay
-            overlay.alpha = 1f
+            overlay.alpha = if (recording) 0.84f else 1f
             params = layout
             lifecycleOwner = owner
             overlay.post { restorePositionAndClamp() }
@@ -210,6 +215,8 @@ class FloatingControlsController(
     }
 
     fun hide() {
+        snapAnimator?.cancel()
+        snapAnimator = null
         Choreographer.getInstance().removeFrameCallback(dragFrameCallback)
         dragFrameScheduled = false
         pendingDragX = 0
@@ -228,6 +235,8 @@ class FloatingControlsController(
     }
 
     private fun startDrag() {
+        snapAnimator?.cancel()
+        snapAnimator = null
         window?.alpha = 1f
         showDismissTarget()
     }
@@ -334,8 +343,9 @@ class FloatingControlsController(
         val height = current.height.takeIf { it > 0 } ?: overlayHeightPx.takeIf { it > 0 } ?: dp(48)
         val centerX = layout.x + width / 2
         val centerY = layout.y + height / 2
-        val targetCenterX = appContext.resources.displayMetrics.widthPixels / 2.0
-        val targetCenterY = (appContext.resources.displayMetrics.heightPixels - dp(52) - dp(22)).toDouble()
+        val screen = appContext.resources.displayMetrics
+        val targetCenterX = screen.widthPixels / 2.0
+        val targetCenterY = (screen.heightPixels - dp(52) - dp(22)).toDouble()
         val distance = hypot(centerX.toDouble() - targetCenterX, centerY.toDouble() - targetCenterY)
         val shouldRemove = dismissTarget != null && distance <= dp(76).toDouble()
         hideDismissTarget()
@@ -344,17 +354,46 @@ class FloatingControlsController(
             onDismiss()
             return
         }
-        val snapLeft = centerX < targetCenterX
-        layout.x = if (snapLeft) bounds.left else bounds.right - width
-        clampPosition(layout, width, height)
-        val verticalRange = (bounds.height() - height).coerceAtLeast(1)
-        val fraction = ((layout.y - bounds.top).toFloat() / verticalRange).coerceIn(0f, 1f)
-        appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_SNAP_LEFT, snapLeft)
-            .putFloat(KEY_VERTICAL_FRACTION, fraction)
-            .apply()
-        runCatching { windowManager.updateViewLayout(current, layout) }
-        current.alpha = 1f
+
+        // Always dock to the nearest corner. A bubble released in the middle
+        // glides to a corner instead of remaining over content.
+        val snapLeft = centerX < bounds.centerX()
+        val snapTop = centerY < bounds.centerY()
+        val targetX = if (snapLeft) bounds.left else (bounds.right - width).coerceAtLeast(bounds.left)
+        val targetY = if (snapTop) bounds.top else (bounds.bottom - height).coerceAtLeast(bounds.top)
+        val startX = layout.x
+        val startY = layout.y
+        val restingAlpha = if (recording) 0.78f else 0.88f
+
+        snapAnimator?.cancel()
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 260L
+            interpolator = DecelerateInterpolator(1.6f)
+            addUpdateListener { value ->
+                if (window !== current || !current.isAttachedToWindow) return@addUpdateListener
+                val fraction = value.animatedValue as Float
+                layout.x = startX + ((targetX - startX) * fraction).roundToInt()
+                layout.y = startY + ((targetY - startY) * fraction).roundToInt()
+                current.alpha = 1f - ((1f - restingAlpha) * fraction)
+                runCatching { windowManager.updateViewLayout(current, layout) }
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (snapAnimator !== animation || window !== current || !current.isAttachedToWindow) return
+                    layout.x = targetX
+                    layout.y = targetY
+                    current.alpha = restingAlpha
+                    runCatching { windowManager.updateViewLayout(current, layout) }
+                    appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE).edit()
+                        .putBoolean(KEY_SNAP_LEFT, snapLeft)
+                        .putFloat(KEY_VERTICAL_FRACTION, if (snapTop) 0f else 1f)
+                        .apply()
+                    snapAnimator = null
+                }
+            })
+        }
+        snapAnimator = animator
+        animator.start()
     }
 
     private fun hideDismissTarget() {

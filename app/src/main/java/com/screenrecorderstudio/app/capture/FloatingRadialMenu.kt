@@ -1,7 +1,6 @@
 package com.screenrecorderstudio.app.capture
 
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -83,6 +82,15 @@ fun FloatingRadialMenu(
     onWindowSizeChanged: (width: Int, height: Int) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var dragging by remember { mutableStateOf(false) }
+    val dragScale by animateFloatAsState(
+        targetValue = if (dragging) 1.14f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "floatingDragScale"
+    )
     val progress by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = spring(
@@ -99,22 +107,10 @@ fun FloatingRadialMenu(
         ),
         label = "floatingLauncherSize"
     )
-    val containerWidth by animateDpAsState(
-        targetValue = if (recording) 148.dp else if (expanded) 180.dp else 48.dp,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "floatingWindowWidth"
-    )
-    val containerHeight by animateDpAsState(
-        targetValue = if (recording) 40.dp else if (expanded) 156.dp else 48.dp,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "floatingWindowHeight"
-    )
+    // Keep overlay bounds stable during transitions. Animate content, not the Android window.
+    // Per-frame WRAP_CONTENT changes trigger WindowManager relayouts and cause visible jitter.
+    val containerWidth = if (recording) 148.dp else if (expanded) 180.dp else 48.dp
+    val containerHeight = if (recording) 40.dp else if (expanded) 156.dp else 48.dp
 
     val dragModifier = Modifier.pointerInput(Unit) {
         var remainderX = 0f
@@ -123,10 +119,19 @@ fun FloatingRadialMenu(
             onDragStart = {
                 remainderX = 0f
                 remainderY = 0f
+                dragging = true
                 onDragStart()
             },
-            onDragEnd = onDragEnd,
-            onDragCancel = onDragEnd
+            onDragEnd = {
+                dragging = false
+                expanded = false
+                onDragEnd()
+            },
+            onDragCancel = {
+                dragging = false
+                expanded = false
+                onDragEnd()
+            }
         ) { change, amount ->
             change.consume()
             remainderX += amount.x
@@ -182,10 +187,25 @@ fun FloatingRadialMenu(
                 expanded = false
                 onOpenLibrary()
             }
+            RadialAction(
+                offsetX = 0.dp,
+                offsetY = 54.dp,
+                progress = progress,
+                description = "Draw on screen",
+                icon = Icons.Filled.Brush,
+                background = ActionSurface
+            ) {
+                expanded = false
+                onDrawScreen()
+            }
             Surface(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .size(launcherSize)
+                    .graphicsLayer {
+                        scaleX = dragScale
+                        scaleY = dragScale
+                    }
                     .then(dragModifier)
                     .clickable { expanded = !expanded }
                     .semantics {
@@ -210,6 +230,10 @@ fun FloatingRadialMenu(
             Surface(
                 modifier = Modifier
                     .align(Alignment.Center)
+                    .graphicsLayer {
+                        scaleX = dragScale
+                        scaleY = dragScale
+                    }
                     .then(dragModifier)
                     .semantics { contentDescription = "Recording controls" },
                 shape = RoundedCornerShape(24.dp),

@@ -43,7 +43,6 @@ class IdleFloatingControlsService : Service() {
             val preferences = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
             if (preferences.getBoolean(KEY_ENABLED, false) &&
                 !preferences.getBoolean(KEY_HIDDEN_FOR_SESSION, false) &&
-                !preferences.getBoolean(KEY_ACTIVITY_VISIBLE, false) &&
                 !preferences.getBoolean(KEY_CAPTURE_PERMISSION_PENDING, false) &&
                 Settings.canDrawOverlays(this@IdleFloatingControlsService)
             ) {
@@ -82,14 +81,18 @@ class IdleFloatingControlsService : Service() {
             ACTION_ACTIVITY_VISIBLE -> {
                 val preferences = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
                 preferences.edit().putBoolean(KEY_ACTIVITY_VISIBLE, true).apply()
-                if (isOverlayEnabledAndPermitted()) {
+                if (isOverlayEnabledAndPermitted() &&
+                    !preferences.getBoolean(KEY_CAPTURE_PERMISSION_PENDING, false)
+                ) {
                     promoteToForeground()
-                    hideControls()
+                    showControls()
                 } else {
                     hideControls()
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf(startId)
-                    return START_NOT_STICKY
+                    if (!isOverlayEnabledAndPermitted()) {
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf(startId)
+                        return START_NOT_STICKY
+                    }
                 }
             }
             ACTION_ACTIVITY_HIDDEN -> {
@@ -123,8 +126,6 @@ class IdleFloatingControlsService : Service() {
                 }
                 promoteToForeground()
                 if (getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-                        .getBoolean(KEY_ACTIVITY_VISIBLE, false) ||
-                    getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
                         .getBoolean(KEY_CAPTURE_PERMISSION_PENDING, false)
                 ) {
                     hideControls()
@@ -240,7 +241,6 @@ class IdleFloatingControlsService : Service() {
         val preferences = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
         if (!preferences.getBoolean(KEY_ENABLED, false) ||
             preferences.getBoolean(KEY_HIDDEN_FOR_SESSION, false) ||
-            preferences.getBoolean(KEY_ACTIVITY_VISIBLE, false) ||
             preferences.getBoolean(KEY_CAPTURE_PERMISSION_PENDING, false) ||
             !Settings.canDrawOverlays(this)
         ) {
