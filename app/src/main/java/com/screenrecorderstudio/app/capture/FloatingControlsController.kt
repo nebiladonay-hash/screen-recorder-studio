@@ -237,6 +237,7 @@ class FloatingControlsController(
     private fun startDrag() {
         snapAnimator?.cancel()
         snapAnimator = null
+        window?.animate()?.cancel()
         window?.alpha = 1f
         showDismissTarget()
     }
@@ -276,6 +277,20 @@ class FloatingControlsController(
         overlayWidthPx = width
         overlayHeightPx = height
         clampPosition(layout, width, height)
+
+        // The compact bubble rests slightly dimmed; expanding brings it to full opacity.
+        // Recording controls remain dimmer so they stay unobtrusive over captured content.
+        val restingAlpha = when {
+            recording -> 0.84f
+            width <= dp(48) && height <= dp(48) -> 0.88f
+            else -> 1f
+        }
+        current.animate().cancel()
+        current.animate()
+            .alpha(restingAlpha)
+            .setDuration(180L)
+            .start()
+
         current.post {
             if (window === current && current.isAttachedToWindow) {
                 runCatching { windowManager.updateViewLayout(current, layout) }
@@ -365,6 +380,7 @@ class FloatingControlsController(
         val startY = layout.y
         val restingAlpha = if (recording) 0.78f else 0.88f
 
+        current.animate().cancel()
         snapAnimator?.cancel()
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 260L
