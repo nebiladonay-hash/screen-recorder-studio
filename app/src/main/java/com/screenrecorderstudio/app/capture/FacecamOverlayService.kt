@@ -111,15 +111,11 @@ class FacecamOverlayService : Service() {
 
     private fun attachBubble() {
         if (attached) return
-        val texture = TextureView(this).apply {
-            // Give TextureView its own circular outline as well as the parent's
-            // outline so the camera surface cannot escape the bubble mask.
-            background = GradientDrawable().apply {
-                setColor(android.graphics.Color.TRANSPARENT)
-                setShape(GradientDrawable.OVAL)
-            }
-            clipToOutline = true
-        }
+        // TextureView renders its camera buffer in a separate surface and does not
+        // support a background drawable. Keep it background-free; the parent FrameLayout
+        // owns the bubble background, outline and clipping (as in the original working
+        // facecam implementation).
+        val texture = TextureView(this)
         textureView = texture
         val root = FrameLayout(this).apply {
             background = GradientDrawable().apply {
