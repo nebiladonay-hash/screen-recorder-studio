@@ -185,7 +185,7 @@ class ScreenCaptureEngine(
             if (captureMicrophone || captureInternalAudio) {
                 val file = File(context.cacheDir, "screen_recording_audio_${System.currentTimeMillis()}.m4a")
                 audioCaptureFile = file
-                audioPipeline = AudioCapturePipeline(context, projection, captureMicrophone, qualityMode, file).also { it.start() }
+                audioPipeline = AudioCapturePipeline(context, projection, captureMicrophone, captureInternalAudio, file).also { it.start() }
             }
             drainThread = Thread(::drainEncoder, "ScreenRecorder-EncoderDrain").also { it.start() }
         } catch (error: Throwable) {

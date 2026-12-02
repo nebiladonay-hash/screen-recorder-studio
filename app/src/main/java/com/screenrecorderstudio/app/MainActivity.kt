@@ -1366,6 +1366,9 @@ private fun RecorderHome(
         if (granted && ScreenCaptureService.canShowPersistentNotification(context)) {
             requestCapturePermission()
         } else {
+            context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE).edit()
+                .putBoolean("capture_permission_pending", false)
+                .apply()
             Toast.makeText(
                 context,
                 "Allow Screen Recorder Studio notifications and enable its Screen recording channel before recording.",
