@@ -321,6 +321,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        val overlayPreferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
+        if (overlayPreferences.getBoolean("floating_controls_enabled", false) &&
+            !overlayPreferences.getBoolean("floating_controls_hidden_for_session", false) &&
+            Settings.canDrawOverlays(this)
+        ) {
+            startService(
+                Intent(this, IdleFloatingControlsService::class.java)
+                    .setAction(IdleFloatingControlsService.ACTION_ACTIVITY_VISIBLE)
+            )
+        }
         ContextCompat.registerReceiver(
             this,
             captureStateReceiver,
@@ -359,6 +369,18 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        val overlayPreferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
+        overlayPreferences.edit().putBoolean("floating_controls_activity_visible", false).apply()
+        val capturePermissionPending = overlayPreferences.getBoolean("capture_permission_pending", false)
+        val overlayEnabled = overlayPreferences.getBoolean("floating_controls_enabled", false) &&
+            !overlayPreferences.getBoolean("floating_controls_hidden_for_session", false) &&
+            Settings.canDrawOverlays(this)
+        if (overlayEnabled && !capturePermissionPending && !captureActive.value && !captureStopping.value) {
+            startService(
+                Intent(this, IdleFloatingControlsService::class.java)
+                    .setAction(IdleFloatingControlsService.ACTION_ACTIVITY_HIDDEN)
+            )
+        }
         runCatching { unregisterReceiver(captureStateReceiver) }
         runCatching { unregisterReceiver(exportStateReceiver) }
         runCatching { unregisterReceiver(liveStreamStateReceiver) }
@@ -619,6 +641,7 @@ class MainActivity : ComponentActivity() {
         diagnosticsEnabled.value = DiagnosticsReporter.isEnabled(this)
         DiagnosticsReporter.initializeIfConsented(this)
         val recorderPreferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
+        recorderPreferences.edit().putBoolean("capture_permission_pending", false).apply()
         // Enable the idle bubble by default on a clean install. A saved false value remains an explicit user opt-out.
         if (!recorderPreferences.contains("floating_controls_enabled")) {
             recorderPreferences.edit().putBoolean("floating_controls_enabled", true).apply()
@@ -1223,6 +1246,9 @@ private fun RecorderHome(
     val captureLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
+        context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE).edit()
+            .putBoolean("capture_permission_pending", false)
+            .apply()
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
             onRecordingChanged(false)
             if (!onStartCapture(result.resultCode, result.data!!)) onCapturePermissionCancelled()
@@ -1323,6 +1349,9 @@ private fun RecorderHome(
         }
     }
     fun requestCapturePermission() {
+        context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE).edit()
+            .putBoolean("capture_permission_pending", true)
+            .apply()
         if ((microphoneEnabled || internalAudioEnabled) &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
         ) {

@@ -1,6 +1,7 @@
 package com.screenrecorderstudio.app.capture
 
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -90,18 +91,29 @@ fun FloatingRadialMenu(
         ),
         label = "floatingMenuProgress"
     )
-    val launcherScale by animateFloatAsState(
-        targetValue = if (expanded) 1f else 0.9f,
+    val launcherSize by animateDpAsState(
+        targetValue = if (expanded) 44.dp else 40.dp,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMedium
         ),
-        label = "floatingLauncherScale"
+        label = "floatingLauncherSize"
     )
-    val launcherAlpha by animateFloatAsState(
-        targetValue = if (expanded) 1f else 0.72f,
-        animationSpec = tween(durationMillis = 220),
-        label = "floatingLauncherAlpha"
+    val containerWidth by animateDpAsState(
+        targetValue = if (recording) 148.dp else if (expanded) 180.dp else 48.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "floatingWindowWidth"
+    )
+    val containerHeight by animateDpAsState(
+        targetValue = if (recording) 40.dp else if (expanded) 156.dp else 48.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "floatingWindowHeight"
     )
 
     val dragModifier = Modifier.pointerInput(Unit) {
@@ -131,10 +143,7 @@ fun FloatingRadialMenu(
 
     Box(
         modifier = Modifier
-            .size(
-                width = if (recording) 148.dp else if (expanded) 180.dp else 48.dp,
-                height = if (recording) 40.dp else if (expanded) 156.dp else 48.dp
-            )
+            .size(width = containerWidth, height = containerHeight)
             .onSizeChanged { onWindowSizeChanged(it.width, it.height) },
         contentAlignment = Alignment.Center
     ) {
@@ -176,19 +185,14 @@ fun FloatingRadialMenu(
             Surface(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(44.dp)
-                    .graphicsLayer {
-                        alpha = launcherAlpha
-                        scaleX = launcherScale
-                        scaleY = launcherScale
-                    }
+                    .size(launcherSize)
                     .then(dragModifier)
                     .clickable { expanded = !expanded }
                     .semantics {
                         contentDescription = if (expanded) "Collapse floating controls" else "Expand floating controls"
                     },
                 shape = CircleShape,
-                color = RecordRed.copy(alpha = if (expanded) 1f else 0.88f),
+                color = RecordRed.copy(alpha = if (expanded) 1f else 0.72f),
                 shadowElevation = if (expanded) 7.dp else 2.dp,
                 tonalElevation = 0.dp
             ) {

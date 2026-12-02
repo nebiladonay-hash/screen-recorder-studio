@@ -43,6 +43,8 @@ class IdleFloatingControlsService : Service() {
             val preferences = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
             if (preferences.getBoolean(KEY_ENABLED, false) &&
                 !preferences.getBoolean(KEY_HIDDEN_FOR_SESSION, false) &&
+                !preferences.getBoolean(KEY_ACTIVITY_VISIBLE, false) &&
+                !preferences.getBoolean(KEY_CAPTURE_PERMISSION_PENDING, false) &&
                 Settings.canDrawOverlays(this@IdleFloatingControlsService)
             ) {
                 if (controls?.isVisible() != true) showControls()
@@ -77,6 +79,33 @@ class IdleFloatingControlsService : Service() {
                 stopSelf(startId)
                 return START_NOT_STICKY
             }
+            ACTION_ACTIVITY_VISIBLE -> {
+                val preferences = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                preferences.edit().putBoolean(KEY_ACTIVITY_VISIBLE, true).apply()
+                if (isOverlayEnabledAndPermitted()) {
+                    promoteToForeground()
+                    hideControls()
+                } else {
+                    hideControls()
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
+            }
+            ACTION_ACTIVITY_HIDDEN -> {
+                getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
+                    .putBoolean(KEY_ACTIVITY_VISIBLE, false)
+                    .apply()
+                if (isOverlayEnabledAndPermitted() &&
+                    !getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                        .getBoolean(KEY_CAPTURE_PERMISSION_PENDING, false)
+                ) {
+                    promoteToForeground()
+                    showControls()
+                } else {
+                    hideControls()
+                }
+            }
             ACTION_NOTIFICATION_RECORD -> launchRecorder(startCapture = true)
             ACTION_NOTIFICATION_SCREENSHOT -> launchRecorder(route = OVERLAY_ROUTE_SCREENSHOT)
             ACTION_NOTIFICATION_HOME -> launchRecorder()
@@ -93,10 +122,25 @@ class IdleFloatingControlsService : Service() {
                     return START_NOT_STICKY
                 }
                 promoteToForeground()
-                showControls()
+                if (getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                        .getBoolean(KEY_ACTIVITY_VISIBLE, false) ||
+                    getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                        .getBoolean(KEY_CAPTURE_PERMISSION_PENDING, false)
+                ) {
+                    hideControls()
+                } else {
+                    showControls()
+                }
             }
         }
         return START_STICKY
+    }
+
+    private fun isOverlayEnabledAndPermitted(): Boolean {
+        val preferences = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        return preferences.getBoolean(KEY_ENABLED, false) &&
+            !preferences.getBoolean(KEY_HIDDEN_FOR_SESSION, false) &&
+            Settings.canDrawOverlays(this)
     }
 
     private fun promoteToForeground() {
@@ -196,6 +240,8 @@ class IdleFloatingControlsService : Service() {
         val preferences = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
         if (!preferences.getBoolean(KEY_ENABLED, false) ||
             preferences.getBoolean(KEY_HIDDEN_FOR_SESSION, false) ||
+            preferences.getBoolean(KEY_ACTIVITY_VISIBLE, false) ||
+            preferences.getBoolean(KEY_CAPTURE_PERMISSION_PENDING, false) ||
             !Settings.canDrawOverlays(this)
         ) {
             hideControls()
@@ -297,10 +343,13 @@ class IdleFloatingControlsService : Service() {
         startCapture: Boolean = false,
         countdown: Int? = null
     ) {
+        getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_ACTIVITY_VISIBLE, true)
+            .apply()
         hideControls()
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        // Do not let the idle watchdog recreate the overlay while the Activity is opening.
-        stopSelf()
+        // Keep this foreground service alive while the Activity is open. MainActivity
+        // tells it when the app leaves the foreground so the bubble can return without
+        // requiring a fresh service start from the background.
         val launch = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             if (startCapture) putExtra(EXTRA_START_CAPTURE_FROM_OVERLAY, true)
@@ -327,6 +376,8 @@ class IdleFloatingControlsService : Service() {
     companion object {
         const val ACTION_SHOW = "com.screenrecorderstudio.app.action.SHOW_IDLE_CONTROLS"
         const val ACTION_HIDE = "com.screenrecorderstudio.app.action.HIDE_IDLE_CONTROLS"
+        const val ACTION_ACTIVITY_VISIBLE = "com.screenrecorderstudio.app.action.IDLE_ACTIVITY_VISIBLE"
+        const val ACTION_ACTIVITY_HIDDEN = "com.screenrecorderstudio.app.action.IDLE_ACTIVITY_HIDDEN"
         private const val ACTION_DISABLE = "com.screenrecorderstudio.app.action.DISABLE_IDLE_CONTROLS"
         private const val ACTION_NOTIFICATION_RECORD = "com.screenrecorderstudio.app.action.NOTIFICATION_RECORD"
         private const val ACTION_NOTIFICATION_SCREENSHOT = "com.screenrecorderstudio.app.action.NOTIFICATION_SCREENSHOT"
@@ -336,6 +387,8 @@ class IdleFloatingControlsService : Service() {
         private const val PREFERENCES = "recorder_settings"
         private const val KEY_ENABLED = "floating_controls_enabled"
         private const val KEY_HIDDEN_FOR_SESSION = "floating_controls_hidden_for_session"
+        private const val KEY_ACTIVITY_VISIBLE = "floating_controls_activity_visible"
+        private const val KEY_CAPTURE_PERMISSION_PENDING = "capture_permission_pending"
         private const val KEY_MICROPHONE_ENABLED = "microphone_enabled"
         private const val OVERLAY_WATCHDOG_INTERVAL_MS = 2_000L
         private const val EXTRA_START_CAPTURE_FROM_OVERLAY = "start_capture_from_overlay"

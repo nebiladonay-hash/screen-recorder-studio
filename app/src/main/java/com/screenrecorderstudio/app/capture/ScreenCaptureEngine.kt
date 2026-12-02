@@ -92,44 +92,86 @@ class ScreenCaptureEngine(
         }
         abortDrain = false
         drainFailure = null
-        val requestedSize = captureSize()
-        val encoder = hardwareAvcEncoder(requestedSize.first, requestedSize.second, frameRate)
-        val size = encoder.width to encoder.height
-        captureWidth = size.first
-        captureHeight = size.second
-        val encoderName = encoder.codecName
-        frameRate = encoder.frameRate
-        val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, "ScreenRecording_${System.currentTimeMillis()}.mp4")
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(
-                MediaStore.Video.Media.RELATIVE_PATH,
-                StorageLocationPolicy.relativePath(
-                    context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE)
-                        .getString("recording_storage_location", StorageLocationPolicy.MOVIES)
-                        ?: StorageLocationPolicy.MOVIES
-                )
-            )
-            put(MediaStore.Video.Media.IS_PENDING, 1)
-        }
-        val uri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-            ?: error("Unable to create video in MediaStore")
-        outputUri = uri
         try {
+            val requestedSize = captureSize()
+            val candidates = hardwareAvcEncoderCandidates(requestedSize.first, requestedSize.second, frameRate)
+            var selectedConfig: EncoderConfig? = null
+            var selectedCodec: MediaCodec? = null
+            var selectedSurface: Surface? = null
+            var lastConfigurationError: Throwable? = null
+
+            // Codec capability queries are advisory. Configure the actual codec before
+            // creating a MediaStore row, then retry the next aligned candidate if the
+            // vendor codec rejects the format at runtime.
+            for (candidate in candidates) {
+                var candidateCodec: MediaCodec? = null
+                var candidateSurface: Surface? = null
+                try {
+                    candidateCodec = MediaCodec.createByCodecName(candidate.codecName)
+                    val format = MediaFormat.createVideoFormat(
+                        MediaFormat.MIMETYPE_VIDEO_AVC,
+                        candidate.width,
+                        candidate.height
+                    ).apply {
+                        setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+                        setInteger(
+                            MediaFormat.KEY_BIT_RATE,
+                            CaptureQualityPolicy.bitrate(candidate.width, candidate.height, candidate.frameRate, bitrateMode)
+                        )
+                        setInteger(MediaFormat.KEY_FRAME_RATE, candidate.frameRate)
+                        setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+                    }
+                    candidateCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                    candidateSurface = candidateCodec.createInputSurface()
+                    candidateCodec.start()
+                    selectedConfig = candidate
+                    selectedCodec = candidateCodec
+                    selectedSurface = candidateSurface
+                    break
+                } catch (error: Throwable) {
+                    lastConfigurationError = error
+                    candidateSurface?.let { runCatching { it.release() } }
+                    runCatching { candidateCodec?.stop() }
+                    runCatching { candidateCodec?.release() }
+                }
+            }
+
+            val encoder = selectedConfig ?: throw IllegalStateException(
+                buildString {
+                    append("The device's H.264 encoder rejected every supported capture mode")
+                    lastConfigurationError?.message?.takeIf { it.isNotBlank() }?.let {
+                        append(": ")
+                        append(it)
+                    }
+                },
+                lastConfigurationError
+            )
+            codec = selectedCodec
+            inputSurface = selectedSurface
+            frameRate = encoder.frameRate
+            captureWidth = encoder.width
+            captureHeight = encoder.height
+            val size = encoder.width to encoder.height
+
+            val values = ContentValues().apply {
+                put(MediaStore.Video.Media.DISPLAY_NAME, "ScreenRecording_${System.currentTimeMillis()}.mp4")
+                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                put(
+                    MediaStore.Video.Media.RELATIVE_PATH,
+                    StorageLocationPolicy.relativePath(
+                        context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE)
+                            .getString("recording_storage_location", StorageLocationPolicy.MOVIES)
+                            ?: StorageLocationPolicy.MOVIES
+                    )
+                )
+                put(MediaStore.Video.Media.IS_PENDING, 1)
+            }
+            val uri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                ?: error("Unable to create video in MediaStore")
+            outputUri = uri
             outputDescriptor = context.contentResolver.openFileDescriptor(uri, "rw")
                 ?: error("Unable to open output video")
             muxer = MediaMuxer(outputDescriptor!!.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.first, size.second).apply {
-                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, bitrate(size.first, size.second))
-                setInteger(MediaFormat.KEY_FRAME_RATE, frameRate)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
-            }
-            codec = MediaCodec.createByCodecName(encoderName).also {
-                it.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-                inputSurface = it.createInputSurface()
-                it.start()
-            }
             virtualDisplay = projection.createVirtualDisplay(
                 "Screen Recorder Studio",
                 size.first,
@@ -143,7 +185,7 @@ class ScreenCaptureEngine(
             if (captureMicrophone || captureInternalAudio) {
                 val file = File(context.cacheDir, "screen_recording_audio_${System.currentTimeMillis()}.m4a")
                 audioCaptureFile = file
-                audioPipeline = AudioCapturePipeline(context, projection, captureMicrophone, captureInternalAudio, file).also { it.start() }
+                audioPipeline = AudioCapturePipeline(context, projection, captureMicrophone, qualityMode, file).also { it.start() }
             }
             drainThread = Thread(::drainEncoder, "ScreenRecorder-EncoderDrain").also { it.start() }
         } catch (error: Throwable) {
@@ -550,7 +592,11 @@ class ScreenCaptureEngine(
         val supportsSurfaceInput: Boolean
     )
 
-    private fun hardwareAvcEncoder(width: Int, height: Int, requestedFrameRate: Int): EncoderConfig {
+    private fun hardwareAvcEncoderCandidates(
+        width: Int,
+        height: Int,
+        requestedFrameRate: Int
+    ): List<EncoderConfig> {
         val hardwareEncoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.mapNotNull { info ->
             if (!info.isEncoder ||
                 !info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, true) } ||
@@ -571,10 +617,8 @@ class ScreenCaptureEngine(
             }
         }
 
-        fun findSupported(frameRate: Int, includeSafeFallback: Boolean): EncoderConfig? {
-            // Search in 1% increments for the highest supported size close to the
-            // requested dimensions. All dimensions are aligned per encoder and
-            // candidates with visible aspect-ratio distortion are rejected.
+        fun candidatesFor(frameRate: Int, includeSafeFallback: Boolean): List<EncoderConfig> {
+            val candidates = mutableListOf<EncoderConfig>()
             for (step in 100 downTo 20) {
                 val scale = step / 100.0
                 for (encoder in hardwareEncoders) {
@@ -591,43 +635,37 @@ class ScreenCaptureEngine(
                         caps.areSizeAndRateSupported(candidateWidth, candidateHeight, frameRate.toDouble())
                     }.getOrDefault(false)
                     if (supported) {
-                        return EncoderConfig(encoder.info.name, candidateWidth, candidateHeight, frameRate)
+                        candidates += EncoderConfig(encoder.info.name, candidateWidth, candidateHeight, frameRate)
                     }
                 }
             }
 
-            if (!includeSafeFallback) return null
-
-            // Last-resort conventional 720p fallback. Keep the source orientation:
-            // portrait uses 720x1280, landscape uses 1280x720. A 60/24 fps request
-            // is reduced to 30 fps for this safety fallback.
-            val fallback = if (height >= width) 720 to 1280 else 1280 to 720
-            for (encoder in hardwareEncoders) {
-                val caps = encoder.capabilities
-                val fallbackWidth = EncoderSizePolicy.alignDown(fallback.first, caps.widthAlignment)
-                val fallbackHeight = EncoderSizePolicy.alignDown(fallback.second, caps.heightAlignment)
-                if (fallbackWidth < 2 || fallbackHeight < 2) continue
-                val supported = runCatching {
-                    caps.areSizeAndRateSupported(fallbackWidth, fallbackHeight, frameRate.toDouble())
-                }.getOrDefault(false)
-                if (supported) {
-                    return EncoderConfig(encoder.info.name, fallbackWidth, fallbackHeight, frameRate)
+            if (includeSafeFallback) {
+                // Keep the actual display aspect ratio (including tall 20:9 phones).
+                // A fixed 720x1280 fallback would crop or distort tall displays.
+                val fallback = CaptureSizePolicy.fit(width, height, 720, 1600)
+                for (encoder in hardwareEncoders) {
+                    val caps = encoder.capabilities
+                    val fallbackWidth = EncoderSizePolicy.alignDown(fallback.width, caps.widthAlignment)
+                    val fallbackHeight = EncoderSizePolicy.alignDown(fallback.height, caps.heightAlignment)
+                    if (fallbackWidth < 2 || fallbackHeight < 2) continue
+                    if (!EncoderSizePolicy.preservesAspectRatio(width, height, fallbackWidth, fallbackHeight)) continue
+                    val supported = runCatching {
+                        caps.areSizeAndRateSupported(fallbackWidth, fallbackHeight, frameRate.toDouble())
+                    }.getOrDefault(false)
+                    if (supported) {
+                        candidates += EncoderConfig(encoder.info.name, fallbackWidth, fallbackHeight, frameRate)
+                    }
                 }
             }
-            return null
+            return candidates
         }
 
-        findSupported(requestedFrameRate, includeSafeFallback = false)?.let { return it }
-        if (requestedFrameRate != 30) {
-            findSupported(30, includeSafeFallback = true)?.let { return it }
-        } else {
-            findSupported(30, includeSafeFallback = true)?.let { return it }
+        val requested = candidatesFor(requestedFrameRate, includeSafeFallback = false)
+        val safe30 = candidatesFor(30, includeSafeFallback = true)
+        return (requested + safe30).distinctBy {
+            "${it.codecName}:${it.width}x${it.height}@${it.frameRate}"
         }
-
-        error(
-            "This device's hardware H.264 encoder cannot record the display at $requestedFrameRate fps, " +
-                "including aligned lower-resolution candidates and a 720p30 fallback. Try again after closing other apps."
-        )
     }
 
     private fun bitrate(width: Int, height: Int): Int =

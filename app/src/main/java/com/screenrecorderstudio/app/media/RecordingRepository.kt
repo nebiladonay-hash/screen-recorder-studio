@@ -130,6 +130,6 @@ class RecordingRepository(private val context: Context) {
                 )
             }
         }
-        return result
+        return result.distinctBy { it.uri }
     }
 }

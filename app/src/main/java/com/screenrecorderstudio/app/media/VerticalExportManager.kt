@@ -39,6 +39,7 @@ import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 @androidx.annotation.OptIn(UnstableApi::class)
 class VerticalExportManager(
@@ -53,6 +54,7 @@ class VerticalExportManager(
     @Volatile private var cancelled = false
     @Volatile private var outputFile: File? = null
     @Volatile private var publishedUri: Uri? = null
+    private val publicationStarted = AtomicBoolean(false)
     private val publishExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "VerticalExport-Publish").apply { isDaemon = true }
     }
@@ -86,6 +88,7 @@ class VerticalExportManager(
     ): Boolean {
         if (transformer != null) return false
         cancelled = false
+        publicationStarted.set(false)
         return try {
             val sourceBytes = readSourceSizeBytes(sourceUri)
             val temporaryAvailableBytes = StatFs(appContext.cacheDir.absolutePath).availableBytes
@@ -241,6 +244,7 @@ class VerticalExportManager(
             outputFile = temp
             val listener = object : Transformer.Listener {
                 override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                    if (!publicationStarted.compareAndSet(false, true)) return
                     mainHandler.removeCallbacks(progressRunnable)
                     if (cancelled) {
                         temp.delete()
