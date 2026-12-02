@@ -1,6 +1,9 @@
 package com.screenrecorderstudio.app.capture
 
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
@@ -13,13 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
@@ -28,11 +26,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,22 +35,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.screenrecorderstudio.app.ui.theme.RecorderPalette
 
 private val RecordRed = RecorderPalette.Primary
 private val WaterGlass = Color(0x8038B6C8)
-private val MenuSurface = Color(0xFF26262A)
 private val ActionSurface = Color(0xFF38383D)
 
 @Composable
@@ -93,11 +84,24 @@ fun FloatingRadialMenu(
     var expanded by remember { mutableStateOf(false) }
     val progress by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
-        animationSpec = androidx.compose.animation.core.tween(
-            durationMillis = 160,
-            easing = androidx.compose.animation.core.FastOutSlowInEasing
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
         ),
-        label = "radialMenuProgress"
+        label = "floatingMenuProgress"
+    )
+    val launcherScale by animateFloatAsState(
+        targetValue = if (expanded) 1f else 0.9f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "floatingLauncherScale"
+    )
+    val launcherAlpha by animateFloatAsState(
+        targetValue = if (expanded) 1f else 0.72f,
+        animationSpec = tween(durationMillis = 220),
+        label = "floatingLauncherAlpha"
     )
 
     val dragModifier = Modifier.pointerInput(Unit) {
@@ -107,7 +111,6 @@ fun FloatingRadialMenu(
             onDragStart = {
                 remainderX = 0f
                 remainderY = 0f
-
                 onDragStart()
             },
             onDragEnd = onDragEnd,
@@ -119,7 +122,6 @@ fun FloatingRadialMenu(
             val deltaX = remainderX.toInt()
             val deltaY = remainderY.toInt()
             if (deltaX != 0 || deltaY != 0) {
-
                 onDragWindow(deltaX, deltaY)
                 remainderX -= deltaX
                 remainderY -= deltaY
@@ -130,61 +132,64 @@ fun FloatingRadialMenu(
     Box(
         modifier = Modifier
             .size(
-                width = if (recording) 148.dp else if (expanded) 224.dp else 48.dp,
-                height = if (recording) 40.dp else if (expanded) 264.dp else 48.dp
+                width = if (recording) 148.dp else if (expanded) 180.dp else 48.dp,
+                height = if (recording) 40.dp else if (expanded) 156.dp else 48.dp
             )
             .onSizeChanged { onWindowSizeChanged(it.width, it.height) },
         contentAlignment = Alignment.Center
     ) {
         if (!recording) {
-            // Keep the compact idle launcher and its existing quick-start actions.
-            RadialAction(offsetX = (-72).dp, offsetY = (-28).dp, progress = progress,
-                description = "Take screenshot", icon = Icons.Filled.CameraAlt, background = ActionSurface) {
+            // Keep only the three frequent idle actions: screenshot, record and library.
+            RadialAction(
+                offsetX = (-64).dp,
+                offsetY = (-48).dp,
+                progress = progress,
+                description = "Take screenshot",
+                icon = Icons.Filled.CameraAlt,
+                background = ActionSurface
+            ) {
                 expanded = false
                 onScreenshot()
             }
-            RadialAction(offsetX = (-56).dp, offsetY = (-72).dp, progress = progress,
-                description = "Open recording library", icon = Icons.Filled.VideoLibrary, background = ActionSurface) {
-                expanded = false
-                onOpenLibrary()
-            }
-            RadialAction(offsetX = 0.dp, offsetY = (-76).dp, progress = progress,
-                description = "Start screen recording", icon = Icons.Filled.Videocam, background = RecordRed) {
+            RadialAction(
+                offsetX = 0.dp,
+                offsetY = (-58).dp,
+                progress = progress,
+                description = "Start screen recording",
+                icon = Icons.Filled.Videocam,
+                background = RecordRed
+            ) {
                 expanded = false
                 onStartRecordingWithDelay(0)
             }
-            RadialAction(offsetX = (-72).dp, offsetY = 28.dp, progress = progress,
-                description = "Start recording with microphone", icon = Icons.Filled.Mic, background = ActionSurface) {
+            RadialAction(
+                offsetX = 64.dp,
+                offsetY = (-48).dp,
+                progress = progress,
+                description = "Open recording library",
+                icon = Icons.Filled.VideoLibrary,
+                background = ActionSurface
+            ) {
                 expanded = false
-                onStartRecordingWithMicrophoneAndDelay(0)
-            }
-            RadialAction(offsetX = 56.dp, offsetY = (-72).dp, progress = progress,
-                description = "Open settings", icon = Icons.Filled.Settings, background = ActionSurface) {
-                expanded = false
-                onOpenSettings()
-            }
-            RadialAction(offsetX = 72.dp, offsetY = 28.dp, progress = progress,
-                description = "Toggle facecam overlay", icon = Icons.Filled.Videocam, background = ActionSurface) {
-                expanded = false
-                onFacecamToggle()
-            }
-            RadialAction(offsetX = 72.dp, offsetY = (-28).dp, progress = progress,
-                description = "Hide floating controls", icon = Icons.Filled.Close, background = ActionSurface) {
-                expanded = false
-                onDismiss()
+                onOpenLibrary()
             }
             Surface(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(48.dp)
+                    .size(44.dp)
+                    .graphicsLayer {
+                        alpha = launcherAlpha
+                        scaleX = launcherScale
+                        scaleY = launcherScale
+                    }
                     .then(dragModifier)
                     .clickable { expanded = !expanded }
                     .semantics {
-                        contentDescription = if (expanded) "Close floating controls" else "Open floating controls"
+                        contentDescription = if (expanded) "Collapse floating controls" else "Expand floating controls"
                     },
                 shape = CircleShape,
-                color = RecordRed,
-                shadowElevation = 5.dp,
+                color = RecordRed.copy(alpha = if (expanded) 1f else 0.88f),
+                shadowElevation = if (expanded) 7.dp else 2.dp,
                 tonalElevation = 0.dp
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -192,13 +197,12 @@ fun FloatingRadialMenu(
                         imageVector = if (expanded) Icons.Filled.Close else Icons.Filled.Videocam,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(21.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
         } else {
-            // Recording toolbar: exactly four direct actions, with no timer or
-            // secondary radial menu. The pill itself remains draggable.
+            // Recording toolbar: exactly Mic, Brush, Pause/Resume and Stop.
             Surface(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -281,7 +285,6 @@ private fun BoxScope.RadialAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     background: Color,
     enabled: Boolean = true,
-    label: String? = null,
     onClick: () -> Unit
 ) {
     Surface(
@@ -293,24 +296,20 @@ private fun BoxScope.RadialAction(
                 scaleX = progress
                 scaleY = progress
             }
-            .size(40.dp)
+            .size(38.dp)
             .clickable(enabled = enabled && progress > 0.92f, onClick = onClick)
             .semantics { contentDescription = description },
         shape = CircleShape,
         color = if (enabled) background else ActionSurface.copy(alpha = 0.45f),
-        shadowElevation = 6.dp
+        shadowElevation = 5.dp
     ) {
         Box(contentAlignment = Alignment.Center) {
-            if (label != null) {
-                Text(label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            } else {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(19.dp)
+            )
         }
     }
 }

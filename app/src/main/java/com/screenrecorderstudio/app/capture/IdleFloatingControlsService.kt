@@ -1,28 +1,36 @@
 package com.screenrecorderstudio.app.capture
 
 import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.screenrecorderstudio.app.EXTRA_OPEN_OVERLAY_ROUTE
-import com.screenrecorderstudio.app.OVERLAY_ROUTE_LIBRARY
-import com.screenrecorderstudio.app.OVERLAY_ROUTE_LIVE_STREAM
+import com.screenrecorderstudio.app.MainActivity
 import com.screenrecorderstudio.app.OVERLAY_ROUTE_SCREENSHOT
 import com.screenrecorderstudio.app.OVERLAY_ROUTE_SETTINGS
+import com.screenrecorderstudio.app.R
 
 /**
  * Owns the idle floating controls independently of MainActivity.
  *
- * The Activity is intentionally not the WindowManager owner: configuration changes,
- * navigation, or Activity recreation must not detach the user's idle overlay.
+ * This user-enabled overlay is kept alive by a visible foreground-service
+ * notification, so swiping the Activity away does not remove the controls.
  * Recording controls remain owned by ScreenCaptureService while capture is active.
  */
 class IdleFloatingControlsService : Service() {
@@ -46,6 +54,7 @@ class IdleFloatingControlsService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        createNotificationChannel()
         mainHandler.postDelayed(overlayWatchdog, OVERLAY_WATCHDOG_INTERVAL_MS)
     }
 
@@ -53,12 +62,133 @@ class IdleFloatingControlsService : Service() {
         when (intent?.action) {
             ACTION_HIDE -> {
                 hideControls()
+                stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf(startId)
                 return START_NOT_STICKY
             }
-            ACTION_SHOW, null -> showControls()
+            ACTION_DISABLE -> {
+                getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
+                    .putBoolean(KEY_ENABLED, false)
+                    .putBoolean(KEY_HIDDEN_FOR_SESSION, true)
+                    .apply()
+                hideControls()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
+            ACTION_NOTIFICATION_RECORD -> launchRecorder(startCapture = true)
+            ACTION_NOTIFICATION_SCREENSHOT -> launchRecorder(route = OVERLAY_ROUTE_SCREENSHOT)
+            ACTION_NOTIFICATION_HOME -> launchRecorder()
+            ACTION_NOTIFICATION_SETTINGS -> launchRecorder(route = OVERLAY_ROUTE_SETTINGS)
+            ACTION_SHOW, null -> {
+                val preferences = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                if (!preferences.getBoolean(KEY_ENABLED, false) ||
+                    preferences.getBoolean(KEY_HIDDEN_FOR_SESSION, false) ||
+                    !Settings.canDrawOverlays(this)
+                ) {
+                    hideControls()
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
+                promoteToForeground()
+                showControls()
+            }
         }
         return START_STICKY
+    }
+
+    private fun promoteToForeground() {
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, 0)
+        }
+    }
+
+    private fun createNotificationChannel() {
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "Floating recording controls",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "Keeps the enabled floating screen recorder controls available"
+            setShowBadge(false)
+        }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
+    private fun buildNotification(): Notification {
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_record_notification)
+            .setColor(getColor(R.color.recorder_red))
+            .setContentTitle("Screen Recorder Studio")
+            .setContentText("Floating controls are available")
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setContentIntent(activityPendingIntent(REQUEST_HOME, route = null, startCapture = false))
+            .addAction(
+                android.R.drawable.ic_media_play,
+                "Record",
+                servicePendingIntent(REQUEST_RECORD, ACTION_NOTIFICATION_RECORD)
+            )
+            .addAction(
+                android.R.drawable.ic_menu_camera,
+                "Screenshot",
+                servicePendingIntent(REQUEST_SCREENSHOT, ACTION_NOTIFICATION_SCREENSHOT)
+            )
+            .addAction(
+                android.R.drawable.ic_menu_view,
+                "Home",
+                servicePendingIntent(REQUEST_HOME_ACTION, ACTION_NOTIFICATION_HOME)
+            )
+            .addAction(
+                android.R.drawable.ic_menu_manage,
+                "Settings",
+                servicePendingIntent(REQUEST_SETTINGS, ACTION_NOTIFICATION_SETTINGS)
+            )
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "Exit",
+                servicePendingIntent(REQUEST_EXIT, ACTION_DISABLE)
+            )
+            .build()
+    }
+
+    private fun activityPendingIntent(
+        requestCode: Int,
+        route: String?,
+        startCapture: Boolean
+    ): PendingIntent {
+        val launch = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            if (startCapture) putExtra(EXTRA_START_CAPTURE_FROM_OVERLAY, true)
+            route?.let { putExtra(EXTRA_OPEN_OVERLAY_ROUTE, it) }
+        }
+        return PendingIntent.getActivity(
+            this,
+            requestCode,
+            launch,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun servicePendingIntent(requestCode: Int, action: String): PendingIntent {
+        val command = Intent(this, IdleFloatingControlsService::class.java).setAction(action)
+        return PendingIntent.getService(
+            this,
+            requestCode,
+            command,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     private fun showControls() {
@@ -103,12 +233,13 @@ class IdleFloatingControlsService : Service() {
             },
             onScreenshot = { launchRecorder(route = OVERLAY_ROUTE_SCREENSHOT) },
             onOpenSettings = { launchRecorder(route = OVERLAY_ROUTE_SETTINGS) },
-            onOpenLibrary = { launchRecorder(route = OVERLAY_ROUTE_LIBRARY) },
-            onOpenLiveStream = { launchRecorder(route = OVERLAY_ROUTE_LIVE_STREAM) },
+            onOpenLibrary = { launchRecorder() },
+            onOpenLiveStream = { launchRecorder(route = OVERLAY_ROUTE_SETTINGS) },
             onOpenApp = { launchRecorder() },
             onDismiss = {
                 preferences.edit().putBoolean(KEY_HIDDEN_FOR_SESSION, true).apply()
                 hideControls()
+                stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             },
             onError = { message, error ->
@@ -166,10 +297,10 @@ class IdleFloatingControlsService : Service() {
         countdown: Int? = null
     ) {
         hideControls()
-        // Do not let the idle watchdog recreate the overlay while the Activity
-        // is opening a route or starting a capture session.
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        // Do not let the idle watchdog recreate the overlay while the Activity is opening.
         stopSelf()
-        val launch = Intent(this, com.screenrecorderstudio.app.MainActivity::class.java).apply {
+        val launch = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             if (startCapture) putExtra(EXTRA_START_CAPTURE_FROM_OVERLAY, true)
             countdown?.let { putExtra(EXTRA_CAPTURE_COUNTDOWN_OVERRIDE, it.coerceIn(0, 5)) }
@@ -195,6 +326,11 @@ class IdleFloatingControlsService : Service() {
     companion object {
         const val ACTION_SHOW = "com.screenrecorderstudio.app.action.SHOW_IDLE_CONTROLS"
         const val ACTION_HIDE = "com.screenrecorderstudio.app.action.HIDE_IDLE_CONTROLS"
+        private const val ACTION_DISABLE = "com.screenrecorderstudio.app.action.DISABLE_IDLE_CONTROLS"
+        private const val ACTION_NOTIFICATION_RECORD = "com.screenrecorderstudio.app.action.NOTIFICATION_RECORD"
+        private const val ACTION_NOTIFICATION_SCREENSHOT = "com.screenrecorderstudio.app.action.NOTIFICATION_SCREENSHOT"
+        private const val ACTION_NOTIFICATION_HOME = "com.screenrecorderstudio.app.action.NOTIFICATION_HOME"
+        private const val ACTION_NOTIFICATION_SETTINGS = "com.screenrecorderstudio.app.action.NOTIFICATION_SETTINGS"
         private const val TAG = "IdleFloatingControls"
         private const val PREFERENCES = "recorder_settings"
         private const val KEY_ENABLED = "floating_controls_enabled"
@@ -203,5 +339,13 @@ class IdleFloatingControlsService : Service() {
         private const val OVERLAY_WATCHDOG_INTERVAL_MS = 2_000L
         private const val EXTRA_START_CAPTURE_FROM_OVERLAY = "start_capture_from_overlay"
         private const val EXTRA_CAPTURE_COUNTDOWN_OVERRIDE = "capture_countdown_override"
+        private const val CHANNEL_ID = "floating_recording_controls"
+        private const val NOTIFICATION_ID = 4102
+        private const val REQUEST_RECORD = 4201
+        private const val REQUEST_SCREENSHOT = 4202
+        private const val REQUEST_HOME_ACTION = 4203
+        private const val REQUEST_HOME = 4204
+        private const val REQUEST_SETTINGS = 4205
+        private const val REQUEST_EXIT = 4206
     }
 }
