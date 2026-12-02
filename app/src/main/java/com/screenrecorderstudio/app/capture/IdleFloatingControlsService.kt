@@ -23,6 +23,7 @@ import androidx.core.content.ContextCompat
 import com.screenrecorderstudio.app.EXTRA_OPEN_OVERLAY_ROUTE
 import com.screenrecorderstudio.app.MainActivity
 import com.screenrecorderstudio.app.OVERLAY_ROUTE_SCREENSHOT
+import com.screenrecorderstudio.app.OVERLAY_ROUTE_LIBRARY
 import com.screenrecorderstudio.app.OVERLAY_ROUTE_SETTINGS
 import com.screenrecorderstudio.app.R
 
@@ -127,7 +128,7 @@ class IdleFloatingControlsService : Service() {
     private fun buildNotification(): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_record_notification)
-            .setColor(getColor(R.color.recorder_red))
+            .setColor(0xFFE53935.toInt())
             .setContentTitle("Screen Recorder Studio")
             .setContentText("Floating controls are available")
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
@@ -138,22 +139,22 @@ class IdleFloatingControlsService : Service() {
             .addAction(
                 android.R.drawable.ic_media_play,
                 "Record",
-                servicePendingIntent(REQUEST_RECORD, ACTION_NOTIFICATION_RECORD)
+                activityPendingIntent(REQUEST_RECORD, route = null, startCapture = true)
             )
             .addAction(
                 android.R.drawable.ic_menu_camera,
                 "Screenshot",
-                servicePendingIntent(REQUEST_SCREENSHOT, ACTION_NOTIFICATION_SCREENSHOT)
+                activityPendingIntent(REQUEST_SCREENSHOT, route = OVERLAY_ROUTE_SCREENSHOT, startCapture = false)
             )
             .addAction(
                 android.R.drawable.ic_menu_view,
                 "Home",
-                servicePendingIntent(REQUEST_HOME_ACTION, ACTION_NOTIFICATION_HOME)
+                activityPendingIntent(REQUEST_HOME_ACTION, route = null, startCapture = false)
             )
             .addAction(
                 android.R.drawable.ic_menu_manage,
                 "Settings",
-                servicePendingIntent(REQUEST_SETTINGS, ACTION_NOTIFICATION_SETTINGS)
+                activityPendingIntent(REQUEST_SETTINGS, route = OVERLAY_ROUTE_SETTINGS, startCapture = false)
             )
             .addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
@@ -233,7 +234,7 @@ class IdleFloatingControlsService : Service() {
             },
             onScreenshot = { launchRecorder(route = OVERLAY_ROUTE_SCREENSHOT) },
             onOpenSettings = { launchRecorder(route = OVERLAY_ROUTE_SETTINGS) },
-            onOpenLibrary = { launchRecorder() },
+            onOpenLibrary = { launchRecorder(route = OVERLAY_ROUTE_LIBRARY) },
             onOpenLiveStream = { launchRecorder(route = OVERLAY_ROUTE_SETTINGS) },
             onOpenApp = { launchRecorder() },
             onDismiss = {
