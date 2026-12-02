@@ -174,7 +174,7 @@ class MainActivity : ComponentActivity() {
     private var lastBroadcastCaptureActive = false
     private val startCaptureRequested = mutableStateOf(false)
     private lateinit var rewardManager: RewardManager
-    private val darkTheme = mutableStateOf(true)
+    private val darkTheme = mutableStateOf(false)
     private val capturePaused = mutableStateOf(false)
     private val captureStopping = mutableStateOf(false)
     private val captureError = mutableStateOf<String?>(null)
@@ -632,7 +632,7 @@ class MainActivity : ComponentActivity() {
             captureCountdownOverride.value = it.coerceIn(0, 5)
         }
         overlayRouteRequest.value = intent?.getStringExtra(EXTRA_OPEN_OVERLAY_ROUTE)
-        darkTheme.value = getSharedPreferences("recorder_settings", MODE_PRIVATE).getBoolean("dark_theme", true)
+        darkTheme.value = getSharedPreferences("recorder_settings", MODE_PRIVATE).getBoolean("dark_theme", false)
         val privacyPreferences = getSharedPreferences("privacy", MODE_PRIVATE)
         recordingNoticeAccepted.value = privacyPreferences.getInt(
             "recording_notice_version",
