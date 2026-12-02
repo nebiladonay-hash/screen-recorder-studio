@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,6 +84,7 @@ fun FloatingRadialMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
+    var pendingDockAfterCollapse by remember { mutableStateOf(false) }
     val dragScale by animateFloatAsState(
         targetValue = if (dragging) 1.14f else 1f,
         animationSpec = spring(
@@ -107,6 +109,12 @@ fun FloatingRadialMenu(
         ),
         label = "floatingLauncherSize"
     )
+    LaunchedEffect(progress, pendingDockAfterCollapse) {
+        if (pendingDockAfterCollapse && !expanded && progress <= 0.001f) {
+            pendingDockAfterCollapse = false
+            onDragEnd()
+        }
+    }
     // Keep overlay bounds stable during transitions. Animate content, not the Android window.
     // Per-frame WRAP_CONTENT changes trigger WindowManager relayouts and cause visible jitter.
     val containerWidth = if (recording) 148.dp else if (expanded) 180.dp else 48.dp
@@ -124,13 +132,21 @@ fun FloatingRadialMenu(
             },
             onDragEnd = {
                 dragging = false
-                expanded = false
-                onDragEnd()
+                if (expanded) {
+                    pendingDockAfterCollapse = true
+                    expanded = false
+                } else {
+                    onDragEnd()
+                }
             },
             onDragCancel = {
                 dragging = false
-                expanded = false
-                onDragEnd()
+                if (expanded) {
+                    pendingDockAfterCollapse = true
+                    expanded = false
+                } else {
+                    onDragEnd()
+                }
             }
         ) { change, amount ->
             change.consume()
