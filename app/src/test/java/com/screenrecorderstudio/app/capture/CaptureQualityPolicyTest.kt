@@ -97,8 +97,8 @@ class CaptureQualityPolicyTest {
 
     @Test
     fun freeQualityListIncludes1080AndAdds4kOnlyOnSupportedDevices() {
-        assertEquals(setOf("auto", "480", "720", "1080"), CaptureQualityPolicy.availableQualityModes(false))
-        assertEquals(setOf("auto", "480", "720", "1080", "4k"), CaptureQualityPolicy.availableQualityModes(true))
+        assertEquals(setOf("auto", "480", "720", "1080", "2k"), CaptureQualityPolicy.availableQualityModes(false))
+        assertEquals(setOf("auto", "480", "720", "1080", "2k", "4k"), CaptureQualityPolicy.availableQualityModes(true))
     }
 
     @Test
