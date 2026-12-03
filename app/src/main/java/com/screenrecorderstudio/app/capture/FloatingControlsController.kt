@@ -15,7 +15,7 @@ import android.util.Log
 import android.view.Gravity
 import android.view.Choreographer
 import android.view.WindowManager
-import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.TextView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -370,12 +370,11 @@ class FloatingControlsController(
             return
         }
 
-        // Always dock to the nearest corner. A bubble released in the middle
-        // glides to a corner instead of remaining over content.
+        // Dock to the nearest vertical screen edge and preserve the user's
+        // release height. Do not force the bubble into a corner.
         val snapLeft = centerX < bounds.centerX()
-        val snapTop = centerY < bounds.centerY()
         val targetX = if (snapLeft) bounds.left else (bounds.right - width).coerceAtLeast(bounds.left)
-        val targetY = if (snapTop) bounds.top else (bounds.bottom - height).coerceAtLeast(bounds.top)
+        val targetY = layout.y.coerceIn(bounds.top, (bounds.bottom - height).coerceAtLeast(bounds.top))
         val startX = layout.x
         val startY = layout.y
         val restingAlpha = if (recording) 0.78f else 0.88f
@@ -383,14 +382,16 @@ class FloatingControlsController(
         current.animate().cancel()
         snapAnimator?.cancel()
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 260L
-            interpolator = DecelerateInterpolator(1.6f)
+            duration = 390L
+            interpolator = OvershootInterpolator(0.38f)
             addUpdateListener { value ->
                 if (window !== current || !current.isAttachedToWindow) return@addUpdateListener
                 val fraction = value.animatedValue as Float
-                layout.x = startX + ((targetX - startX) * fraction).roundToInt()
-                layout.y = startY + ((targetY - startY) * fraction).roundToInt()
-                current.alpha = 1f - ((1f - restingAlpha) * fraction)
+                layout.x = (startX + ((targetX - startX) * fraction).roundToInt())
+                    .coerceIn(bounds.left, (bounds.right - width).coerceAtLeast(bounds.left))
+                layout.y = (startY + ((targetY - startY) * fraction).roundToInt())
+                    .coerceIn(bounds.top, (bounds.bottom - height).coerceAtLeast(bounds.top))
+                current.alpha = 1f - ((1f - restingAlpha) * fraction.coerceIn(0f, 1f))
                 runCatching { windowManager.updateViewLayout(current, layout) }
             }
             addListener(object : AnimatorListenerAdapter() {
@@ -400,9 +401,11 @@ class FloatingControlsController(
                     layout.y = targetY
                     current.alpha = restingAlpha
                     runCatching { windowManager.updateViewLayout(current, layout) }
+                    val verticalRange = (bounds.height() - height).coerceAtLeast(1)
+                    val verticalFraction = ((targetY - bounds.top).toFloat() / verticalRange).coerceIn(0f, 1f)
                     appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE).edit()
                         .putBoolean(KEY_SNAP_LEFT, snapLeft)
-                        .putFloat(KEY_VERTICAL_FRACTION, if (snapTop) 0f else 1f)
+                        .putFloat(KEY_VERTICAL_FRACTION, verticalFraction)
                         .apply()
                     snapAnimator = null
                 }
