@@ -105,12 +105,16 @@ jobs:
           grep -Fq 'android.permission.FOREGROUND_SERVICE_MICROPHONE' "$MANIFEST"
           grep -Fq 'android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING' "$MANIFEST"
           grep -Fq 'android.permission.FOREGROUND_SERVICE_CAMERA' "$MANIFEST"
+          grep -Fq 'android.permission.FOREGROUND_SERVICE_SPECIAL_USE' "$MANIFEST"
           grep -Fq 'android.permission.CAMERA' "$MANIFEST"
           grep -Fq 'android.permission.POST_NOTIFICATIONS' "$MANIFEST"
           grep -Fq 'android.permission.SYSTEM_ALERT_WINDOW' "$MANIFEST"
           grep -Fq 'android:foregroundServiceType="mediaProjection|microphone"' "$MANIFEST"
           grep -Fq 'android:foregroundServiceType="mediaProcessing"' "$MANIFEST"
           grep -Fq 'android:foregroundServiceType="camera"' "$MANIFEST"
+          grep -Fq 'android:foregroundServiceType="specialUse"' "$MANIFEST"
+          grep -Fq 'android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE' "$MANIFEST"
+          grep -Fq 'User-enabled persistent floating screen-recording controls' "$MANIFEST"
           grep -Fq 'android:name=".capture.FacecamOverlayService"' "$MANIFEST"
           grep -Fq 'ca-app-pub-3940256099942544~3347511713' "$APP"
           grep -Fq 'ca-app-pub-3940256099942544/5224354917' "$APP"
@@ -186,6 +190,11 @@ jobs:
           echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $BUNDLETOOL" | sha256sum --check
           java -jar "$BUNDLETOOL" validate --bundle="$AAB"
           java -jar "$BUNDLETOOL" dump manifest --bundle="$AAB" --module=base > "$RUNNER_TEMP/release-manifest.xml"
+          grep -Fq 'android:foregroundServiceType="mediaProjection|microphone"' "$RUNNER_TEMP/release-manifest.xml"
+          grep -Fq 'android:foregroundServiceType="mediaProcessing"' "$RUNNER_TEMP/release-manifest.xml"
+          grep -Fq 'android:foregroundServiceType="camera"' "$RUNNER_TEMP/release-manifest.xml"
+          grep -Fq 'android:foregroundServiceType="specialUse"' "$RUNNER_TEMP/release-manifest.xml"
+          grep -Fq 'android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE' "$RUNNER_TEMP/release-manifest.xml"
           if grep -E 'com.google.android.gms.ads.MobileAdsInitProvider|com.google.android.gms.ads.APPLICATION_ID|com.google.android.gms.permission.AD_ID|android.permission.ACCESS_ADSERVICES_(AD_ID|ATTRIBUTION|TOPICS)' "$RUNNER_TEMP/release-manifest.xml"; then
             echo "Release manifest unexpectedly contains automatic ads initialization or advertising identifier permissions." >&2
             exit 1
