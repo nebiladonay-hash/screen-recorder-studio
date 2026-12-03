@@ -17,6 +17,7 @@ internal object CaptureQualityPolicy {
             mode == "480" -> 480
             mode == "720" || mode == "auto" -> 720
             mode == "1080" -> 1080
+            mode == "2k" -> 1440
             mode == "4k" -> 2160
             else -> 720
         }
@@ -28,6 +29,7 @@ internal object CaptureQualityPolicy {
             mode == "480" -> 1066
             mode == "720" || mode == "auto" -> 1600
             mode == "1080" -> 2400
+            mode == "2k" -> 3200
             mode == "4k" -> 4800
             else -> 1600
         }
@@ -50,6 +52,7 @@ internal object CaptureQualityPolicy {
             "480" -> 480
             "720" -> 720
             "1080" -> 1080
+            "2k" -> 1440
             else -> return null
         }
         if (actualShortSide >= requestedShortSide) return null
@@ -62,8 +65,8 @@ internal object CaptureQualityPolicy {
     }
 
     fun availableQualityModes(canRecord4k: Boolean): Set<String> =
-        if (canRecord4k) setOf("auto", "480", "720", "1080", "4k")
-        else setOf("auto", "480", "720", "1080")
+        if (canRecord4k) setOf("auto", "480", "720", "1080", "2k", "4k")
+        else setOf("auto", "480", "720", "1080", "2k")
 
     fun requiresHighQualityReward(qualityMode: String, frameRate: Int): Boolean =
         qualityMode == "4k" || normalizeFrameRate(frameRate) == 60
