@@ -6,7 +6,7 @@ object FacecamOptionsPolicy {
     const val RECTANGLE = "rectangle"
 
     fun normalizeShape(value: String?): String =
-        if (value == CIRCLE || value == RECTANGLE) value else RECTANGLE
+        if (value == CIRCLE || value == RECTANGLE) value else CIRCLE
 
     fun nextEnabled(current: Boolean): Boolean = !current
 }
