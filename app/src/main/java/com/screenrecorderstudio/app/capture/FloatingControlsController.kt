@@ -507,9 +507,15 @@ class FloatingControlsController(
         if (deltaX == 0 && deltaY == 0) return
         val width = current.width.takeIf { it > 0 } ?: overlayWidthPx.takeIf { it > 0 } ?: dp(48)
         val height = current.height.takeIf { it > 0 } ?: overlayHeightPx.takeIf { it > 0 } ?: dp(48)
+        val previousX = layout.x
+        val previousY = layout.y
         layout.x += deltaX
         layout.y += deltaY
         clampPosition(layout, width, height)
+        val appliedX = layout.x - previousX
+        val appliedY = layout.y - previousY
+        collapsedAnchorX = collapsedAnchorX?.plus(appliedX)
+        collapsedAnchorY = collapsedAnchorY?.plus(appliedY)
         runCatching { windowManager.updateViewLayout(current, layout) }
             .onFailure { Log.w(TAG, "Unable to reposition floating controls (${it.javaClass.simpleName})") }
         if (dismissTarget != null) {
