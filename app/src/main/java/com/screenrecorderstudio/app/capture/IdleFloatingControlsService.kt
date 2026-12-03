@@ -276,20 +276,26 @@ class IdleFloatingControlsService : Service() {
             facecamShape = facecamShape,
             onFacecamShapeChanged = { requestedShape ->
                 val shape = FacecamOptionsPolicy.normalizeShape(requestedShape)
+                val previousShape = FacecamOptionsPolicy.normalizeShape(
+                    preferences.getString("facecam_shape", null)
+                )
+                val alreadyEnabled = preferences.getBoolean("facecam_enabled", false)
                 preferences.edit().putString("facecam_shape", shape).apply()
                 controls?.setFacecamShape(shape)
-                val action = if (preferences.getBoolean("facecam_enabled", false)) {
-                    FacecamOverlayService.ACTION_RECONFIGURE
-                } else {
-                    FacecamOverlayService.ACTION_START
-                }
-                runCatching {
-                    ContextCompat.startForegroundService(
-                        this,
-                        Intent(this, FacecamOverlayService::class.java).setAction(action)
-                    )
-                }.onFailure {
-                    Toast.makeText(this, it.message ?: "Facecam could not be started or resized.", Toast.LENGTH_LONG).show()
+                if (!alreadyEnabled || previousShape != shape) {
+                    val action = if (alreadyEnabled) {
+                        FacecamOverlayService.ACTION_RECONFIGURE
+                    } else {
+                        FacecamOverlayService.ACTION_START
+                    }
+                    runCatching {
+                        ContextCompat.startForegroundService(
+                            this,
+                            Intent(this, FacecamOverlayService::class.java).setAction(action)
+                        )
+                    }.onFailure {
+                        Toast.makeText(this, it.message ?: "Facecam could not be started or resized.", Toast.LENGTH_LONG).show()
+                    }
                 }
             },
             onPause = {},
