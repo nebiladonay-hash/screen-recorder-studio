@@ -105,6 +105,7 @@ internal class VideoExportManager(
                     publishExecutor.execute {
                         try {
                             check(temp.isFile && temp.length() > 0L) { "The exported video is empty." }
+                            verifyOutputResolution(temp, output.width, output.height)
                             if (cancelled) {
                                 temp.delete()
                                 outputFile = null
@@ -214,6 +215,25 @@ internal class VideoExportManager(
             val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
                 ?.toIntOrNull() ?: 0
             return if (rotation == 90 || rotation == 270) height to width else width to height
+        } finally {
+            retriever.release()
+        }
+    }
+
+    private fun verifyOutputResolution(file: File, expectedWidth: Int, expectedHeight: Int) {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(file.absolutePath)
+            val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                ?.toIntOrNull() ?: error("The exported video width could not be verified.")
+            val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                ?.toIntOrNull() ?: error("The exported video height could not be verified.")
+            val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+                ?.toIntOrNull() ?: 0
+            val actual = if (rotation == 90 || rotation == 270) height to width else width to height
+            check(actual.first == expectedWidth && actual.second == expectedHeight) {
+                "The encoder did not produce the selected output size. Expected ${expectedWidth}×${expectedHeight}, got ${actual.first}×${actual.second}. Choose a lower export quality."
+            }
         } finally {
             retriever.release()
         }
