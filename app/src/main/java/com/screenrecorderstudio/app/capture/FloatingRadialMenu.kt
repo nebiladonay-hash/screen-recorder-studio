@@ -72,7 +72,7 @@ fun FloatingRadialMenu(
     onDrawScreen: () -> Unit = {},
     onFacecamToggle: () -> Unit = {},
     facecamEnabled: Boolean = false,
-    facecamShape: String = FacecamOptionsPolicy.RECTANGLE,
+    facecamShape: String = FacecamOptionsPolicy.CIRCLE,
     onFacecamShapeChanged: (String) -> Unit = {},
     onMarker: () -> Unit,
     onStartRecording: () -> Unit,
