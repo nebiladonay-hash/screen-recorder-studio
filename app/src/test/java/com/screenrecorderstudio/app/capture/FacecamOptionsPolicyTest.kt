@@ -13,10 +13,10 @@ class FacecamOptionsPolicyTest {
     }
 
     @Test
-    fun defaultsUnknownOrMissingShapeToRectangle() {
-        assertEquals(FacecamOptionsPolicy.RECTANGLE, FacecamOptionsPolicy.normalizeShape(null))
-        assertEquals(FacecamOptionsPolicy.RECTANGLE, FacecamOptionsPolicy.normalizeShape("square"))
-        assertEquals(FacecamOptionsPolicy.RECTANGLE, FacecamOptionsPolicy.normalizeShape(""))
+    fun defaultsUnknownOrMissingShapeToCircle() {
+        assertEquals(FacecamOptionsPolicy.CIRCLE, FacecamOptionsPolicy.normalizeShape(null))
+        assertEquals(FacecamOptionsPolicy.CIRCLE, FacecamOptionsPolicy.normalizeShape("square"))
+        assertEquals(FacecamOptionsPolicy.CIRCLE, FacecamOptionsPolicy.normalizeShape(""))
     }
 
     @Test
