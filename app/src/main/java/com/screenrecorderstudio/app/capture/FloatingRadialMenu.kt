@@ -118,8 +118,8 @@ fun FloatingRadialMenu(
     }
     // Keep overlay bounds stable during transitions. Animate content, not the Android window.
     // Per-frame WRAP_CONTENT changes trigger WindowManager relayouts and cause visible jitter.
-    val containerWidth = if (recording) 148.dp else if (expanded) 180.dp else 48.dp
-    val containerHeight = if (recording) 40.dp else if (expanded) 156.dp else 48.dp
+    val containerWidth = if (recording) 188.dp else if (expanded) 180.dp else 48.dp
+    val containerHeight = if (recording) 44.dp else if (expanded) 156.dp else 48.dp
 
     val dragModifier = Modifier.pointerInput(Unit) {
         var remainderX = 0f
@@ -243,7 +243,7 @@ fun FloatingRadialMenu(
                 }
             }
         } else {
-            // Recording toolbar: exactly Mic, Brush, Pause/Resume and Stop.
+            // Recording toolbar: Mic, Brush, Facecam, Pause/Resume and Stop.
             Surface(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -273,6 +273,12 @@ fun FloatingRadialMenu(
                         description = "Draw on screen",
                         icon = Icons.Filled.Brush,
                         onClick = onDrawScreen
+                    )
+                    Spacer(Modifier.size(5.dp))
+                    CompactControl(
+                        description = "Turn facecam on or off",
+                        icon = Icons.Filled.Videocam,
+                        onClick = onFacecamToggle
                     )
                     Spacer(Modifier.size(5.dp))
                     CompactControl(
