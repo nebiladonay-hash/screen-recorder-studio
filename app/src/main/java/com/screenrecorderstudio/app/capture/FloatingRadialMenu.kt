@@ -227,7 +227,7 @@ fun FloatingRadialMenu(
             // Recording toolbar: Mic, Brush, Facecam, Pause/Resume and Stop.
             Surface(
                 modifier = Modifier
-                    .align(Alignment.Center)
+                    .align(edgeAlignment)
                     .semantics { contentDescription = "Recording controls" },
                 shape = RoundedCornerShape(24.dp),
                 color = WaterGlass,
