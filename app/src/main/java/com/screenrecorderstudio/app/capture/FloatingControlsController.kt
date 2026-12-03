@@ -15,7 +15,7 @@ import android.util.Log
 import android.view.Gravity
 import android.view.Choreographer
 import android.view.WindowManager
-import android.view.animation.OvershootInterpolator
+import android.view.animation.DecelerateInterpolator
 import android.widget.TextView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -388,9 +388,19 @@ class FloatingControlsController(
 
         // Dock to the nearest vertical screen edge and preserve the user's
         // release height. Do not force the bubble into a corner.
-        val snapLeft = centerX < bounds.centerX()
-        val targetX = if (snapLeft) bounds.left else (bounds.right - width).coerceAtLeast(bounds.left)
-        val targetY = layout.y.coerceIn(bounds.top, (bounds.bottom - height).coerceAtLeast(bounds.top))
+        val dockTarget = FloatingDockPolicy.target(
+            currentX = layout.x,
+            currentY = layout.y,
+            width = width,
+            height = height,
+            boundsLeft = bounds.left,
+            boundsTop = bounds.top,
+            boundsRight = bounds.right,
+            boundsBottom = bounds.bottom
+        )
+        val snapLeft = dockTarget.dockLeft
+        val targetX = dockTarget.x
+        val targetY = dockTarget.y
         val startX = layout.x
         val startY = layout.y
         val restingAlpha = if (recording) 0.78f else 0.88f
@@ -398,8 +408,8 @@ class FloatingControlsController(
         current.animate().cancel()
         snapAnimator?.cancel()
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 390L
-            interpolator = OvershootInterpolator(0.38f)
+            duration = 260L
+            interpolator = DecelerateInterpolator()
             addUpdateListener { value ->
                 if (window !== current || !current.isAttachedToWindow) return@addUpdateListener
                 val fraction = value.animatedValue as Float
