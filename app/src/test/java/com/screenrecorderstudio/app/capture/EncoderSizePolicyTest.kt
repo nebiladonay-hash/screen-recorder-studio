@@ -19,6 +19,17 @@ class EncoderSizePolicyTest {
     }
 
     @Test
+    fun alignedRequestedSizeDoesNotScaleDownToAnotherQualityTier() {
+        assertEquals(1072 to 2400, EncoderSizePolicy.alignedRequestedSize(1080, 2400, 16, 16))
+        assertEquals(720 to 1600, EncoderSizePolicy.alignedRequestedSize(720, 1600, 2, 2))
+    }
+
+    @Test
+    fun rejectsInvalidAlignmentInsteadOfFallingBackToLowerResolution() {
+        assertEquals(null, EncoderSizePolicy.alignedRequestedSize(720, 1600, 1024, 1024))
+    }
+
+    @Test
     fun preservesLandscapeAspectRatio() {
         assertTrue(EncoderSizePolicy.preservesAspectRatio(1600, 900, 1280, 720))
     }
