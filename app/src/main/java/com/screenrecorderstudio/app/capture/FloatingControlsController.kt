@@ -76,6 +76,7 @@ class FloatingControlsController(
     private val onStop: () -> Unit,
     private val onError: (String, Throwable?) -> Unit = { _, _ -> },
     private val recording: Boolean = true,
+    initialElapsedMs: Long = 0L,
     private val onStartRecording: () -> Unit = {},
     private val onStartRecordingWithMicrophone: () -> Unit = onStartRecording,
     private val onStartRecordingWithDelay: (Int) -> Unit = { onStartRecording() },
@@ -96,6 +97,7 @@ class FloatingControlsController(
     private var dismissTarget: TextView? = null
     private var dismissTargetBackground: GradientDrawable? = null
     private var pausedState by mutableStateOf(false)
+    private var elapsedMsState by mutableStateOf(initialElapsedMs.coerceAtLeast(0L))
     private var microphoneMutedState by mutableStateOf(false)
     private var internalAudioMutedState by mutableStateOf(false)
     private var facecamEnabledState by mutableStateOf(facecamEnabled)
@@ -144,6 +146,7 @@ class FloatingControlsController(
                     recording = recording,
                     dockLeft = dockLeftState,
                     paused = pausedState,
+                    elapsedMs = elapsedMsState,
                     microphoneAvailable = microphoneAvailable,
                     microphoneMuted = microphoneMutedState,
                     internalAudioAvailable = internalAudioAvailable,
@@ -222,6 +225,10 @@ class FloatingControlsController(
 
     fun setPaused(value: Boolean) {
         pausedState = value
+    }
+
+    fun setElapsedMs(value: Long) {
+        elapsedMsState = value.coerceAtLeast(0L)
     }
 
     fun setMicrophoneMuted(value: Boolean) {

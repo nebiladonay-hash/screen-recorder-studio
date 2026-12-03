@@ -85,6 +85,7 @@ class ScreenCaptureService : Service() {
                     return
                 }
                 if (floatingControls?.isVisible() != true) showFloatingControlsIfAllowed()
+                floatingControls?.setElapsedMs(activeElapsedMs())
                 sendCaptureState(true, paused)
                 mainHandler.postDelayed(this, 1_000L)
             }
@@ -517,6 +518,8 @@ class ScreenCaptureService : Service() {
         val controller = FloatingControlsController(
             this,
             microphoneAvailable = microphoneAvailable,
+            recording = true,
+            initialElapsedMs = activeElapsedMs(),
             facecamEnabled = currentFacecamEnabled,
             facecamShape = currentFacecamShape,
             onPause = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_PAUSE)) },

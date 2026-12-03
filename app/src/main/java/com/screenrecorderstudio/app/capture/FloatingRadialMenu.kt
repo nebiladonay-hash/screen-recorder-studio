@@ -46,7 +46,9 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.screenrecorderstudio.app.ui.theme.RecorderPalette
 
 private val RecordRed = RecorderPalette.Primary
@@ -58,6 +60,7 @@ fun FloatingRadialMenu(
     recording: Boolean,
     dockLeft: Boolean = false,
     paused: Boolean,
+    elapsedMs: Long = 0L,
     microphoneAvailable: Boolean,
     microphoneMuted: Boolean,
     internalAudioAvailable: Boolean = false,
@@ -110,7 +113,7 @@ fun FloatingRadialMenu(
     }
     // The compact launcher stays edge-anchored; only the action fan changes the window bounds.
     // Its origin is adjusted with the measured size delta so the button itself does not jump.
-    val containerWidth = if (recording) 188.dp else if (expanded) 180.dp else 48.dp
+    val containerWidth = if (recording) 230.dp else if (expanded) 180.dp else 48.dp
     val containerHeight = if (recording) 44.dp else if (expanded) 156.dp else 48.dp
 
     val dragModifier = Modifier.pointerInput(Unit) {
@@ -238,6 +241,14 @@ fun FloatingRadialMenu(
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Text(
+                        text = formatOverlayElapsedTime(elapsedMs),
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                    Spacer(Modifier.size(3.dp))
                     CompactControl(
                         description = if (!microphoneAvailable) "Microphone unavailable" else if (microphoneMuted) "Unmute microphone" else "Mute microphone",
                         icon = if (!microphoneAvailable || microphoneMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
@@ -313,6 +324,16 @@ fun FloatingRadialMenu(
             }
         }
     }
+}
+
+private fun formatOverlayElapsedTime(elapsedMs: Long): String {
+    val totalSeconds = (elapsedMs.coerceAtLeast(0L) / 1_000L)
+    val seconds = (totalSeconds % 60L).toInt()
+    val minutes = ((totalSeconds / 60L) % 60L).toInt()
+    val hours = totalSeconds / 3_600L
+    val mm = minutes.toString().padStart(2, '0')
+    val ss = seconds.toString().padStart(2, '0')
+    return if (hours > 0L) "${hours.toString().padStart(2, '0')}:$mm:$ss" else "$mm:$ss"
 }
 
 @Composable
