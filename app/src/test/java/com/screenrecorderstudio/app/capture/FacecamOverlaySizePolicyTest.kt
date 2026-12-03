@@ -24,8 +24,8 @@ class FacecamOverlaySizePolicyTest {
 
     @Test
     fun resizeKeepsWindowCenterStable() {
-        assertEquals(140, FacecamOverlaySizePolicy.centeredOffset(100, 180, 260))
-        assertEquals(60, FacecamOverlaySizePolicy.centeredOffset(100, 180, 100))
+        assertEquals(60, FacecamOverlaySizePolicy.centeredOffset(100, 180, 260))
+        assertEquals(140, FacecamOverlaySizePolicy.centeredOffset(100, 180, 100))
     }
 
     @Test
