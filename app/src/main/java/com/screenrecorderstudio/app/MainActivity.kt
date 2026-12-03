@@ -345,6 +345,7 @@ class MainActivity : ComponentActivity() {
         val overlayPreferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
         if (overlayPreferences.getBoolean("floating_controls_enabled", false) &&
             !overlayPreferences.getBoolean("floating_controls_hidden_for_session", false) &&
+            !overlayPreferences.getBoolean("floating_controls_pending_enable", false) &&
             Settings.canDrawOverlays(this)
         ) {
             runCatching {
@@ -548,7 +549,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
         val permissionPrompted = preferences.getBoolean("floating_controls_permission_prompted", false)
-        if (preferences.getBoolean("floating_controls_pending_enable", false)) {
+        val pendingFloatingEnable = preferences.getBoolean("floating_controls_pending_enable", false)
+        if (pendingFloatingEnable) {
             val granted = Settings.canDrawOverlays(this)
             preferences.edit()
                 .putBoolean("floating_controls_pending_enable", false)
@@ -567,12 +569,15 @@ class MainActivity : ComponentActivity() {
                 floatingControlsEnabled.value = false
             }
         } else if (
+            pendingFloatingEnable &&
             floatingControlsEnabled.value &&
             !captureActive.value &&
             !captureStopping.value &&
             !startCaptureRequested.value &&
             overlayRouteRequest.value == null
         ) {
+            // onStart skips the service while the permission-return flag is pending.
+            // Start it here exactly once, after Android has delivered the permission result.
             showIdleFloatingControls()
         }
         if (pendingTouchIndicatorsPermission || pendingOrientationLockPermission) {
@@ -1155,8 +1160,8 @@ private fun RecorderHome(
     var pendingWatermarkedExportFallback by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     fun requestFeatureUnlock(feature: RewardFeature, onUnlocked: () -> Unit) {
-        // Keep local MP4/GIF export usable while production ads are disabled
-        // until real publisher IDs and UMP consent are configured.
+        // GIF export can bypass ads in builds without configured publisher IDs.
+        // CLEAN_EXPORT never bypasses its earned-reward requirement.
         if (RewardFallbackPolicy.canBypassWhenAdsDisabled(feature, BuildConfig.ADMOB_ENABLED)) {
             onUnlocked()
             return
