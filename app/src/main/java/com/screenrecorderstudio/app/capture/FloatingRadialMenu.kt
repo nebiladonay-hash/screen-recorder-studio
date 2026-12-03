@@ -58,6 +58,7 @@ private val ActionSurface = Color(0xFF38383D)
 @Composable
 fun FloatingRadialMenu(
     recording: Boolean,
+    dockLeft: Boolean = false,
     paused: Boolean,
     microphoneAvailable: Boolean,
     microphoneMuted: Boolean,
@@ -94,6 +95,8 @@ fun FloatingRadialMenu(
     var dragging by remember { mutableStateOf(false) }
     var pendingDockAfterCollapse by remember { mutableStateOf(false) }
     var facecamOptionsExpanded by remember { mutableStateOf(false) }
+    val edgeAlignment = if (dockLeft) Alignment.CenterStart else Alignment.CenterEnd
+    val inwardOffset = if (dockLeft) 64.dp else (-64).dp
     val dragScale by animateFloatAsState(
         targetValue = if (dragging) 1.12f else 1f,
         animationSpec = spring(
@@ -180,7 +183,8 @@ fun FloatingRadialMenu(
         if (!recording) {
             // Keep only the three frequent idle actions: screenshot, record and library.
             RadialAction(
-                offsetX = (-64).dp,
+                alignment = edgeAlignment,
+                offsetX = inwardOffset,
                 offsetY = (-48).dp,
                 progress = progress,
                 description = "Take screenshot",
@@ -191,8 +195,9 @@ fun FloatingRadialMenu(
                 onScreenshot()
             }
             RadialAction(
-                offsetX = 0.dp,
-                offsetY = (-58).dp,
+                alignment = edgeAlignment,
+                offsetX = inwardOffset,
+                offsetY = 0.dp,
                 progress = progress,
                 description = "Start screen recording",
                 icon = Icons.Filled.Videocam,
@@ -202,8 +207,9 @@ fun FloatingRadialMenu(
                 onStartRecordingWithDelay(0)
             }
             RadialAction(
-                offsetX = 64.dp,
-                offsetY = (-48).dp,
+                alignment = edgeAlignment,
+                offsetX = inwardOffset,
+                offsetY = 48.dp,
                 progress = progress,
                 description = "Open recording library",
                 icon = Icons.Filled.VideoLibrary,
@@ -213,8 +219,9 @@ fun FloatingRadialMenu(
                 onOpenLibrary()
             }
             RadialAction(
+                alignment = edgeAlignment,
                 offsetX = 0.dp,
-                offsetY = 54.dp,
+                offsetY = 52.dp,
                 progress = progress,
                 description = "Draw on screen",
                 icon = Icons.Filled.Brush,
@@ -225,7 +232,7 @@ fun FloatingRadialMenu(
             }
             Surface(
                 modifier = Modifier
-                    .align(Alignment.Center)
+                    .align(edgeAlignment)
                     .size(launcherSize)
                     .graphicsLayer {
                         scaleX = dragScale
@@ -377,6 +384,7 @@ private fun CompactControl(
 
 @Composable
 private fun BoxScope.RadialAction(
+    alignment: Alignment = Alignment.Center,
     offsetX: Dp,
     offsetY: Dp,
     progress: Float,
@@ -388,7 +396,7 @@ private fun BoxScope.RadialAction(
 ) {
     Surface(
         modifier = Modifier
-            .align(Alignment.Center)
+            .align(alignment)
             .offset(x = offsetX * progress, y = offsetY * progress)
             .graphicsLayer {
                 alpha = progress

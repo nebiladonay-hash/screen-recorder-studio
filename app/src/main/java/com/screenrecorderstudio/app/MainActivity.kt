@@ -338,7 +338,8 @@ class MainActivity : ComponentActivity() {
             !overlayPreferences.getBoolean("floating_controls_hidden_for_session", false) &&
             Settings.canDrawOverlays(this)
         ) {
-            startService(
+            ContextCompat.startForegroundService(
+                this,
                 Intent(this, IdleFloatingControlsService::class.java)
                     .setAction(IdleFloatingControlsService.ACTION_ACTIVITY_VISIBLE)
             )
@@ -499,10 +500,19 @@ class MainActivity : ComponentActivity() {
                 .getBoolean("floating_controls_hidden_for_session", false) ||
             !Settings.canDrawOverlays(this@MainActivity)
         ) return
-        startService(
-            Intent(this, IdleFloatingControlsService::class.java)
-                .setAction(IdleFloatingControlsService.ACTION_SHOW)
-        )
+        runCatching {
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, IdleFloatingControlsService::class.java)
+                    .setAction(IdleFloatingControlsService.ACTION_SHOW)
+            )
+        }.onFailure { error ->
+            Toast.makeText(
+                this,
+                "Floating controls could not start: ${error.message ?: error.javaClass.simpleName}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun hideIdleFloatingControls() {
@@ -671,31 +681,17 @@ class MainActivity : ComponentActivity() {
                     floatingControlsEnabled = floatingControlsEnabled.value,
                     showOverlayPermissionDisclosure = overlayPermissionDisclosure.value,
                     onEnableOverlayPermission = {
-                        val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
-                        preferences.edit()
+                        getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
                             .putBoolean("floating_controls_permission_prompted", true)
                             .putBoolean("floating_controls_pending_enable", true)
                             .apply()
                         overlayPermissionDisclosure.value = false
-                        runCatching {
-                            startActivity(
-                                Intent(                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    Uri.parse("package:$packageName")                                )
-                            )
-                        }.onFailure {
-                            preferences.edit().putBoolean("floating_controls_enabled", false).apply()
-                            floatingControlsEnabled.value = false
-                            Toast.makeText(
-                                this,
-                                "Enable Display over other apps from Settings to show the floating record button.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
                     },
                     onDismissOverlayPermissionDisclosure = {
                         val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
                         preferences.edit()
                             .putBoolean("floating_controls_permission_prompted", true)
+                            .putBoolean("floating_controls_pending_enable", false)
                             .putBoolean("floating_controls_enabled", false)
                             .apply()
                         overlayPermissionDisclosure.value = false
@@ -1117,6 +1113,7 @@ private fun RecorderHome(
     val colors = MaterialTheme.colorScheme
     var showQualityMenu by remember { mutableStateOf(false) }
     var showPowerTools by remember { mutableStateOf(false) }
+    var showFacecamOptions by remember { mutableStateOf(false) }
     LaunchedEffect(liveStreamActive) { if (liveStreamActive) showPowerTools = true }
     var showLegal by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -1204,6 +1201,9 @@ private fun RecorderHome(
     val overlayPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
+        context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE).edit()
+            .putBoolean("floating_controls_pending_enable", false)
+            .apply()
         if (Settings.canDrawOverlays(context)) {
             onEnableFloatingControls()
         } else {
@@ -1249,6 +1249,20 @@ private fun RecorderHome(
     val facecamOverlayPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (Settings.canDrawOverlays(context)) facecamCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
         else Toast.makeText(context, "Allow display over other apps to show the facecam bubble.", Toast.LENGTH_LONG).show()
+    }
+    fun enableFacecamAfterShapeSelection() {
+        when {
+            !Settings.canDrawOverlays(context) -> facecamOverlayPermissionLauncher.launch(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+            )
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ->
+                facecamCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            else -> onFacecamEnabledChanged(true)
+        }
+    }
+    fun selectFacecamShape(shape: String) {
+        onFacecamShapeChanged(shape)
+        if (!facecamEnabled) enableFacecamAfterShapeSelection()
     }
     val liveCaptionMicrophoneLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) onLiveCaptionsEnabledChanged(true)
@@ -1934,22 +1948,55 @@ private fun RecorderHome(
                                         modifier = Modifier.size(24.dp)
                                     )
                                 }
-                                IconButton(
-                                    onClick = {
-                                        if (facecamEnabled) onFacecamEnabledChanged(false)
-                                        else if (!Settings.canDrawOverlays(context)) facecamOverlayPermissionLauncher.launch(
-                                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
-                                        ) else facecamCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                                    },
-                                    enabled = !recordingStopping && !exportInProgress,
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Videocam,
-                                        contentDescription = if (facecamEnabled) "Facecam on — tap to turn off" else "Facecam off — tap to turn on",
-                                        tint = if (facecamEnabled) Accent else colors.onSurfaceVariant,
-                                        modifier = Modifier.size(24.dp)
-                                    )
+                                Box {
+                                    IconButton(
+                                        onClick = { showFacecamOptions = true },
+                                        enabled = !recordingStopping && !exportInProgress,
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Videocam,
+                                            contentDescription = "Facecam options · ${if (facecamEnabled) "on" else "off"} · ${if (facecamShape == FacecamOptionsPolicy.CIRCLE) "circle" else "rectangle"}",
+                                            tint = if (facecamEnabled) Accent else colors.onSurfaceVariant,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = showFacecamOptions,
+                                        onDismissRequest = { showFacecamOptions = false },
+                                        containerColor = colors.surface,
+                                        shadowElevation = 8.dp
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("Circle") },
+                                            leadingIcon = {
+                                                RadioButton(selected = facecamShape == FacecamOptionsPolicy.CIRCLE, onClick = null)
+                                            },
+                                            onClick = {
+                                                showFacecamOptions = false
+                                                selectFacecamShape(FacecamOptionsPolicy.CIRCLE)
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Rectangle · 4:3") },
+                                            leadingIcon = {
+                                                RadioButton(selected = facecamShape == FacecamOptionsPolicy.RECTANGLE, onClick = null)
+                                            },
+                                            onClick = {
+                                                showFacecamOptions = false
+                                                selectFacecamShape(FacecamOptionsPolicy.RECTANGLE)
+                                            }
+                                        )
+                                        if (facecamEnabled) {
+                                            DropdownMenuItem(
+                                                text = { Text("Turn facecam off") },
+                                                onClick = {
+                                                    showFacecamOptions = false
+                                                    onFacecamEnabledChanged(false)
+                                                }
+                                            )
+                                        }
+                                    }
                                 }
                                 Box {
                                     IconButton(
@@ -1993,7 +2040,7 @@ private fun RecorderHome(
                             ) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text("Live & Assist", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-                                    Text("Streaming, captions and camera tools", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                    Text("Streaming and live captions", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                                 }
                                 Icon(
                                     if (showPowerTools) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
@@ -2046,40 +2093,7 @@ private fun RecorderHome(
                                     Spacer(Modifier.width(8.dp))
                                     Text(if (liveCaptionsEnabled) "Disable live captions" else "Enable live captions")
                                 }
-                                TextButton(
-                                    onClick = {
-                                        if (facecamEnabled) onFacecamEnabledChanged(false)
-                                        else if (!Settings.canDrawOverlays(context)) facecamOverlayPermissionLauncher.launch(
-                                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
-                                        ) else facecamCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                                    },
-                                    enabled = !recordingStopping && !exportInProgress
-                                ) {
-                                    Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(if (facecamEnabled) "Turn facecam off" else "Enable facecam overlay")
-                                }
-                                Text("Facecam frame", style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FilterChip(
-                                        selected = facecamShape == "circle",
-                                        onClick = { onFacecamShapeChanged("circle") },
-                                        label = { Text("Circle") },
-                                        enabled = !recordingStopping && !exportInProgress
-                                    )
-                                    FilterChip(
-                                        selected = facecamShape == "rectangle",
-                                        onClick = { onFacecamShapeChanged("rectangle") },
-                                        label = { Text("Rectangle · 4:3") },
-                                        enabled = !recordingStopping && !exportInProgress
-                                    )
-                                }
-                                Text(
-                                    "Rectangle shows the full 4:3 camera frame. Circle crops the edges.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant
-                                )
-                                if (liveStreamError != null) {
+remove Live & Assist selector                                if (liveStreamError != null) {
                                     Text(liveStreamError, color = colors.error, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
@@ -2091,7 +2105,7 @@ private fun RecorderHome(
                         Card(colors = CardDefaults.cardColors(containerColor = colors.surface)) {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Creating GIF", modifier = Modifier.weight(1f), color = colors.onSurface)
+                                    Text("Exporting media", modifier = Modifier.weight(1f), color = colors.onSurface)
                                     Text("$exportProgress%", color = colors.primary, fontWeight = FontWeight.SemiBold)
                                     TextButton(onClick = onCancelExport) { Text("Cancel") }
                                 }
@@ -2107,7 +2121,7 @@ private fun RecorderHome(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("Recent recordings", style = MaterialTheme.typography.titleLarge)
-                            Text("MP4 files are already in your Gallery. Export sends the original file to another app or destination.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            Text("Original recordings are saved to your Gallery automatically. Export MP4 creates a separate copy at your selected quality; Create GIF is a separate option.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                         if (recordings.size > 3) {
                             TextButton(onClick = { showAllRecordings = !showAllRecordings }) {
@@ -2158,7 +2172,7 @@ private fun RecorderHome(
                                         ) {
                                             Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text("Export")
+                                            Text("Export MP4")
                                         }
                                         Box {
                                             IconButton(onClick = { menuExpanded = true }) {
@@ -2184,11 +2198,6 @@ private fun RecorderHome(
                                                     trimEndMs = item.durationMs.coerceAtLeast(1_000L).toFloat()
                                                 },
                                                 enabled = !exportInProgress
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text("Export MP4") },
-                                                leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
-                                                onClick = { menuExpanded = false; exportVideoRecording = item }
                                             )
                                             DropdownMenuItem(
                                                 text = { Text("Delete") },
@@ -2223,7 +2232,29 @@ private fun RecorderHome(
                 )
             },
             confirmButton = {
-                TextButton(onClick = onEnableOverlayPermission) {
+                TextButton(
+                    onClick = {
+                        onEnableOverlayPermission()
+                        runCatching {
+                            overlayPermissionLauncher.launch(
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:${context.packageName}")
+                                )
+                            )
+                        }.onFailure {
+                            context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE).edit()
+                                .putBoolean("floating_controls_pending_enable", false)
+                                .apply()
+                            onDismissOverlayPermissionDisclosure()
+                            Toast.makeText(
+                                context,
+                                "Open Android Settings and allow Display over other apps for Screen Recorder Studio.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                ) {
                     Text("Enable floating button")
                 }
             },
