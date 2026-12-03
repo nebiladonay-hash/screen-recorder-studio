@@ -187,8 +187,8 @@ class FacecamOverlayService : Service() {
             }
         }
         val savedWidthDp = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
-            .getInt(KEY_FACECAM_SIZE_DP, DEFAULT_FACECAM_SIZE_DP)
-            .coerceIn(MIN_FACECAM_SIZE_DP, MAX_FACECAM_SIZE_DP)
+            .getInt(KEY_FACECAM_SIZE_DP, FacecamOverlaySizePolicy.DEFAULT_WIDTH_DP)
+            .coerceIn(FacecamOverlaySizePolicy.MIN_WIDTH_DP, FacecamOverlaySizePolicy.MAX_WIDTH_DP)
         val frameWidth = dp(savedWidthDp)
         val frameHeight = if (facecamShape == SHAPE_CIRCLE) frameWidth else (frameWidth * 3) / 4
         val params = WindowManager.LayoutParams(
@@ -333,12 +333,16 @@ class FacecamOverlayService : Service() {
         val root = rootView ?: return
         val params = windowParams ?: return
         if (!scaleFactor.isFinite() || scaleFactor <= 0f) return
-        val minWidth = dp(MIN_FACECAM_SIZE_DP)
-        val maxWidth = dp(MAX_FACECAM_SIZE_DP)
-        val newWidth = (params.width * scaleFactor).roundToInt().coerceIn(minWidth, maxWidth)
-        val newHeight = if (facecamShape == SHAPE_CIRCLE) newWidth else (newWidth * 3) / 4
-        if (newWidth == params.width && newHeight == params.height) return
+        val oldWidth = params.width
+        val oldHeight = params.height
+        val density = resources.displayMetrics.density
+        val newWidth = FacecamOverlaySizePolicy.scaledWidthPx(oldWidth, scaleFactor, density)
+        val newHeight = FacecamOverlaySizePolicy.heightPx(newWidth, facecamShape)
+        if (newWidth == oldWidth && newHeight == oldHeight) return
 
+        // Keep the pinch midpoint visually anchored while the window grows or shrinks.
+        params.x = FacecamOverlaySizePolicy.centeredOffset(params.x, oldWidth, newWidth)
+        params.y = FacecamOverlaySizePolicy.centeredOffset(params.y, oldHeight, newHeight)
         params.width = newWidth
         params.height = newHeight
         val screen = resources.displayMetrics
@@ -350,8 +354,7 @@ class FacecamOverlayService : Service() {
 
     private fun persistFacecamSize() {
         val width = windowParams?.width ?: return
-        val widthDp = (width / resources.displayMetrics.density).roundToInt()
-            .coerceIn(MIN_FACECAM_SIZE_DP, MAX_FACECAM_SIZE_DP)
+        val widthDp = FacecamOverlaySizePolicy.widthDp(width, resources.displayMetrics.density)
         getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
             .putInt(KEY_FACECAM_SIZE_DP, widthDp)
             .apply()
@@ -490,9 +493,6 @@ class FacecamOverlayService : Service() {
         private const val KEY_FACECAM_SHAPE = "facecam_shape"
         private const val KEY_FACECAM_ENABLED = "facecam_enabled"
         private const val KEY_FACECAM_SIZE_DP = "facecam_size_dp"
-        private const val DEFAULT_FACECAM_SIZE_DP = 180
-        private const val MIN_FACECAM_SIZE_DP = 112
-        private const val MAX_FACECAM_SIZE_DP = 280
         private const val SHAPE_CIRCLE = "circle"
         private const val SHAPE_RECTANGLE = "rectangle"
         private const val CHANNEL_ID = "facecam_overlay"
