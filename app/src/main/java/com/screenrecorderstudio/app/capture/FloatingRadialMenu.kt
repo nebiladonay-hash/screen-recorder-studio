@@ -87,8 +87,8 @@ fun FloatingRadialMenu(
     onOpenLibrary: () -> Unit = onOpenApp,
     onOpenLiveStream: () -> Unit = {},
     onDismiss: () -> Unit = {},
-    onDragWindow: (localX: Float, localY: Float) -> Unit,
-    onDragStart: (localX: Float, localY: Float) -> Unit,
+    onDragWindow: (localX: Float, localY: Float, handleWidth: Int, handleHeight: Int) -> Unit,
+    onDragStart: (localX: Float, localY: Float, handleWidth: Int, handleHeight: Int) -> Unit,
     onDragEnd: () -> Unit,
     onWindowSizeChanged: (width: Int, height: Int) -> Unit
 ) {
@@ -119,7 +119,7 @@ fun FloatingRadialMenu(
     val dragModifier = Modifier.pointerInput(Unit) {
         detectDragGestures(
             onDragStart = { offset ->
-                onDragStart(offset.x, offset.y)
+                onDragStart(offset.x, offset.y, size.width, size.height)
             },
             onDragEnd = {
                 if (expanded) {
@@ -139,7 +139,7 @@ fun FloatingRadialMenu(
             }
         ) { change, _ ->
             change.consume()
-            onDragWindow(change.position.x, change.position.y)
+            onDragWindow(change.position.x, change.position.y, size.width, size.height)
         }
     }
 
@@ -147,7 +147,6 @@ fun FloatingRadialMenu(
         modifier = Modifier
             .size(width = containerWidth, height = containerHeight)
             .background(Color.Transparent)
-            .then(dragModifier)
             .onSizeChanged { onWindowSizeChanged(it.width, it.height) },
         contentAlignment = Alignment.Center
     ) {
@@ -205,6 +204,7 @@ fun FloatingRadialMenu(
                 modifier = Modifier
                     .align(edgeAlignment)
                     .size(40.dp)
+                    .then(dragModifier)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
@@ -231,6 +231,7 @@ fun FloatingRadialMenu(
             Surface(
                 modifier = Modifier
                     .align(edgeAlignment)
+                    .then(dragModifier)
                     .semantics { contentDescription = "Recording controls" },
                 shape = RoundedCornerShape(24.dp),
                 color = WaterGlass,

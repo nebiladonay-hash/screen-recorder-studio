@@ -269,14 +269,14 @@ class FloatingControlsController(
         lifecycleOwner = null
     }
 
-    private fun startDrag(localX: Float, localY: Float) {
+    private fun startDrag(localX: Float, localY: Float, handleWidth: Int, handleHeight: Int) {
         snapAnimator?.cancel()
         snapAnimator = null
         window?.animate()?.cancel()
         window?.alpha = 1f
-        params?.let { layout ->
-            lastRawPointerX = layout.x + localX.roundToInt()
-            lastRawPointerY = layout.y + localY.roundToInt()
+        pointerScreenPosition(localX, localY, handleWidth, handleHeight)?.let { (x, y) ->
+            lastRawPointerX = x
+            lastRawPointerY = y
         }
         showDismissTarget()
     }
@@ -486,17 +486,16 @@ class FloatingControlsController(
         dismissTargetBackground = null
     }
 
-    private fun moveWindow(localX: Float, localY: Float) {
+    private fun moveWindow(localX: Float, localY: Float, handleWidth: Int, handleHeight: Int) {
         if (window == null) return
         val layout = params ?: return
-        // Reconstruct the pointer's screen coordinate from the current overlay origin.
-        // The origin changes during drag, so local deltas alone otherwise collapse to zero.
-        val rawX = layout.x + localX.roundToInt()
-        val rawY = layout.y + localY.roundToInt()
-        val deltaX = rawX - lastRawPointerX
-        val deltaY = rawY - lastRawPointerY
-        lastRawPointerX = rawX
-        lastRawPointerY = rawY
+        // Resolve local pointer coordinates against the draggable surface's position
+        // inside the changing overlay window, then calculate screen-space displacement.
+        val pointer = pointerScreenPosition(localX, localY, handleWidth, handleHeight) ?: return
+        val deltaX = pointer.first - lastRawPointerX
+        val deltaY = pointer.second - lastRawPointerY
+        lastRawPointerX = pointer.first
+        lastRawPointerY = pointer.second
         if (deltaX == 0 && deltaY == 0) return
         pendingDragX += deltaX
         pendingDragY += deltaY
@@ -504,6 +503,26 @@ class FloatingControlsController(
             dragFrameScheduled = true
             Choreographer.getInstance().postFrameCallback(dragFrameCallback)
         }
+    }
+
+    private fun pointerScreenPosition(
+        localX: Float,
+        localY: Float,
+        handleWidth: Int,
+        handleHeight: Int
+    ): Pair<Int, Int>? {
+        val layout = params ?: return null
+        val current = window ?: return null
+        val rootWidth = current.width.takeIf { it > 0 } ?: overlayWidthPx
+        val rootHeight = current.height.takeIf { it > 0 } ?: overlayHeightPx
+        if (rootWidth <= 0 || rootHeight <= 0) return null
+        val horizontalOffset = if (dockLeftState) 0 else (rootWidth - handleWidth).coerceAtLeast(0)
+        val verticalOffset = ((rootHeight - handleHeight) / 2).coerceAtLeast(0)
+        return (
+            layout.x + horizontalOffset + localX.roundToInt()
+        ) to (
+            layout.y + verticalOffset + localY.roundToInt()
+        )
     }
 
     private fun applyPendingDrag() {
