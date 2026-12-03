@@ -111,6 +111,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.RadioButton
 import androidx.compose.foundation.Image
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -126,6 +127,7 @@ import com.screenrecorderstudio.app.media.RecordingItem
 import com.screenrecorderstudio.app.media.RecordingRepository
 import com.screenrecorderstudio.app.media.StorageLocationPolicy
 import com.screenrecorderstudio.app.media.VerticalExportService
+import com.screenrecorderstudio.app.media.VideoExportQualityPolicy
 import com.screenrecorderstudio.app.stream.LiveStreamService
 import com.screenrecorderstudio.app.capture.LiveCaptionOverlayService
 import com.screenrecorderstudio.app.capture.FacecamOverlayService
@@ -219,6 +221,14 @@ class MainActivity : ComponentActivity() {
                 VerticalExportService.ACTION_COMPLETED -> {
                     exportInProgress.value = false
                     exportProgress.value = 100
+                    val output = intent.getStringExtra(VerticalExportService.EXTRA_OUTPUT_URI)
+                    if (output?.contains("ScreenExport_") == true) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "MP4 export saved to Gallery · Screen Recorder Studio/Exports in your selected video folder",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                     refreshRecordings()
                 }
                 VerticalExportService.ACTION_GIF_COMPLETED -> {
@@ -233,7 +243,7 @@ class MainActivity : ComponentActivity() {
                 }
                 VerticalExportService.ACTION_FAILED -> {
                     exportInProgress.value = false
-                    exportError.value = intent.getStringExtra(VerticalExportService.EXTRA_ERROR) ?: "Vertical export failed"
+                    exportError.value = intent.getStringExtra(VerticalExportService.EXTRA_ERROR) ?: "Export failed"
                 }
                 VerticalExportService.ACTION_CANCELLED -> {
                     exportInProgress.value = false
@@ -394,6 +404,24 @@ class MainActivity : ComponentActivity() {
         val thermalStatus = getSystemService(PowerManager::class.java).currentThermalStatus
         return memoryInfo.totalMem >= 8L * 1024L * 1024L * 1024L &&
             thermalStatus < PowerManager.THERMAL_STATUS_SEVERE
+    }
+
+    private fun startMp4Export(uri: Uri, preset: String) {
+        if (exportInProgress.value) return
+        exportInProgress.value = true
+        exportProgress.value = 0
+        exportError.value = null
+        val intent = Intent(this, VerticalExportService::class.java).apply {
+            action = VerticalExportService.ACTION_EXPORT_MP4
+            putExtra(VerticalExportService.EXTRA_SOURCE_URI, uri.toString())
+            putExtra(VerticalExportService.EXTRA_QUALITY_PRESET, preset)
+        }
+        try {
+            ContextCompat.startForegroundService(this, intent)
+        } catch (error: Exception) {
+            exportInProgress.value = false
+            exportError.value = error.message ?: "MP4 export could not start."
+        }
     }
 
     private fun startGifExport(uri: Uri, startMs: Long, endMs: Long) {
@@ -893,14 +921,7 @@ class MainActivity : ComponentActivity() {
                     onOpenRecording = { uri ->
                         startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                     },
-                    onShareRecording = { uri ->
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "video/mp4"
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        startActivity(Intent.createChooser(shareIntent, "Export recording"))
-                    },
+                    onShareRecording = { uri, preset -> startMp4Export(uri, preset) },
                     onDeleteRecording = { uri ->
                         RecordingRepository(this).deleteRecording(uri)
                         refreshRecordings()
@@ -1071,7 +1092,7 @@ private fun RecorderHome(
     onStopLiveStream: () -> Unit,
     onExportGif: (Uri, Long, Long) -> Unit,
     onOpenRecording: (Uri) -> Unit,
-    onShareRecording: (Uri) -> Unit,
+    onShareRecording: (Uri, String) -> Unit,
     onDeleteRecording: (Uri) -> Unit,
     onRenameRecording: (Uri, String) -> Boolean,
     onRecordingChanged: (Boolean) -> Unit,
@@ -1102,6 +1123,8 @@ private fun RecorderHome(
     var renamingRecording by remember { mutableStateOf<RecordingItem?>(null) }
     var renameValue by remember { mutableStateOf("") }
     var trimRecording by remember { mutableStateOf<RecordingItem?>(null) }
+    var exportVideoRecording by remember { mutableStateOf<RecordingItem?>(null) }
+    var exportVideoPreset by remember { mutableStateOf(VideoExportQualityPolicy.P720) }
     var trimStartMs by remember { mutableStateOf(0f) }
     var trimEndMs by remember { mutableStateOf(0f) }
     var countdownRemaining by remember { mutableStateOf(0) }
@@ -1125,6 +1148,12 @@ private fun RecorderHome(
     var pendingRewardAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     fun requestFeatureUnlock(feature: RewardFeature, onUnlocked: () -> Unit) {
+        // Keep local MP4/GIF export usable while production ads are disabled
+        // until real publisher IDs and UMP consent are configured.
+        if (RewardFallbackPolicy.canBypassWhenAdsDisabled(feature, BuildConfig.ADMOB_ENABLED)) {
+            onUnlocked()
+            return
+        }
         if (rewardManager.hasUnlock(feature)) {
             if (!feature.sessionScoped) rewardManager.consume(feature)
             onUnlocked()
@@ -1160,7 +1189,7 @@ private fun RecorderHome(
         }
         if (overlayRouteRequest != null) onConsumeOverlayRouteRequest()
     }
-    val secureScreen = showLegal || showSettings || trimRecording != null || pendingDelete != null || showLiveStreamDialog || !recordingNoticeAccepted
+    val secureScreen = showLegal || showSettings || trimRecording != null || exportVideoRecording != null || pendingDelete != null || showLiveStreamDialog || !recordingNoticeAccepted
     DisposableEffect(secureScreen) {
         val activityWindow = context.findActivity()?.window
         val wasSecure = activityWindow?.attributes?.flags
@@ -1489,6 +1518,74 @@ private fun RecorderHome(
             }
         )
     }
+    if (exportVideoRecording != null) {
+        val selected = exportVideoRecording!!
+        AlertDialog(
+            onDismissRequest = { exportVideoRecording = null },
+            title = { Text("Export video") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Choose output quality. The original recording stays unchanged.", color = colors.onSurfaceVariant)
+                    listOf(
+                        VideoExportQualityPolicy.P720 to "720p",
+                        VideoExportQualityPolicy.P1080 to "1080p",
+                        VideoExportQualityPolicy.P2K to "2K",
+                        VideoExportQualityPolicy.P4K to "4K"
+                    ).forEach { (preset, label) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable { exportVideoPreset = preset }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = exportVideoPreset == preset, onClick = { exportVideoPreset = preset })
+                            Spacer(Modifier.width(8.dp))
+                            Text(label, color = colors.onSurface)
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                when (preset) {
+                                    VideoExportQualityPolicy.P720 -> "6 Mbps"
+                                    VideoExportQualityPolicy.P1080 -> "12 Mbps"
+                                    VideoExportQualityPolicy.P2K -> "24 Mbps"
+                                    else -> "40 Mbps"
+                                },
+                                color = colors.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                    Text(
+                        "Higher output sizes cannot restore detail missing from the original recording. Export is saved under Screen Recorder Studio/Exports in your selected video folder.",
+                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        if (BuildConfig.ADMOB_ENABLED) {
+                            "A short rewarded video unlocks this export. If no video is available, you can continue without an ad."
+                        } else {
+                            "Rewarded ads are not configured in this build. This export will continue without an ad."
+                        },
+                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !exportInProgress,
+                    onClick = {
+                        val sourceUri = selected.uri
+                        val preset = exportVideoPreset
+                        requestFeatureUnlock(RewardFeature.VIDEO_EXPORT) {
+                            onShareRecording(sourceUri, preset)
+                        }
+                        exportVideoRecording = null
+                    }
+                ) { Text(if (BuildConfig.ADMOB_ENABLED) "Watch ad · Export" else "Export") }
+            },
+            dismissButton = {
+                TextButton(onClick = { exportVideoRecording = null }) { Text("Cancel") }
+            }
+        )
+    }
     if (trimRecording != null) {
         val selected = trimRecording!!
         val duration = selected.durationMs.coerceAtLeast(1_000L).toFloat()
@@ -1534,7 +1631,11 @@ private fun RecorderHome(
                         modifier = Modifier.semantics { contentDescription = "GIF end time control" }
                     )
                     Text(
-                        "GIF creation uses a rewarded unlock. Your original MP4 remains unchanged.",
+                        if (BuildConfig.ADMOB_ENABLED) {
+                            "A short rewarded video unlocks GIF creation. If no video is available, you can continue without an ad. Your original MP4 remains unchanged."
+                        } else {
+                            "Rewarded ads are not configured in this build. GIF creation is available without an ad. Your original MP4 remains unchanged."
+                        },
                         fontSize = 12.sp,
                         color = colors.onSurfaceVariant
                     )
@@ -1548,10 +1649,11 @@ private fun RecorderHome(
                         val gifStartMs = trimStartMs.toLong()
                         val gifEndMs = trimEndMs.toLong()
                         requestFeatureUnlock(RewardFeature.GIF_EXPORT) {
+                            trimRecording = null
                             onExportGif(gifUri, gifStartMs, gifEndMs)
                         }
                     }
-                ) { Text("Watch ad · Create GIF") }
+                ) { Text(if (BuildConfig.ADMOB_ENABLED) "Watch ad · Create GIF" else "Create GIF") }
             },
             dismissButton = {
                 TextButton(onClick = { trimRecording = null }) { Text("Cancel") }
@@ -1580,7 +1682,7 @@ private fun RecorderHome(
     if (exportError != null) {
         AlertDialog(
             onDismissRequest = onDismissExportError,
-            title = { Text("GIF export failed") },
+            title = { Text("Export failed") },
             text = { Text(exportError) },
             confirmButton = { TextButton(onClick = onDismissExportError) { Text("OK") } }
         )
@@ -2049,7 +2151,7 @@ private fun RecorderHome(
                                 trailingContent = {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                         TextButton(
-                                            onClick = { onShareRecording(item.uri) },
+                                            onClick = { exportVideoRecording = item },
                                             enabled = !exportInProgress
                                         ) {
                                             Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -2082,9 +2184,9 @@ private fun RecorderHome(
                                                 enabled = !exportInProgress
                                             )
                                             DropdownMenuItem(
-                                                text = { Text("Export video") },
+                                                text = { Text("Export MP4") },
                                                 leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
-                                                onClick = { menuExpanded = false; onShareRecording(item.uri) }
+                                                onClick = { menuExpanded = false; exportVideoRecording = item }
                                             )
                                             DropdownMenuItem(
                                                 text = { Text("Delete") },
@@ -2134,6 +2236,14 @@ private fun RecorderHome(
         RewardWallBottomSheet(
             feature = feature,
             status = rewardWallStatus,
+            canContinueWithoutAd = RewardFallbackPolicy.canContinueWithoutAd(feature),
+            onContinueWithoutAd = {
+                val action = pendingRewardAction
+                pendingRewardAction = null
+                rewardFeature = null
+                rewardWallStatus = RewardWallStatus.IDLE
+                action?.invoke()
+            },
             onWatchAd = {
                 val activity = context.findActivity()
                 if (activity == null) {

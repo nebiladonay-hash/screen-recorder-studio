@@ -30,7 +30,20 @@ enum class RewardFeature(
         "Create an animated GIF",
         "Watch a short video to unlock one GIF export from the selected recording.",
         false
+    ),
+    VIDEO_EXPORT(
+        "Export a video",
+        "Watch a short video to unlock one MP4 export at your selected quality.",
+        false
     )
+}
+
+internal object RewardFallbackPolicy {
+    fun canBypassWhenAdsDisabled(feature: RewardFeature, adsEnabled: Boolean): Boolean =
+        !adsEnabled && canContinueWithoutAd(feature)
+
+    fun canContinueWithoutAd(feature: RewardFeature): Boolean =
+        feature == RewardFeature.VIDEO_EXPORT || feature == RewardFeature.GIF_EXPORT
 }
 
 enum class RewardWallStatus {

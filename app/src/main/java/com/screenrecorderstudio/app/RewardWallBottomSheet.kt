@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 internal fun RewardWallBottomSheet(
     feature: RewardFeature,
     status: RewardWallStatus,
+    canContinueWithoutAd: Boolean = false,
+    onContinueWithoutAd: () -> Unit = {},
     onWatchAd: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -95,13 +97,25 @@ internal fun RewardWallBottomSheet(
             }
             when (status) {
                 RewardWallStatus.UNAVAILABLE -> Text(
-                    "A rewarded video is unavailable right now. Your feature remains locked; please try again later.",
-                    color = MaterialTheme.colorScheme.error,
+                    if (canContinueWithoutAd) {
+                        "A rewarded video is unavailable. You can continue with this export without an ad."
+                    } else {
+                        "A rewarded video is unavailable right now. Your feature remains locked; please try again later."
+                    },
+                    color = if (canContinueWithoutAd) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium
                 )
                 else -> Unit
             }
             SnackbarHost(hostState = snackbarHostState)
+            if (status == RewardWallStatus.UNAVAILABLE && canContinueWithoutAd) {
+                androidx.compose.material3.TextButton(
+                    onClick = onContinueWithoutAd,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Continue without ad")
+                }
+            }
             Button(
                 onClick = onWatchAd,
                 enabled = status != RewardWallStatus.LOADING && status != RewardWallStatus.SHOWING,
