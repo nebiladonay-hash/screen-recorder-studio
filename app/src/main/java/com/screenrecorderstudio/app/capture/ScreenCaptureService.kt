@@ -556,15 +556,24 @@ class ScreenCaptureService : Service() {
                 val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
                 preferences.edit().putString("facecam_shape", shape).apply()
                 floatingControls?.setFacecamShape(shape)
-                if (preferences.getBoolean("facecam_enabled", false)) {
+                val isFacecamEnabled = preferences.getBoolean("facecam_enabled", false)
+                val action = when (FacecamOptionsPolicy.actionForShapeSelection(isFacecamEnabled)) {
+                    FacecamOptionsPolicy.ShapeSelectionAction.START -> FacecamOverlayService.ACTION_START
+                    FacecamOptionsPolicy.ShapeSelectionAction.RECONFIGURE -> FacecamOverlayService.ACTION_RECONFIGURE
+                }
+                if (!isFacecamEnabled && (
+                    checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ||
+                    !Settings.canDrawOverlays(this)
+                )) {
+                    sendCaptureError("Open Screen Recorder Studio and grant Camera and Display over other apps permissions before enabling facecam.")
+                } else {
                     runCatching {
                         ContextCompat.startForegroundService(
                             this,
-                            Intent(this, FacecamOverlayService::class.java)
-                                .setAction(FacecamOverlayService.ACTION_RECONFIGURE)
+                            Intent(this, FacecamOverlayService::class.java).setAction(action)
                         )
                     }.onFailure {
-                        sendCaptureError(it.message ?: "Facecam frame shape could not be changed.")
+                        sendCaptureError(it.message ?: "Facecam could not be started or reconfigured.")
                     }
                 }
             },

@@ -28,10 +28,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -74,7 +72,7 @@ fun FloatingRadialMenu(
     onDrawScreen: () -> Unit = {},
     onFacecamToggle: () -> Unit = {},
     facecamEnabled: Boolean = false,
-    facecamShape: String = FacecamOptionsPolicy.RECTANGLE,
+    facecamShape: String = FacecamOptionsPolicy.CIRCLE,
     onFacecamShapeChanged: (String) -> Unit = {},
     onMarker: () -> Unit,
     onStartRecording: () -> Unit,
@@ -298,26 +296,6 @@ fun FloatingRadialMenu(
                             containerColor = RecorderPalette.LightSurface,
                             shadowElevation = 8.dp
                         ) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (facecamEnabled) "Turn facecam off" else "Turn facecam on",
-                                        color = Color(0xFF171717)
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = if (facecamEnabled) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
-                                        contentDescription = null,
-                                        tint = RecordRed
-                                    )
-                                },
-                                onClick = {
-                                    facecamOptionsExpanded = false
-                                    onFacecamToggle()
-                                }
-                            )
-                            HorizontalDivider(color = Color(0xFFE7E7E7))
                             DropdownMenuItem(
                                 text = { Text("Circle", color = Color(0xFF171717)) },
                                 leadingIcon = {

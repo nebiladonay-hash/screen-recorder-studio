@@ -6,7 +6,12 @@ object FacecamOptionsPolicy {
     const val RECTANGLE = "rectangle"
 
     fun normalizeShape(value: String?): String =
-        if (value == CIRCLE || value == RECTANGLE) value else RECTANGLE
+        if (value == CIRCLE || value == RECTANGLE) value else CIRCLE
 
     fun nextEnabled(current: Boolean): Boolean = !current
+
+    enum class ShapeSelectionAction { START, RECONFIGURE }
+
+    fun actionForShapeSelection(facecamEnabled: Boolean): ShapeSelectionAction =
+        if (facecamEnabled) ShapeSelectionAction.RECONFIGURE else ShapeSelectionAction.START
 }

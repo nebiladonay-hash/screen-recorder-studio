@@ -6,8 +6,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -37,6 +39,13 @@ import com.screenrecorderstudio.app.R
 class IdleFloatingControlsService : Service() {
     private var controls: FloatingControlsController? = null
     private var drawingOverlay: ScreenDrawingOverlayController? = null
+    private var facecamStateReceiverRegistered = false
+    private val facecamStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != FacecamOverlayService.ACTION_STATE_CHANGED) return
+            controls?.setFacecamEnabled(intent.getBooleanExtra(FacecamOverlayService.EXTRA_ACTIVE, false))
+        }
+    }
     private val mainHandler = Handler(Looper.getMainLooper())
     private val overlayWatchdog = object : Runnable {
         override fun run() {
@@ -57,6 +66,13 @@ class IdleFloatingControlsService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        ContextCompat.registerReceiver(
+            this,
+            facecamStateReceiver,
+            IntentFilter(FacecamOverlayService.ACTION_STATE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        facecamStateReceiverRegistered = true
         mainHandler.postDelayed(overlayWatchdog, OVERLAY_WATCHDOG_INTERVAL_MS)
     }
 
@@ -251,9 +267,37 @@ class IdleFloatingControlsService : Service() {
         hideControls()
 
         val microphoneEnabled = preferences.getBoolean(KEY_MICROPHONE_ENABLED, false)
+        val facecamEnabled = preferences.getBoolean("facecam_enabled", false)
+        val facecamShape = FacecamOptionsPolicy.normalizeShape(preferences.getString("facecam_shape", null))
         val controller = FloatingControlsController(
             context = this,
             microphoneAvailable = true,
+            facecamEnabled = facecamEnabled,
+            facecamShape = facecamShape,
+            onFacecamShapeChanged = { requestedShape ->
+                val shape = FacecamOptionsPolicy.normalizeShape(requestedShape)
+                val previousShape = FacecamOptionsPolicy.normalizeShape(
+                    preferences.getString("facecam_shape", null)
+                )
+                val alreadyEnabled = preferences.getBoolean("facecam_enabled", false)
+                preferences.edit().putString("facecam_shape", shape).apply()
+                controls?.setFacecamShape(shape)
+                if (!alreadyEnabled || previousShape != shape) {
+                    val action = if (alreadyEnabled) {
+                        FacecamOverlayService.ACTION_RECONFIGURE
+                    } else {
+                        FacecamOverlayService.ACTION_START
+                    }
+                    runCatching {
+                        ContextCompat.startForegroundService(
+                            this,
+                            Intent(this, FacecamOverlayService::class.java).setAction(action)
+                        )
+                    }.onFailure {
+                        Toast.makeText(this, it.message ?: "Facecam could not be started or resized.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            },
             onPause = {},
             onResume = {},
             onMicrophoneToggle = {
@@ -263,7 +307,7 @@ class IdleFloatingControlsService : Service() {
                     .putBoolean(KEY_MICROPHONE_ENABLED, enabled).apply()
                 controls?.setMicrophoneMuted(!enabled)
             },
-            onDrawScreen = { toggleDrawingOverlay() },
+            onDrawScreen = { Toast.makeText(this, "Brush is available while recording.", Toast.LENGTH_SHORT).show() },
             onFacecamToggle = { toggleFacecamOverlay() },
             onMark = {},
             onStop = {},
@@ -370,6 +414,10 @@ class IdleFloatingControlsService : Service() {
     override fun onDestroy() {
         mainHandler.removeCallbacks(overlayWatchdog)
         hideControls()
+        if (facecamStateReceiverRegistered) {
+            runCatching { unregisterReceiver(facecamStateReceiver) }
+            facecamStateReceiverRegistered = false
+        }
         super.onDestroy()
     }
 

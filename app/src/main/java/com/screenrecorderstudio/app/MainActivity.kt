@@ -131,6 +131,7 @@ import com.screenrecorderstudio.app.media.VideoExportQualityPolicy
 import com.screenrecorderstudio.app.stream.LiveStreamService
 import com.screenrecorderstudio.app.capture.LiveCaptionOverlayService
 import com.screenrecorderstudio.app.capture.FacecamOverlayService
+import com.screenrecorderstudio.app.capture.FacecamOptionsPolicy
 import com.screenrecorderstudio.app.stream.RtmpStreamPolicy
 import com.screenrecorderstudio.app.ui.theme.ScreenRecorderTheme
 import androidx.media3.common.util.UnstableApi
@@ -207,7 +208,7 @@ class MainActivity : ComponentActivity() {
     private val liveStreamError = mutableStateOf<String?>(null)
     private val liveCaptionsEnabled = mutableStateOf(false)
     private val facecamEnabled = mutableStateOf(false)
-    private val facecamShape = mutableStateOf("rectangle")
+    private val facecamShape = mutableStateOf(FacecamOptionsPolicy.CIRCLE)
     private val exportStateReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
@@ -620,8 +621,9 @@ class MainActivity : ComponentActivity() {
             !Settings.canDrawOverlays(this) &&
             !startCaptureRequested.value
         microphoneEnabled.value = recorderPreferences.getBoolean("microphone_enabled", false)
-        facecamShape.value = recorderPreferences.getString("facecam_shape", "rectangle")
-            ?.takeIf { it == "circle" || it == "rectangle" } ?: "rectangle"
+        facecamShape.value = FacecamOptionsPolicy.normalizeShape(
+            recorderPreferences.getString("facecam_shape", FacecamOptionsPolicy.CIRCLE)
+        )
         // Restore a paid/rewarded setting across configuration changes only while its session grant survives.
         val hasHighQualityReward = rewardManager.hasUnlock(RewardFeature.HIGH_QUALITY_CAPTURE)
         // Standard 1080p30 and app-audio capture are free. Only 4K and 60 FPS
@@ -844,7 +846,7 @@ class MainActivity : ComponentActivity() {
                     facecamEnabled = facecamEnabled.value,
                     facecamShape = facecamShape.value,
                     onFacecamShapeChanged = { requestedShape ->
-                        val shape = requestedShape.takeIf { it == "circle" || it == "rectangle" } ?: "rectangle"
+                        val shape = FacecamOptionsPolicy.normalizeShape(requestedShape)
                         if (shape != facecamShape.value) {
                             getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
                                 .putString("facecam_shape", shape).apply()

@@ -23,6 +23,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
@@ -49,11 +50,13 @@ class FacecamOverlayService : Service() {
     private var windowParams: WindowManager.LayoutParams? = null
     private var attached = false
     private var cameraId: String? = null
-    private var facecamShape: String = SHAPE_RECTANGLE
+    private var facecamShape: String = SHAPE_CIRCLE
     private var dragStartX = 0f
     private var dragStartY = 0f
     private var dragWindowX = 0
     private var dragWindowY = 0
+    private var previewBufferWidth = 0
+    private var previewBufferHeight = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -98,7 +101,7 @@ class FacecamOverlayService : Service() {
     private fun selectShape() {
         try {
             facecamShape = FacecamOptionsPolicy.normalizeShape(
-                getSharedPreferences(PREFERENCES, MODE_PRIVATE).getString(KEY_FACECAM_SHAPE, SHAPE_RECTANGLE)
+                getSharedPreferences(PREFERENCES, MODE_PRIVATE).getString(KEY_FACECAM_SHAPE, SHAPE_CIRCLE)
             )
             attachBubble()
             val frontId = cameraManager.cameraIdList.firstOrNull { id ->
@@ -119,8 +122,22 @@ class FacecamOverlayService : Service() {
         // support a background drawable. Keep it background-free; the parent FrameLayout
         // owns the bubble background, outline and clipping (as in the original working
         // facecam implementation).
-        val texture = TextureView(this)
+        val texture = TextureView(this).apply {
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                applyPreviewTransform()
+            }
+        }
         textureView = texture
+        val scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                resizeFacecam(detector.scaleFactor)
+                return true
+            }
+
+            override fun onScaleEnd(detector: ScaleGestureDetector) {
+                persistFacecamSize()
+            }
+        })
         val root = FrameLayout(this).apply {
             background = GradientDrawable().apply {
                 setColor(0xFF16161A.toInt())
@@ -139,27 +156,47 @@ class FacecamOverlayService : Service() {
             ))
             setOnTouchListener { view, event ->
                 val params = windowParams ?: return@setOnTouchListener false
-                when (event.action) {
+                scaleDetector.onTouchEvent(event)
+                when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
-                        dragStartX = event.rawX; dragStartY = event.rawY
-                        dragWindowX = params.x; dragWindowY = params.y
+                        dragStartX = event.rawX
+                        dragStartY = event.rawY
+                        dragWindowX = params.x
+                        dragWindowY = params.y
                         true
                     }
+                    MotionEvent.ACTION_POINTER_DOWN -> true
                     MotionEvent.ACTION_MOVE -> {
-                        val screen = resources.displayMetrics
-                        params.x = (dragWindowX - (event.rawX - dragStartX).toInt())
-                            .coerceIn(0, (screen.widthPixels - view.width).coerceAtLeast(0))
-                        params.y = (dragWindowY - (event.rawY - dragStartY).toInt())
-                            .coerceIn(0, (screen.heightPixels - view.height).coerceAtLeast(0))
-                        runCatching { windowManager.updateViewLayout(view, params) }
+                        if (!scaleDetector.isInProgress && event.pointerCount == 1) {
+                            val screen = resources.displayMetrics
+                            params.x = (dragWindowX - (event.rawX - dragStartX).toInt())
+                                .coerceIn(0, (screen.widthPixels - view.width).coerceAtLeast(0))
+                            params.y = (dragWindowY - (event.rawY - dragStartY).toInt())
+                                .coerceIn(0, (screen.heightPixels - view.height).coerceAtLeast(0))
+                            runCatching { windowManager.updateViewLayout(view, params) }
+                        }
                         true
                     }
+                    MotionEvent.ACTION_POINTER_UP -> {
+                        val remainingPointer = if (event.actionIndex == 0) 1 else 0
+                        if (remainingPointer < event.pointerCount) {
+                            dragStartX = event.getRawX(remainingPointer)
+                            dragStartY = event.getRawY(remainingPointer)
+                        }
+                        dragWindowX = params.x
+                        dragWindowY = params.y
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
                     else -> true
                 }
             }
         }
-        val frameWidth = if (facecamShape == SHAPE_CIRCLE) dp(180) else dp(180)
-        val frameHeight = if (facecamShape == SHAPE_CIRCLE) dp(180) else dp(135)
+        val savedWidthDp = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+            .getInt(KEY_FACECAM_SIZE_DP, FacecamOverlaySizePolicy.DEFAULT_WIDTH_DP)
+            .coerceIn(FacecamOverlaySizePolicy.MIN_WIDTH_DP, FacecamOverlaySizePolicy.MAX_WIDTH_DP)
+        val frameWidth = dp(savedWidthDp)
+        val frameHeight = if (facecamShape == SHAPE_CIRCLE) frameWidth else (frameWidth * 3) / 4
         val params = WindowManager.LayoutParams(
             frameWidth,
             frameHeight,
@@ -220,25 +257,9 @@ class FacecamOverlayService : Service() {
         val map = characteristics.get(android.hardware.camera2.CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         val size = choosePreviewSize(map)
         surfaceTexture.setDefaultBufferSize(size.first, size.second)
-        preview.post {
-            val viewWidth = preview.width.toFloat()
-            val viewHeight = preview.height.toFloat()
-            if (viewWidth > 0f && viewHeight > 0f) {
-                if (facecamShape == SHAPE_CIRCLE) {
-                    // A circle uses a center crop. The rectangular option is 4:3 and
-                    // shows the full camera preview without extra zoom.
-                    val bufferAspect = size.first.toFloat() / size.second.toFloat()
-                    val viewAspect = viewWidth / viewHeight
-                    val scaleX = if (bufferAspect > viewAspect) bufferAspect / viewAspect else 1f
-                    val scaleY = if (bufferAspect < viewAspect) viewAspect / bufferAspect else 1f
-                    preview.setTransform(Matrix().apply {
-                        setScale(scaleX, scaleY, viewWidth / 2f, viewHeight / 2f)
-                    })
-                } else {
-                    preview.setTransform(Matrix())
-                }
-            }
-        }
+        previewBufferWidth = size.first
+        previewBufferHeight = size.second
+        preview.post { applyPreviewTransform() }
         val surface = Surface(surfaceTexture)
         previewSurface = surface
         try {
@@ -297,6 +318,54 @@ class FacecamOverlayService : Service() {
         return selected.width to selected.height
     }
 
+    private fun applyPreviewTransform() {
+        val preview = textureView ?: return
+        val viewWidth = preview.width.toFloat()
+        val viewHeight = preview.height.toFloat()
+        if (viewWidth <= 0f || viewHeight <= 0f || previewBufferWidth <= 0 || previewBufferHeight <= 0) return
+
+        // Fill the entire overlay at every user-selected size. Circle and rectangle
+        // both use center-crop so the preview never exposes letterboxing.
+        val bufferAspect = previewBufferWidth.toFloat() / previewBufferHeight.toFloat()
+        val viewAspect = viewWidth / viewHeight
+        val scaleX = if (bufferAspect > viewAspect) bufferAspect / viewAspect else 1f
+        val scaleY = if (bufferAspect < viewAspect) viewAspect / bufferAspect else 1f
+        preview.setTransform(Matrix().apply {
+            setScale(scaleX, scaleY, viewWidth / 2f, viewHeight / 2f)
+        })
+    }
+
+    private fun resizeFacecam(scaleFactor: Float) {
+        val root = rootView ?: return
+        val params = windowParams ?: return
+        if (!scaleFactor.isFinite() || scaleFactor <= 0f) return
+        val oldWidth = params.width
+        val oldHeight = params.height
+        val density = resources.displayMetrics.density
+        val newWidth = FacecamOverlaySizePolicy.scaledWidthPx(oldWidth, scaleFactor, density)
+        val newHeight = FacecamOverlaySizePolicy.heightPx(newWidth, facecamShape)
+        if (newWidth == oldWidth && newHeight == oldHeight) return
+
+        // Keep the pinch midpoint visually anchored while the window grows or shrinks.
+        params.x = FacecamOverlaySizePolicy.centeredOffset(params.x, oldWidth, newWidth)
+        params.y = FacecamOverlaySizePolicy.centeredOffset(params.y, oldHeight, newHeight)
+        params.width = newWidth
+        params.height = newHeight
+        val screen = resources.displayMetrics
+        params.x = params.x.coerceIn(0, (screen.widthPixels - newWidth).coerceAtLeast(0))
+        params.y = params.y.coerceIn(0, (screen.heightPixels - newHeight).coerceAtLeast(0))
+        runCatching { windowManager.updateViewLayout(root, params) }
+        textureView?.post { applyPreviewTransform() }
+    }
+
+    private fun persistFacecamSize() {
+        val width = windowParams?.width ?: return
+        val widthDp = FacecamOverlaySizePolicy.widthDp(width, resources.displayMetrics.density)
+        getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
+            .putInt(KEY_FACECAM_SIZE_DP, widthDp)
+            .apply()
+    }
+
     private fun reconfigureFacecam() {
         if (!attached) return
         releasePreviewAndWindow()
@@ -315,6 +384,8 @@ class FacecamOverlayService : Service() {
         rootView = null
         textureView = null
         windowParams = null
+        previewBufferWidth = 0
+        previewBufferHeight = 0
         attached = false
         cameraId = null
     }
@@ -427,6 +498,7 @@ class FacecamOverlayService : Service() {
         private const val PREFERENCES = "recorder_settings"
         private const val KEY_FACECAM_SHAPE = "facecam_shape"
         private const val KEY_FACECAM_ENABLED = "facecam_enabled"
+        private const val KEY_FACECAM_SIZE_DP = "facecam_size_dp"
         private const val SHAPE_CIRCLE = "circle"
         private const val SHAPE_RECTANGLE = "rectangle"
         private const val CHANNEL_ID = "facecam_overlay"
