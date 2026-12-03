@@ -205,6 +205,7 @@ class MainActivity : ComponentActivity() {
     private val liveStreamError = mutableStateOf<String?>(null)
     private val liveCaptionsEnabled = mutableStateOf(false)
     private val facecamEnabled = mutableStateOf(false)
+    private val facecamShape = mutableStateOf("rectangle")
     private val exportStateReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
@@ -591,6 +592,8 @@ class MainActivity : ComponentActivity() {
             !Settings.canDrawOverlays(this) &&
             !startCaptureRequested.value
         microphoneEnabled.value = recorderPreferences.getBoolean("microphone_enabled", false)
+        facecamShape.value = recorderPreferences.getString("facecam_shape", "rectangle")
+            ?.takeIf { it == "circle" || it == "rectangle" } ?: "rectangle"
         // Restore a paid/rewarded setting across configuration changes only while its session grant survives.
         val hasHighQualityReward = rewardManager.hasUnlock(RewardFeature.HIGH_QUALITY_CAPTURE)
         // Standard 1080p30 and app-audio capture are free. Only 4K and 60 FPS
@@ -811,6 +814,26 @@ class MainActivity : ComponentActivity() {
                     onCancelExport = { cancelVerticalExport() },
                     canRecord4k = canExport4k(),
                     facecamEnabled = facecamEnabled.value,
+                    facecamShape = facecamShape.value,
+                    onFacecamShapeChanged = { requestedShape ->
+                        val shape = requestedShape.takeIf { it == "circle" || it == "rectangle" } ?: "rectangle"
+                        if (shape != facecamShape.value) {
+                            getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
+                                .putString("facecam_shape", shape).apply()
+                            facecamShape.value = shape
+                            if (facecamEnabled.value) {
+                                runCatching {
+                                    ContextCompat.startForegroundService(
+                                        this,
+                                        Intent(this, FacecamOverlayService::class.java)
+                                            .setAction(FacecamOverlayService.ACTION_RECONFIGURE)
+                                    )
+                                }.onFailure {
+                                    Toast.makeText(this, it.message ?: "Facecam shape could not be changed", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    },
                     onFacecamEnabledChanged = { enabled ->
                         try {
                             val serviceIntent = Intent(this, FacecamOverlayService::class.java).setAction(
@@ -1036,6 +1059,8 @@ private fun RecorderHome(
     onCancelExport: () -> Unit,
     canRecord4k: Boolean,
     facecamEnabled: Boolean,
+    facecamShape: String,
+    onFacecamShapeChanged: (String) -> Unit,
     onFacecamEnabledChanged: (Boolean) -> Unit,
     liveCaptionsEnabled: Boolean,
     onLiveCaptionsEnabledChanged: (Boolean) -> Unit,
@@ -1926,6 +1951,26 @@ private fun RecorderHome(
                                     Spacer(Modifier.width(8.dp))
                                     Text(if (facecamEnabled) "Turn facecam off" else "Enable facecam overlay")
                                 }
+                                Text("Facecam frame", style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(
+                                        selected = facecamShape == "circle",
+                                        onClick = { onFacecamShapeChanged("circle") },
+                                        label = { Text("Circle") },
+                                        enabled = !recordingStopping && !exportInProgress
+                                    )
+                                    FilterChip(
+                                        selected = facecamShape == "rectangle",
+                                        onClick = { onFacecamShapeChanged("rectangle") },
+                                        label = { Text("Rectangle · 4:3") },
+                                        enabled = !recordingStopping && !exportInProgress
+                                    )
+                                }
+                                Text(
+                                    "Rectangle shows the full 4:3 camera frame. Circle crops the edges.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant
+                                )
                                 if (liveStreamError != null) {
                                     Text(liveStreamError, color = colors.error, style = MaterialTheme.typography.bodySmall)
                                 }
