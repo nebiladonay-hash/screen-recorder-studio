@@ -278,16 +278,18 @@ class IdleFloatingControlsService : Service() {
                 val shape = FacecamOptionsPolicy.normalizeShape(requestedShape)
                 preferences.edit().putString("facecam_shape", shape).apply()
                 controls?.setFacecamShape(shape)
-                if (preferences.getBoolean("facecam_enabled", false)) {
-                    runCatching {
-                        ContextCompat.startForegroundService(
-                            this,
-                            Intent(this, FacecamOverlayService::class.java)
-                                .setAction(FacecamOverlayService.ACTION_RECONFIGURE)
-                        )
-                    }.onFailure {
-                        Toast.makeText(this, it.message ?: "Facecam frame shape could not be changed.", Toast.LENGTH_LONG).show()
-                    }
+                val action = if (preferences.getBoolean("facecam_enabled", false)) {
+                    FacecamOverlayService.ACTION_RECONFIGURE
+                } else {
+                    FacecamOverlayService.ACTION_START
+                }
+                runCatching {
+                    ContextCompat.startForegroundService(
+                        this,
+                        Intent(this, FacecamOverlayService::class.java).setAction(action)
+                    )
+                }.onFailure {
+                    Toast.makeText(this, it.message ?: "Facecam could not be started or resized.", Toast.LENGTH_LONG).show()
                 }
             },
             onPause = {},
