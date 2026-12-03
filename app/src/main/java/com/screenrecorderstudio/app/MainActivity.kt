@@ -338,11 +338,19 @@ class MainActivity : ComponentActivity() {
             !overlayPreferences.getBoolean("floating_controls_hidden_for_session", false) &&
             Settings.canDrawOverlays(this)
         ) {
-            ContextCompat.startForegroundService(
-                this,
-                Intent(this, IdleFloatingControlsService::class.java)
-                    .setAction(IdleFloatingControlsService.ACTION_ACTIVITY_VISIBLE)
-            )
+            runCatching {
+                ContextCompat.startForegroundService(
+                    this,
+                    Intent(this, IdleFloatingControlsService::class.java)
+                        .setAction(IdleFloatingControlsService.ACTION_ACTIVITY_VISIBLE)
+                )
+            }.onFailure { error ->
+                Toast.makeText(
+                    this,
+                    "Floating controls could not start: ${error.message ?: error.javaClass.simpleName}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
         ContextCompat.registerReceiver(
             this,
