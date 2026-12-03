@@ -221,6 +221,10 @@ class MainActivity : ComponentActivity() {
                 VerticalExportService.ACTION_COMPLETED -> {
                     exportInProgress.value = false
                     exportProgress.value = 100
+                    val output = intent.getStringExtra(VerticalExportService.EXTRA_OUTPUT_URI)
+                    if (output?.contains("ScreenExport_") == true) {
+                        Toast.makeText(this@MainActivity, "MP4 export saved to Gallery · Screen Recorder Studio/Exports", Toast.LENGTH_LONG).show()
+                    }
                     refreshRecordings()
                 }
                 VerticalExportService.ACTION_GIF_COMPLETED -> {
@@ -1175,7 +1179,7 @@ private fun RecorderHome(
         }
         if (overlayRouteRequest != null) onConsumeOverlayRouteRequest()
     }
-    val secureScreen = showLegal || showSettings || trimRecording != null || pendingDelete != null || showLiveStreamDialog || !recordingNoticeAccepted
+    val secureScreen = showLegal || showSettings || trimRecording != null || exportVideoRecording != null || pendingDelete != null || showLiveStreamDialog || !recordingNoticeAccepted
     DisposableEffect(secureScreen) {
         val activityWindow = context.findActivity()?.window
         val wasSecure = activityWindow?.attributes?.flags
@@ -2157,7 +2161,7 @@ private fun RecorderHome(
                                                 enabled = !exportInProgress
                                             )
                                             DropdownMenuItem(
-                                                text = { Text("Export video") },
+                                                text = { Text("Export MP4") },
                                                 leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
                                                 onClick = { menuExpanded = false; exportVideoRecording = item }
                                             )
