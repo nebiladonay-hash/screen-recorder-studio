@@ -396,6 +396,24 @@ class MainActivity : ComponentActivity() {
             thermalStatus < PowerManager.THERMAL_STATUS_SEVERE
     }
 
+    private fun startMp4Export(uri: Uri, preset: String) {
+        if (exportInProgress.value) return
+        exportInProgress.value = true
+        exportProgress.value = 0
+        exportError.value = null
+        val intent = Intent(this, VerticalExportService::class.java).apply {
+            action = VerticalExportService.ACTION_EXPORT_MP4
+            putExtra(VerticalExportService.EXTRA_SOURCE_URI, uri.toString())
+            putExtra(VerticalExportService.EXTRA_QUALITY_PRESET, preset)
+        }
+        try {
+            ContextCompat.startForegroundService(this, intent)
+        } catch (error: Exception) {
+            exportInProgress.value = false
+            exportError.value = error.message ?: "MP4 export could not start."
+        }
+    }
+
     private fun startGifExport(uri: Uri, startMs: Long, endMs: Long) {
         if (exportInProgress.value) return
         exportInProgress.value = true
@@ -893,14 +911,7 @@ class MainActivity : ComponentActivity() {
                     onOpenRecording = { uri ->
                         startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                     },
-                    onShareRecording = { uri ->
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "video/mp4"
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        startActivity(Intent.createChooser(shareIntent, "Export recording"))
-                    },
+                    onShareRecording = { uri, preset -> startMp4Export(uri, preset) },
                     onDeleteRecording = { uri ->
                         RecordingRepository(this).deleteRecording(uri)
                         refreshRecordings()
@@ -1071,7 +1082,7 @@ private fun RecorderHome(
     onStopLiveStream: () -> Unit,
     onExportGif: (Uri, Long, Long) -> Unit,
     onOpenRecording: (Uri) -> Unit,
-    onShareRecording: (Uri) -> Unit,
+    onShareRecording: (Uri, String) -> Unit,
     onDeleteRecording: (Uri) -> Unit,
     onRenameRecording: (Uri, String) -> Boolean,
     onRecordingChanged: (Boolean) -> Unit,
@@ -1102,6 +1113,8 @@ private fun RecorderHome(
     var renamingRecording by remember { mutableStateOf<RecordingItem?>(null) }
     var renameValue by remember { mutableStateOf("") }
     var trimRecording by remember { mutableStateOf<RecordingItem?>(null) }
+    var exportVideoRecording by remember { mutableStateOf<RecordingItem?>(null) }
+    var exportVideoPreset by remember { mutableStateOf(VideoExportQualityPolicy.P720) }
     var trimStartMs by remember { mutableStateOf(0f) }
     var trimEndMs by remember { mutableStateOf(0f) }
     var countdownRemaining by remember { mutableStateOf(0) }
@@ -1486,6 +1499,66 @@ private fun RecorderHome(
             },
             dismissButton = {
                 TextButton(onClick = { showLiveStreamDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+    if (exportVideoRecording != null) {
+        val selected = exportVideoRecording!!
+        AlertDialog(
+            onDismissRequest = { exportVideoRecording = null },
+            title = { Text("Export video") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Choose output quality. The original recording stays unchanged.", color = colors.onSurfaceVariant)
+                    listOf(
+                        VideoExportQualityPolicy.P720 to "720p",
+                        VideoExportQualityPolicy.P1080 to "1080p",
+                        VideoExportQualityPolicy.P2K to "2K",
+                        VideoExportQualityPolicy.P4K to "4K"
+                    ).forEach { (preset, label) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable { exportVideoPreset = preset }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = exportVideoPreset == preset, onClick = { exportVideoPreset = preset })
+                            Spacer(Modifier.width(8.dp))
+                            Text(label, color = colors.onSurface)
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                when (preset) {
+                                    VideoExportQualityPolicy.P720 -> "6 Mbps"
+                                    VideoExportQualityPolicy.P1080 -> "12 Mbps"
+                                    VideoExportQualityPolicy.P2K -> "24 Mbps"
+                                    else -> "40 Mbps"
+                                },
+                                color = colors.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                    Text(
+                        "Higher output sizes cannot restore detail missing from the original recording. Export is saved in Gallery → Movies → Screen Recorder Studio → Exports.",
+                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text("One rewarded ad is required for each MP4 export.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !exportInProgress,
+                    onClick = {
+                        val sourceUri = selected.uri
+                        val preset = exportVideoPreset
+                        requestFeatureUnlock(RewardFeature.VIDEO_EXPORT) {
+                            onShareRecording(sourceUri, preset)
+                        }
+                        exportVideoRecording = null
+                    }
+                ) { Text("Watch ad · Export") }
+            },
+            dismissButton = {
+                TextButton(onClick = { exportVideoRecording = null }) { Text("Cancel") }
             }
         )
     }
@@ -2049,7 +2122,7 @@ private fun RecorderHome(
                                 trailingContent = {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                         TextButton(
-                                            onClick = { onShareRecording(item.uri) },
+                                            onClick = { exportVideoRecording = item },
                                             enabled = !exportInProgress
                                         ) {
                                             Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -2084,7 +2157,7 @@ private fun RecorderHome(
                                             DropdownMenuItem(
                                                 text = { Text("Export video") },
                                                 leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
-                                                onClick = { menuExpanded = false; onShareRecording(item.uri) }
+                                                onClick = { menuExpanded = false; exportVideoRecording = item }
                                             )
                                             DropdownMenuItem(
                                                 text = { Text("Delete") },
