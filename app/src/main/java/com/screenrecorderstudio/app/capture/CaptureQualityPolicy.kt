@@ -1,8 +1,8 @@
 package com.screenrecorderstudio.app.capture
 
 /**
- * Centralized capture constraints. Explicit presets remain subject to a conservative
- * device-memory and thermal fallback before the encoder is configured.
+ * Centralized capture constraints. Explicit presets retain their requested dimensions;
+ * device-memory, thermal and encoder limits reject unsupported tiers instead of downgrading.
  */
 /**
  * Minimum physical RAM required before offering the explicit 4K capture preset.
@@ -11,7 +11,7 @@ package com.screenrecorderstudio.app.capture
 internal const val MIN_4K_RAM_BYTES = 8L * 1024L * 1024L * 1024L
 
 internal object CaptureQualityPolicy {
-    fun maxShortSide(mode: String, lowMemory: Boolean, thermalLimited: Boolean): Int {
+    fun maxShortSide(mode: String): Int {
         return when (mode) {
             "480" -> 480
             "720", "auto" -> 720
@@ -22,7 +22,7 @@ internal object CaptureQualityPolicy {
         }
     }
 
-    fun maxLongSide(mode: String, lowMemory: Boolean, thermalLimited: Boolean): Int {
+    fun maxLongSide(mode: String): Int {
         return when (mode) {
             "480" -> 1066
             "720", "auto" -> 1600
