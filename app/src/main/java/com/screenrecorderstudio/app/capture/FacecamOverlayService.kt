@@ -235,7 +235,7 @@ class FacecamOverlayService : Service() {
                 cameraId?.let { openCamera(it) }
             }
             override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
-                preview.post { applyPreviewTransform() }
+                texture.post { applyPreviewTransform() }
             }
             override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean = true
             override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
