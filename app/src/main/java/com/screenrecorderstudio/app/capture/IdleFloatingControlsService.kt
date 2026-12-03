@@ -108,6 +108,7 @@ class IdleFloatingControlsService : Service() {
                         stopSelf(startId)
                         return START_NOT_STICKY
                     }
+                    if (!promoteToForegroundSafely(startId)) return START_NOT_STICKY
                 }
             }
             ACTION_ACTIVITY_HIDDEN -> {
@@ -143,8 +144,7 @@ class IdleFloatingControlsService : Service() {
                 ) {
                     if (!activateOverlaySafely(startId)) return START_NOT_STICKY
                 } else {
-                    runCatching { promoteToForeground() }
-                        .onFailure { Log.e(TAG, "Unable to keep idle controls service in foreground", it) }
+                    if (!promoteToForegroundSafely(startId)) return START_NOT_STICKY
                     hideControls()
                 }
             }
@@ -159,9 +159,26 @@ class IdleFloatingControlsService : Service() {
             Settings.canDrawOverlays(this)
     }
 
-    private fun activateOverlaySafely(startId: Int): Boolean {
+    private fun promoteToForegroundSafely(startId: Int): Boolean {
         return try {
             promoteToForeground()
+            true
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to promote idle floating controls to foreground", error)
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            stopSelf(startId)
+            Toast.makeText(
+                this,
+                "Floating controls could not start: ${error.message ?: error.javaClass.simpleName}",
+                Toast.LENGTH_LONG
+            ).show()
+            false
+        }
+    }
+
+    private fun activateOverlaySafely(startId: Int): Boolean {
+        if (!promoteToForegroundSafely(startId)) return false
+        return try {
             showControls()
             true
         } catch (error: Exception) {
