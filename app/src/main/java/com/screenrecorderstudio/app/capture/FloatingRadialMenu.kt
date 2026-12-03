@@ -2,7 +2,6 @@ package com.screenrecorderstudio.app.capture
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
@@ -112,14 +111,6 @@ fun FloatingRadialMenu(
             easing = androidx.compose.animation.core.FastOutSlowInEasing
         ),
         label = "floatingMenuProgress"
-    )
-    val launcherSize by animateDpAsState(
-        targetValue = if (expanded) 44.dp else 40.dp,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "floatingLauncherSize"
     )
     LaunchedEffect(progress, pendingDockAfterCollapse) {
         if (pendingDockAfterCollapse && !expanded && progress <= 0.001f) {
@@ -233,7 +224,7 @@ fun FloatingRadialMenu(
             Surface(
                 modifier = Modifier
                     .align(edgeAlignment)
-                    .size(launcherSize)
+                    .size(40.dp)
                     .graphicsLayer {
                         scaleX = dragScale
                         scaleY = dragScale
