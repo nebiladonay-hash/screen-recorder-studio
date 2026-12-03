@@ -36,7 +36,7 @@ internal object EncoderSizePolicy {
     fun fallbackSizes(width: Int, height: Int, widthAlignment: Int, heightAlignment: Int): List<Pair<Int, Int>> {
         require(width > 0 && height > 0)
         val scales = doubleArrayOf(1.0, 0.98, 0.95, 0.90, 0.85, 0.80, 0.75, 0.70, 0.65, 0.60, 0.55, 0.50, 0.45, 0.40, 0.33, 0.25)
-        return scales.mapNotNull { scale ->
+        return scales.map { scale ->
             alignedRequestedSize(
                 (width * scale).toInt().coerceAtLeast(2),
                 (height * scale).toInt().coerceAtLeast(2),
@@ -44,7 +44,9 @@ internal object EncoderSizePolicy {
                 heightAlignment,
                 tolerance = 0.02
             )
-        }.distinct().sortedByDescending { it.first.toLong() * it.second.toLong() }
+        }.filterNotNull()
+            .distinct()
+            .sortedByDescending { candidate -> candidate.first.toLong() * candidate.second.toLong() }
     }
 
     /** Lower frame rates are a last-resort adaptation, never the first response. */

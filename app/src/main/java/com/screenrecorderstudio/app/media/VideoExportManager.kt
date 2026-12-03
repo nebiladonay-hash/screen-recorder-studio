@@ -81,7 +81,9 @@ internal class VideoExportManager(
                 Presentation.LAYOUT_SCALE_TO_FIT
             )
             if (watermarkEnabled) {
-                videoEffects += OverlayEffect(listOf(BrandWatermarkOverlay()))
+                videoEffects += OverlayEffect(
+                    listOf<androidx.media3.effect.TextureOverlay>(BrandWatermarkOverlay())
+                )
             }
             val edited = EditedMediaItem.Builder(input)
                 .setEffects(
