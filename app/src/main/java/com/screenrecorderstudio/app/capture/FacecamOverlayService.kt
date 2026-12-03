@@ -12,7 +12,9 @@ import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.graphics.SurfaceTexture
 import android.graphics.drawable.GradientDrawable
+import android.hardware.display.DisplayManager
 import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
@@ -21,6 +23,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
@@ -40,6 +43,17 @@ import com.screenrecorderstudio.app.R
 /** Front-camera preview bubble that can be placed over the screen being recorded. */
 class FacecamOverlayService : Service() {
     private val main = Handler(Looper.getMainLooper())
+    private val displayManager by lazy { getSystemService(DisplayManager::class.java) }
+    private var displayListenerRegistered = false
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId == Display.DEFAULT_DISPLAY) {
+                textureView?.post { applyPreviewTransform() }
+            }
+        }
+    }
     private val cameraManager by lazy { getSystemService(CameraManager::class.java) }
     private val windowManager by lazy { getSystemService(WindowManager::class.java) }
     private var cameraDevice: CameraDevice? = null
@@ -57,6 +71,8 @@ class FacecamOverlayService : Service() {
     private var dragWindowY = 0
     private var previewBufferWidth = 0
     private var previewBufferHeight = 0
+    private var previewSensorOrientationDegrees = 0
+    private var previewLensFacing = CameraCharacteristics.LENS_FACING_FRONT
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -211,13 +227,16 @@ class FacecamOverlayService : Service() {
         rootView = root
         windowParams = params
         windowManager.addView(root, params)
+        registerDisplayListener()
         attached = true
         sendFacecamState(true)
         texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
                 cameraId?.let { openCamera(it) }
             }
-            override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) = Unit
+            override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+                preview.post { applyPreviewTransform() }
+            }
             override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean = true
             override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
         }
@@ -254,7 +273,10 @@ class FacecamOverlayService : Service() {
         val preview = textureView ?: return
         val surfaceTexture = preview.surfaceTexture ?: return
         val characteristics = cameraManager.getCameraCharacteristics(camera.id)
-        val map = characteristics.get(android.hardware.camera2.CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+        previewSensorOrientationDegrees = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
+        previewLensFacing = characteristics.get(CameraCharacteristics.LENS_FACING)
+            ?: CameraCharacteristics.LENS_FACING_FRONT
+        val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         val size = choosePreviewSize(map)
         surfaceTexture.setDefaultBufferSize(size.first, size.second)
         previewBufferWidth = size.first
@@ -318,21 +340,43 @@ class FacecamOverlayService : Service() {
         return selected.width to selected.height
     }
 
+    @Suppress("DEPRECATION")
     private fun applyPreviewTransform() {
         val preview = textureView ?: return
         val viewWidth = preview.width.toFloat()
         val viewHeight = preview.height.toFloat()
         if (viewWidth <= 0f || viewHeight <= 0f || previewBufferWidth <= 0 || previewBufferHeight <= 0) return
 
-        // Fill the entire overlay at every user-selected size. Circle and rectangle
-        // both use center-crop so the preview never exposes letterboxing.
-        val bufferAspect = previewBufferWidth.toFloat() / previewBufferHeight.toFloat()
-        val viewAspect = viewWidth / viewHeight
-        val scaleX = if (bufferAspect > viewAspect) bufferAspect / viewAspect else 1f
-        val scaleY = if (bufferAspect < viewAspect) viewAspect / bufferAspect else 1f
+        // TextureView already accounts for the camera sensor orientation. Apply the
+        // remaining display rotation and the orientation-aware center-crop scaling.
+        val displayRotationDegrees = windowManager.defaultDisplay.rotation * 90
+        val transform = FacecamPreviewTransformPolicy.calculate(
+            viewWidth = viewWidth,
+            viewHeight = viewHeight,
+            bufferWidth = previewBufferWidth,
+            bufferHeight = previewBufferHeight,
+            sensorOrientationDegrees = previewSensorOrientationDegrees,
+            displayRotationDegrees = displayRotationDegrees,
+            isFrontFacing = previewLensFacing == CameraCharacteristics.LENS_FACING_FRONT
+        )
+        val centerX = viewWidth / 2f
+        val centerY = viewHeight / 2f
         preview.setTransform(Matrix().apply {
-            setScale(scaleX, scaleY, viewWidth / 2f, viewHeight / 2f)
+            setScale(transform.scaleX, transform.scaleY, centerX, centerY)
+            postRotate(-transform.displayRotationDegrees.toFloat(), centerX, centerY)
         })
+    }
+
+    private fun registerDisplayListener() {
+        if (displayListenerRegistered) return
+        displayManager.registerDisplayListener(displayListener, main)
+        displayListenerRegistered = true
+    }
+
+    private fun unregisterDisplayListener() {
+        if (!displayListenerRegistered) return
+        runCatching { displayManager.unregisterDisplayListener(displayListener) }
+        displayListenerRegistered = false
     }
 
     private fun resizeFacecam(scaleFactor: Float) {
@@ -373,6 +417,7 @@ class FacecamOverlayService : Service() {
     }
 
     private fun releasePreviewAndWindow() {
+        unregisterDisplayListener()
         runCatching { captureSession?.stopRepeating() }
         runCatching { captureSession?.close() }
         captureSession = null
@@ -386,6 +431,8 @@ class FacecamOverlayService : Service() {
         windowParams = null
         previewBufferWidth = 0
         previewBufferHeight = 0
+        previewSensorOrientationDegrees = 0
+        previewLensFacing = CameraCharacteristics.LENS_FACING_FRONT
         attached = false
         cameraId = null
     }
