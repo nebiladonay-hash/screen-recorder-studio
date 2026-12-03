@@ -484,8 +484,10 @@ class ScreenCaptureService : Service() {
     }
 
     private fun showFloatingControlsIfAllowed() {
-        if (engine == null || overlayDismissed || !getSharedPreferences(PREFERENCES, MODE_PRIVATE)
-                .getBoolean(KEY_FLOATING_CONTROLS, false)) return
+        // Once the user has granted overlay permission, always show the recording
+        // toolbar for an active capture. The idle-bubble preference must not hide
+        // recording controls; the user can still remove this toolbar during a session.
+        if (engine == null || overlayDismissed) return
         if (!Settings.canDrawOverlays(this)) {
             sendCaptureError("Floating controls are enabled, but Android's Display over other apps permission is off.")
             return
