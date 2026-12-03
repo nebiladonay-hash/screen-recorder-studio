@@ -50,11 +50,20 @@ class ScreenCaptureService : Service() {
     private var totalPausedMs = 0L
     private val markerOffsetsMs = mutableListOf<Long>()
     private var screenOffReceiverRegistered = false
+    private var facecamStateReceiverRegistered = false
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_SCREEN_OFF && engine != null && !shuttingDown) {
                 stopCapture()
             }
+        }
+    }
+    private val facecamStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != FacecamOverlayService.ACTION_STATE_CHANGED) return
+            floatingControls?.setFacecamEnabled(
+                intent.getBooleanExtra(FacecamOverlayService.EXTRA_ACTIVE, false)
+            )
         }
     }
     private var floatingControls: FloatingControlsController? = null
@@ -97,6 +106,13 @@ class ScreenCaptureService : Service() {
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
         screenOffReceiverRegistered = true
+        ContextCompat.registerReceiver(
+            this,
+            facecamStateReceiver,
+            IntentFilter(FacecamOverlayService.ACTION_STATE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        facecamStateReceiverRegistered = true
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -539,6 +555,7 @@ class ScreenCaptureService : Service() {
                 val shape = FacecamOptionsPolicy.normalizeShape(requestedShape)
                 val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
                 preferences.edit().putString("facecam_shape", shape).apply()
+                floatingControls?.setFacecamShape(shape)
                 if (preferences.getBoolean("facecam_enabled", false)) {
                     runCatching {
                         ContextCompat.startForegroundService(
@@ -782,6 +799,10 @@ class ScreenCaptureService : Service() {
         if (screenOffReceiverRegistered) {
             runCatching { unregisterReceiver(screenOffReceiver) }
             screenOffReceiverRegistered = false
+        }
+        if (facecamStateReceiverRegistered) {
+            runCatching { unregisterReceiver(facecamStateReceiver) }
+            facecamStateReceiverRegistered = false
         }
         floatingControls?.hide()
         floatingControls = null
