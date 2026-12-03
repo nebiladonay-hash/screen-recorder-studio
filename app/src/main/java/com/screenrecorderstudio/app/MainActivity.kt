@@ -221,6 +221,7 @@ class MainActivity : ComponentActivity() {
                 VerticalExportService.ACTION_COMPLETED -> {
                     exportInProgress.value = false
                     exportProgress.value = 100
+                    val output = intent.getStringExtra(VerticalExportService.EXTRA_OUTPUT_URI)
                     if (output?.contains("ScreenExport_") == true) {
                         Toast.makeText(
                             this@MainActivity,
