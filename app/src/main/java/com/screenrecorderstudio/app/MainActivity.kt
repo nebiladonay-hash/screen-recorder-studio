@@ -1148,10 +1148,9 @@ private fun RecorderHome(
     var pendingRewardAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     fun requestFeatureUnlock(feature: RewardFeature, onUnlocked: () -> Unit) {
-        val exportFeature = feature == RewardFeature.VIDEO_EXPORT || feature == RewardFeature.GIF_EXPORT
         // Keep local MP4/GIF export usable while production ads are disabled
         // until real publisher IDs and UMP consent are configured.
-        if (exportFeature && !BuildConfig.ADMOB_ENABLED) {
+        if (RewardFallbackPolicy.canBypassWhenAdsDisabled(feature, BuildConfig.ADMOB_ENABLED)) {
             onUnlocked()
             return
         }
@@ -2237,7 +2236,7 @@ private fun RecorderHome(
         RewardWallBottomSheet(
             feature = feature,
             status = rewardWallStatus,
-            canContinueWithoutAd = feature == RewardFeature.VIDEO_EXPORT || feature == RewardFeature.GIF_EXPORT,
+            canContinueWithoutAd = RewardFallbackPolicy.canContinueWithoutAd(feature),
             onContinueWithoutAd = {
                 val action = pendingRewardAction
                 pendingRewardAction = null
