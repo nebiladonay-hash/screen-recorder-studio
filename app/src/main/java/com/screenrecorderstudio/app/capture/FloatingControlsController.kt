@@ -69,7 +69,7 @@ class FloatingControlsController(
     private val onDrawScreen: () -> Unit = {},
     private val onFacecamToggle: () -> Unit = {},
     private val facecamEnabled: Boolean = false,
-    private val facecamShape: String = FacecamOptionsPolicy.RECTANGLE,
+    private val facecamShape: String = FacecamOptionsPolicy.CIRCLE,
     private val onFacecamShapeChanged: (String) -> Unit = {},
     private val onMark: () -> Unit,
     private val onStop: () -> Unit,
