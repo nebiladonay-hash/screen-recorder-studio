@@ -34,6 +34,25 @@ class CaptureQualityPolicyTest {
     }
 
     @Test
+    fun 2kUsesQhdDimensionsAndIsAvailableBelowThe4kTier() {
+        assertEquals(1440, CaptureQualityPolicy.maxShortSide("2k", false, false))
+        assertEquals(3200, CaptureQualityPolicy.maxLongSide("2k", false, false))
+        assertEquals(setOf("auto", "480", "720", "1080", "2k"), CaptureQualityPolicy.availableQualityModes(false))
+        assertEquals(setOf("auto", "480", "720", "1080", "2k", "4k"), CaptureQualityPolicy.availableQualityModes(true))
+    }
+
+    @Test
+    fun automaticBitrateIncreasesWithSelectedCaptureResolution() {
+        val bitrate720 = CaptureQualityPolicy.bitrate(720, 1600, 30, "auto")
+        val bitrate1080 = CaptureQualityPolicy.bitrate(1080, 2400, 30, "auto")
+        val bitrate2k = CaptureQualityPolicy.bitrate(1440, 3200, 30, "auto")
+        val bitrate4k = CaptureQualityPolicy.bitrate(2160, 4800, 30, "auto")
+        assertTrue(bitrate720 < bitrate1080)
+        assertTrue(bitrate1080 < bitrate2k)
+        assertTrue(bitrate2k < bitrate4k)
+    }
+
+    @Test
     fun presets480And4kRespectDeviceLimits() {
         assertEquals(480, CaptureQualityPolicy.maxShortSide("480", false, false))
         assertEquals(2160, CaptureQualityPolicy.maxShortSide("4k", false, false))
