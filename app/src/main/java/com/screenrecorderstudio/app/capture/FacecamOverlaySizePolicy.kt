@@ -25,7 +25,7 @@ internal object FacecamOverlaySizePolicy {
         }
 
     fun centeredOffset(currentOffset: Int, oldSizePx: Int, newSizePx: Int): Int =
-        currentOffset + (newSizePx - oldSizePx) / 2
+        currentOffset - (newSizePx - oldSizePx) / 2
 
     fun widthDp(widthPx: Int, density: Float): Int {
         if (widthPx <= 0 || density <= 0f) return DEFAULT_WIDTH_DP
