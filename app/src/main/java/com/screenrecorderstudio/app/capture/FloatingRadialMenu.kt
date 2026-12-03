@@ -2,7 +2,6 @@ package com.screenrecorderstudio.app.capture
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
@@ -58,6 +57,7 @@ private val ActionSurface = Color(0xFF38383D)
 @Composable
 fun FloatingRadialMenu(
     recording: Boolean,
+    dockLeft: Boolean = false,
     paused: Boolean,
     microphoneAvailable: Boolean,
     microphoneMuted: Boolean,
@@ -94,6 +94,8 @@ fun FloatingRadialMenu(
     var dragging by remember { mutableStateOf(false) }
     var pendingDockAfterCollapse by remember { mutableStateOf(false) }
     var facecamOptionsExpanded by remember { mutableStateOf(false) }
+    val edgeAlignment = if (dockLeft) Alignment.CenterStart else Alignment.CenterEnd
+    val inwardOffset = if (dockLeft) 64.dp else (-64).dp
     val dragScale by animateFloatAsState(
         targetValue = if (dragging) 1.12f else 1f,
         animationSpec = spring(
@@ -110,22 +112,14 @@ fun FloatingRadialMenu(
         ),
         label = "floatingMenuProgress"
     )
-    val launcherSize by animateDpAsState(
-        targetValue = if (expanded) 44.dp else 40.dp,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "floatingLauncherSize"
-    )
     LaunchedEffect(progress, pendingDockAfterCollapse) {
         if (pendingDockAfterCollapse && !expanded && progress <= 0.001f) {
             pendingDockAfterCollapse = false
             onDragEnd()
         }
     }
-    // Keep overlay bounds stable during transitions. Animate content, not the Android window.
-    // Per-frame WRAP_CONTENT changes trigger WindowManager relayouts and cause visible jitter.
+    // The compact launcher stays edge-anchored; only the action fan changes the window bounds.
+    // Its origin is adjusted with the measured size delta so the button itself does not jump.
     val containerWidth = if (recording) 188.dp else if (expanded) 180.dp else 48.dp
     val containerHeight = if (recording) 44.dp else if (expanded) 156.dp else 48.dp
 
@@ -180,7 +174,8 @@ fun FloatingRadialMenu(
         if (!recording) {
             // Keep only the three frequent idle actions: screenshot, record and library.
             RadialAction(
-                offsetX = (-64).dp,
+                alignment = edgeAlignment,
+                offsetX = inwardOffset,
                 offsetY = (-48).dp,
                 progress = progress,
                 description = "Take screenshot",
@@ -191,8 +186,9 @@ fun FloatingRadialMenu(
                 onScreenshot()
             }
             RadialAction(
-                offsetX = 0.dp,
-                offsetY = (-58).dp,
+                alignment = edgeAlignment,
+                offsetX = inwardOffset,
+                offsetY = 0.dp,
                 progress = progress,
                 description = "Start screen recording",
                 icon = Icons.Filled.Videocam,
@@ -202,8 +198,9 @@ fun FloatingRadialMenu(
                 onStartRecordingWithDelay(0)
             }
             RadialAction(
-                offsetX = 64.dp,
-                offsetY = (-48).dp,
+                alignment = edgeAlignment,
+                offsetX = inwardOffset,
+                offsetY = 48.dp,
                 progress = progress,
                 description = "Open recording library",
                 icon = Icons.Filled.VideoLibrary,
@@ -213,8 +210,9 @@ fun FloatingRadialMenu(
                 onOpenLibrary()
             }
             RadialAction(
+                alignment = edgeAlignment,
                 offsetX = 0.dp,
-                offsetY = 54.dp,
+                offsetY = 52.dp,
                 progress = progress,
                 description = "Draw on screen",
                 icon = Icons.Filled.Brush,
@@ -225,8 +223,8 @@ fun FloatingRadialMenu(
             }
             Surface(
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(launcherSize)
+                    .align(edgeAlignment)
+                    .size(40.dp)
                     .graphicsLayer {
                         scaleX = dragScale
                         scaleY = dragScale
@@ -377,6 +375,7 @@ private fun CompactControl(
 
 @Composable
 private fun BoxScope.RadialAction(
+    alignment: Alignment = Alignment.Center,
     offsetX: Dp,
     offsetY: Dp,
     progress: Float,
@@ -388,7 +387,7 @@ private fun BoxScope.RadialAction(
 ) {
     Surface(
         modifier = Modifier
-            .align(Alignment.Center)
+            .align(alignment)
             .offset(x = offsetX * progress, y = offsetY * progress)
             .graphicsLayer {
                 alpha = progress

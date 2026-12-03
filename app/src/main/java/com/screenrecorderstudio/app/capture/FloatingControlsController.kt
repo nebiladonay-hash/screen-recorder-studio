@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
 import android.util.Log
@@ -106,6 +107,9 @@ class FloatingControlsController(
     private var pendingDragY = 0
     private var dragFrameScheduled = false
     private var snapAnimator: ValueAnimator? = null
+    private var collapsedAnchorX: Int? = null
+    private var collapsedAnchorY: Int? = null
+    private var dockLeftState by mutableStateOf(false)
     private val dragFrameCallback = Choreographer.FrameCallback { applyPendingDrag() }
     private val configurationCallbacks = object : ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) {
@@ -123,9 +127,10 @@ class FloatingControlsController(
         }
 
         val owner = OverlayLifecycleOwner()
+        dockLeftState = appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_SNAP_LEFT, false)
         val overlay = ComposeView(appContext).apply {
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            background = null
+            background = ColorDrawable(android.graphics.Color.TRANSPARENT)
             clipToOutline = false
             clipChildren = false
             clipToPadding = false
@@ -135,6 +140,7 @@ class FloatingControlsController(
             setContent {
                 FloatingRadialMenu(
                     recording = recording,
+                    dockLeft = dockLeftState,
                     paused = pausedState,
                     microphoneAvailable = microphoneAvailable,
                     microphoneMuted = microphoneMutedState,
@@ -179,6 +185,8 @@ class FloatingControlsController(
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
+            dimAmount = 0f
+            flags = flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND.inv()
             x = safeBounds().left + dp(8)
             y = safeBounds().top + dp(168)
         }
@@ -237,6 +245,8 @@ class FloatingControlsController(
         dragFrameScheduled = false
         pendingDragX = 0
         pendingDragY = 0
+        collapsedAnchorX = null
+        collapsedAnchorY = null
         hideDismissTarget()
         if (configurationCallbacksRegistered) {
             runCatching { appContext.unregisterComponentCallbacks(configurationCallbacks) }
@@ -285,10 +295,37 @@ class FloatingControlsController(
         // redundant WindowManager updates, which can make the overlay shimmer.
         if (width == overlayWidthPx && height == overlayHeightPx) return
 
-        // Preserve the launcher centre while the idle fan expands/collapses.
+        // Keep the compact launcher at the same screen coordinate while the
+        // menu grows inward from its saved edge. Remember its collapsed origin
+        // so an inset clamp cannot permanently shift the next collapse.
         if (overlayWidthPx > 0 && overlayHeightPx > 0) {
-            layout.x -= (width - overlayWidthPx) / 2
-            layout.y -= (height - overlayHeightPx) / 2
+            val compactSize = dp(48)
+            val wasExpanded = overlayWidthPx > compactSize || overlayHeightPx > compactSize
+            val isExpanded = width > compactSize || height > compactSize
+            val dockLeft = appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_SNAP_LEFT, false)
+            if (!wasExpanded && isExpanded) {
+                collapsedAnchorX = layout.x
+                collapsedAnchorY = layout.y
+            }
+            if (wasExpanded && !isExpanded) {
+                layout.x = collapsedAnchorX ?: layout.x
+                layout.y = collapsedAnchorY ?: layout.y
+                collapsedAnchorX = null
+                collapsedAnchorY = null
+            } else {
+                val origin = FloatingOverlayAnchorPolicy.resizedOrigin(
+                    currentX = layout.x,
+                    currentY = layout.y,
+                    oldWidth = overlayWidthPx,
+                    oldHeight = overlayHeightPx,
+                    newWidth = width,
+                    newHeight = height,
+                    dockLeft = dockLeft
+                )
+                layout.x = origin.x
+                layout.y = origin.y
+            }
         }
         overlayWidthPx = width
         overlayHeightPx = height
@@ -433,6 +470,7 @@ class FloatingControlsController(
                         .putBoolean(KEY_SNAP_LEFT, snapLeft)
                         .putFloat(KEY_VERTICAL_FRACTION, verticalFraction)
                         .apply()
+                    dockLeftState = snapLeft
                     snapAnimator = null
                 }
             })
@@ -469,9 +507,15 @@ class FloatingControlsController(
         if (deltaX == 0 && deltaY == 0) return
         val width = current.width.takeIf { it > 0 } ?: overlayWidthPx.takeIf { it > 0 } ?: dp(48)
         val height = current.height.takeIf { it > 0 } ?: overlayHeightPx.takeIf { it > 0 } ?: dp(48)
+        val previousX = layout.x
+        val previousY = layout.y
         layout.x += deltaX
         layout.y += deltaY
         clampPosition(layout, width, height)
+        val appliedX = layout.x - previousX
+        val appliedY = layout.y - previousY
+        collapsedAnchorX = collapsedAnchorX?.plus(appliedX)
+        collapsedAnchorY = collapsedAnchorY?.plus(appliedY)
         runCatching { windowManager.updateViewLayout(current, layout) }
             .onFailure { Log.w(TAG, "Unable to reposition floating controls (${it.javaClass.simpleName})") }
         if (dismissTarget != null) {
