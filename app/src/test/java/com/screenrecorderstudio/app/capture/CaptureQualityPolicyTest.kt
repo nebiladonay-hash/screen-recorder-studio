@@ -67,8 +67,12 @@ class CaptureQualityPolicyTest {
         )
         assertEquals(1600, CaptureQualityPolicy.maxLongSide("720", false, false))
         assertEquals(2400, CaptureQualityPolicy.maxLongSide("1080", false, false))
-        assertEquals(720, CaptureQualityPolicy.maxShortSide("4k", true, false))
-        assertEquals(1600, CaptureQualityPolicy.maxLongSide("4k", true, false))
+        assertEquals(2160, CaptureQualityPolicy.maxShortSide("4k", true, false))
+        assertEquals(4800, CaptureQualityPolicy.maxLongSide("4k", true, false))
+        assertEquals(
+            "4K recording is temporarily unavailable because available memory is low. Close other apps and try again, or choose 1080p.",
+            CaptureQualityPolicy.unavailableReason("4k", true, false, 8L * 1024 * 1024 * 1024)
+        )
     }
 
     @Test
