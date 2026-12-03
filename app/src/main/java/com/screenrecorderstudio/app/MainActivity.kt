@@ -2093,7 +2093,7 @@ private fun RecorderHome(
                                     Spacer(Modifier.width(8.dp))
                                     Text(if (liveCaptionsEnabled) "Disable live captions" else "Enable live captions")
                                 }
-remove Live & Assist selector                                if (liveStreamError != null) {
+                                if (liveStreamError != null) {
                                     Text(liveStreamError, color = colors.error, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
