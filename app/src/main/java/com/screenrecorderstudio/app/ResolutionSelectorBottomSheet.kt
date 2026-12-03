@@ -66,7 +66,7 @@ internal fun ResolutionSelectorBottomSheet(
                 color = MaterialTheme.colorScheme.outlineVariant
             )
             ResolutionOption("1080p", "Full HD · 2.25× the pixel detail of 720p", "1080", selectedMode, false, onSelect)
-            ResolutionOption("2K", "QHD · 1.8× the pixel count of Full HD · device encoder required", "2k", selectedMode, false, onSelect)
+            ResolutionOption("2K", "QHD · 1.8× the pixels of Full HD · may upscale, so source detail is unchanged", "2k", selectedMode, false, onSelect)
             ResolutionOption("4K", if (canSelect4k) "UHD · 2.25× the pixel count of QHD · unlock with a short video" else "Unavailable: this device needs at least 8 GB RAM and sufficient thermal headroom", "4k", selectedMode, true, onSelect, enabled = canSelect4k)
             Spacer(Modifier.size(8.dp))
         }
