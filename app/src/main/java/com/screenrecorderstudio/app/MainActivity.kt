@@ -580,6 +580,9 @@ class MainActivity : ComponentActivity() {
             // Start it here exactly once, after Android has delivered the permission result.
             showIdleFloatingControls()
         }
+        // For an ordinary Activity resume the service was already activated by onStart
+        // (or it remained alive while this Activity was merely paused). Do not issue a
+        // second foreground-service start here; only permission return starts it above.
         if (pendingTouchIndicatorsPermission || pendingOrientationLockPermission) {
             val enableTouches = pendingTouchIndicatorsPermission
             val enableOrientation = pendingOrientationLockPermission
