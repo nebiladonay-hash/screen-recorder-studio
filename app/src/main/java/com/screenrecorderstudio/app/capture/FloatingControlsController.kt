@@ -197,7 +197,7 @@ class FloatingControlsController(
             appContext.registerComponentCallbacks(configurationCallbacks)
             configurationCallbacksRegistered = true
             window = overlay
-            overlay.alpha = if (recording) 0.84f else 1f
+            overlay.alpha = 1f
             params = layout
             lifecycleOwner = owner
             overlay.post { restorePositionAndClamp() }
@@ -329,20 +329,12 @@ class FloatingControlsController(
         }
         overlayWidthPx = width
         overlayHeightPx = height
-        clampPosition(layout, width, height)
-
-        // The compact bubble rests slightly dimmed; expanding brings it to full opacity.
-        // Recording controls remain dimmer so they stay unobtrusive over captured content.
-        val restingAlpha = when {
-            recording -> 0.84f
-            width <= dp(48) && height <= dp(48) -> 0.88f
-            else -> 1f
+        // Keep the compact launcher anchored while its action fan expands.
+        // Clamping the expanded window vertically used to pull the launcher inward.
+        // Only the compact state is clamped; the expanded fan may be partially clipped.
+        if (width <= dp(48) && height <= dp(48)) {
+            clampPosition(layout, width, height)
         }
-        current.animate().cancel()
-        current.animate()
-            .alpha(restingAlpha)
-            .setDuration(180L)
-            .start()
 
         current.post {
             if (window === current && current.isAttachedToWindow) {
@@ -409,8 +401,7 @@ class FloatingControlsController(
         val bounds = safeBounds()
         val width = current.width.takeIf { it > 0 } ?: overlayWidthPx.takeIf { it > 0 } ?: dp(48)
         val height = current.height.takeIf { it > 0 } ?: overlayHeightPx.takeIf { it > 0 } ?: dp(48)
-        val centerX = layout.x + width / 2
-        val centerY = layout.y + height / 2
+        val (centerX, centerY) = launcherCenter(layout, width, height)
         val screen = appContext.resources.displayMetrics
         val targetCenterX = screen.widthPixels / 2.0
         val targetCenterY = (screen.heightPixels - dp(52) - dp(22)).toDouble()
@@ -440,8 +431,6 @@ class FloatingControlsController(
         val targetY = dockTarget.y
         val startX = layout.x
         val startY = layout.y
-        val restingAlpha = if (recording) 0.78f else 0.88f
-
         current.animate().cancel()
         snapAnimator?.cancel()
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -454,7 +443,6 @@ class FloatingControlsController(
                     .coerceIn(bounds.left, (bounds.right - width).coerceAtLeast(bounds.left))
                 layout.y = (startY + ((targetY - startY) * fraction).roundToInt())
                     .coerceIn(bounds.top, (bounds.bottom - height).coerceAtLeast(bounds.top))
-                current.alpha = 1f - ((1f - restingAlpha) * fraction.coerceIn(0f, 1f))
                 runCatching { windowManager.updateViewLayout(current, layout) }
             }
             addListener(object : AnimatorListenerAdapter() {
@@ -462,7 +450,6 @@ class FloatingControlsController(
                     if (snapAnimator !== animation || window !== current || !current.isAttachedToWindow) return
                     layout.x = targetX
                     layout.y = targetY
-                    current.alpha = restingAlpha
                     runCatching { windowManager.updateViewLayout(current, layout) }
                     val verticalRange = (bounds.height() - height).coerceAtLeast(1)
                     val verticalFraction = ((targetY - bounds.top).toFloat() / verticalRange).coerceIn(0f, 1f)
@@ -519,8 +506,16 @@ class FloatingControlsController(
         runCatching { windowManager.updateViewLayout(current, layout) }
             .onFailure { Log.w(TAG, "Unable to reposition floating controls (${it.javaClass.simpleName})") }
         if (dismissTarget != null) {
-            updateDismissTarget(layout.x + width / 2, layout.y + height / 2)
+            val (centerX, centerY) = launcherCenter(layout, width, height)
+            updateDismissTarget(centerX, centerY)
         }
+    }
+
+    private fun launcherCenter(layout: WindowManager.LayoutParams, width: Int, height: Int): Pair<Int, Int> {
+        val dockLeft = appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_SNAP_LEFT, false)
+        val centerX = if (dockLeft) layout.x + dp(24) else layout.x + width - dp(24)
+        return centerX to (layout.y + height / 2)
     }
 
     private fun safeBounds(): Rect {

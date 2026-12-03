@@ -1,10 +1,10 @@
 package com.screenrecorderstudio.app.capture
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -91,19 +91,10 @@ fun FloatingRadialMenu(
     onWindowSizeChanged: (width: Int, height: Int) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    var dragging by remember { mutableStateOf(false) }
     var pendingDockAfterCollapse by remember { mutableStateOf(false) }
     var facecamOptionsExpanded by remember { mutableStateOf(false) }
     val edgeAlignment = if (dockLeft) Alignment.CenterStart else Alignment.CenterEnd
     val inwardOffset = if (dockLeft) 64.dp else (-64).dp
-    val dragScale by animateFloatAsState(
-        targetValue = if (dragging) 1.12f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "floatingDragScale"
-    )
     val progress by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = tween(
@@ -130,11 +121,9 @@ fun FloatingRadialMenu(
             onDragStart = {
                 remainderX = 0f
                 remainderY = 0f
-                dragging = true
                 onDragStart()
             },
             onDragEnd = {
-                dragging = false
                 if (expanded) {
                     pendingDockAfterCollapse = true
                     expanded = false
@@ -143,7 +132,6 @@ fun FloatingRadialMenu(
                 }
             },
             onDragCancel = {
-                dragging = false
                 if (expanded) {
                     pendingDockAfterCollapse = true
                     expanded = false
@@ -168,6 +156,7 @@ fun FloatingRadialMenu(
     Box(
         modifier = Modifier
             .size(width = containerWidth, height = containerHeight)
+            .background(Color.Transparent)
             .onSizeChanged { onWindowSizeChanged(it.width, it.height) },
         contentAlignment = Alignment.Center
     ) {
@@ -225,18 +214,17 @@ fun FloatingRadialMenu(
                 modifier = Modifier
                     .align(edgeAlignment)
                     .size(40.dp)
-                    .graphicsLayer {
-                        scaleX = dragScale
-                        scaleY = dragScale
-                    }
                     .then(dragModifier)
-                    .clickable { expanded = !expanded }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { expanded = !expanded }
                     .semantics {
                         contentDescription = if (expanded) "Collapse floating controls" else "Expand floating controls"
                     },
                 shape = CircleShape,
                 color = RecordRed.copy(alpha = if (expanded) 1f else 0.72f),
-                shadowElevation = if (expanded) 7.dp else 2.dp,
+                shadowElevation = 0.dp,
                 tonalElevation = 0.dp
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -253,10 +241,6 @@ fun FloatingRadialMenu(
             Surface(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .graphicsLayer {
-                        scaleX = dragScale
-                        scaleY = dragScale
-                    }
                     .then(dragModifier)
                     .semantics { contentDescription = "Recording controls" },
                 shape = RoundedCornerShape(24.dp),

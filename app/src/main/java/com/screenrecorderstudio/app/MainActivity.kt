@@ -392,16 +392,11 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         val overlayPreferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
         overlayPreferences.edit().putBoolean("floating_controls_activity_visible", false).apply()
-        val capturePermissionPending = overlayPreferences.getBoolean("capture_permission_pending", false)
-        val overlayEnabled = overlayPreferences.getBoolean("floating_controls_enabled", false) &&
-            !overlayPreferences.getBoolean("floating_controls_hidden_for_session", false) &&
-            Settings.canDrawOverlays(this)
-        if (overlayEnabled && !capturePermissionPending && !captureActive.value && !captureStopping.value) {
-            startService(
-                Intent(this, IdleFloatingControlsService::class.java)
-                    .setAction(IdleFloatingControlsService.ACTION_ACTIVITY_HIDDEN)
-            )
-        }
+        // The idle overlay service is already promoted while the Activity is visible.
+        // Starting another service from onStop can violate Android 12+ background-start
+        // restrictions, including return from system permission Settings.
+        // The existing service owns the overlay; onStart/onResume reactivate it.
+        overlayPreferences.edit().putBoolean("floating_controls_activity_visible", false).apply()
         runCatching { unregisterReceiver(captureStateReceiver) }
         runCatching { unregisterReceiver(exportStateReceiver) }
         runCatching { unregisterReceiver(liveStreamStateReceiver) }
@@ -1965,7 +1960,7 @@ private fun RecorderHome(
                                 }
                                 Box {
                                     IconButton(
-                                        onClick = { showFacecamOptions = true },
+                                        onClick = { showFacecamOptions = !showFacecamOptions },
                                         enabled = !recordingStopping && !exportInProgress,
                                         modifier = Modifier.size(48.dp)
                                     ) {

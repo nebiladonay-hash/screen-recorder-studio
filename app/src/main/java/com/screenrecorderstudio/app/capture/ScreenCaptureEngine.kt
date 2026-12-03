@@ -575,14 +575,12 @@ class ScreenCaptureEngine(
         )?.let { error(it) }
         val maxShortSide = CaptureQualityPolicy.maxShortSide(qualityMode)
         val maxLongSide = CaptureQualityPolicy.maxLongSide(qualityMode)
+        // Never manufacture 2K/4K by upscaling a lower-resolution physical display.
+        // Hardware encoder selection below may reduce this size further when needed.
         val dimensions = CaptureSizePolicy.fit(
             metrics.widthPixels, metrics.heightPixels, maxShortSide, maxLongSide,
-            allowUpscale = qualityMode == "2k" || qualityMode == "4k"
+            allowUpscale = false
         )
-        CaptureQualityPolicy.nativeResolutionUnavailableReason(
-            qualityMode,
-            minOf(dimensions.width, dimensions.height)
-        )?.let { error(it) }
         return dimensions.width to dimensions.height
     }
 
@@ -620,21 +618,27 @@ class ScreenCaptureEngine(
         }
 
         val candidates = mutableListOf<EncoderConfig>()
+        val frameRates = EncoderSizePolicy.fallbackFrameRates(requestedFrameRate)
         for (encoder in hardwareEncoders) {
-            val aligned = EncoderSizePolicy.alignedRequestedSize(
-                width,
-                height,
-                encoder.capabilities.widthAlignment,
-                encoder.capabilities.heightAlignment
-            ) ?: continue
-            val supported = runCatching {
-                encoder.capabilities.areSizeAndRateSupported(aligned.first, aligned.second, requestedFrameRate.toDouble())
-            }.getOrDefault(false)
-            if (supported) {
-                candidates += EncoderConfig(encoder.info.name, aligned.first, aligned.second, requestedFrameRate)
+            val sizes = EncoderSizePolicy.fallbackSizes(
+                width, height, encoder.capabilities.widthAlignment, encoder.capabilities.heightAlignment
+            )
+            for (fps in frameRates) {
+                for ((candidateWidth, candidateHeight) in sizes) {
+                    val supported = runCatching {
+                        encoder.capabilities.areSizeAndRateSupported(candidateWidth, candidateHeight, fps.toDouble())
+                    }.getOrDefault(false)
+                    if (supported) candidates += EncoderConfig(encoder.info.name, candidateWidth, candidateHeight, fps)
+                }
             }
         }
-        return candidates.distinctBy { "${it.codecName}:${it.width}x${it.height}@${it.frameRate}" }
+        // Prefer the requested FPS, then the largest supported aspect-preserving frame.
+        return candidates.distinctBy {
+            "${it.codecName}:${it.width}x${it.height}@${it.frameRate}"
+        }.sortedWith(
+            compareBy<EncoderConfig> { frameRates.indexOf(it.frameRate) }
+                .thenByDescending { it.width.toLong() * it.height.toLong() }
+        )
     }
 
     private fun bitrate(width: Int, height: Int): Int =

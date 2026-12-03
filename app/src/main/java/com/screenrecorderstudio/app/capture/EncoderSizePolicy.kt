@@ -11,8 +11,8 @@ internal object EncoderSizePolicy {
     }
 
     /**
-     * Returns only the encoder-aligned form of the requested dimensions.
-     * It never scales the selected preset down to a different quality tier.
+     * Returns the exact encoder-aligned form of the requested dimensions.
+     * Hardware selection separately walks progressively smaller, aspect-safe sizes.
      */
     fun alignedRequestedSize(
         width: Int,
@@ -29,7 +29,32 @@ internal object EncoderSizePolicy {
         return alignedWidth to alignedHeight
     }
 
-    /** Reject materially distorted downscaled candidates; the explicit safe fallback is separate. */
+    /**
+     * Candidate sizes are ordered from closest to requested to smallest. Dimensions only
+     * decrease and aspect ratio is retained within encoder alignment tolerance.
+     */
+    fun fallbackSizes(width: Int, height: Int, widthAlignment: Int, heightAlignment: Int): List<Pair<Int, Int>> {
+        require(width > 0 && height > 0)
+        val scales = doubleArrayOf(1.0, 0.98, 0.95, 0.90, 0.85, 0.80, 0.75, 0.70, 0.65, 0.60, 0.55, 0.50, 0.45, 0.40, 0.33, 0.25)
+        return scales.mapNotNull { scale ->
+            alignedRequestedSize(
+                (width * scale).toInt().coerceAtLeast(2),
+                (height * scale).toInt().coerceAtLeast(2),
+                widthAlignment,
+                heightAlignment,
+                tolerance = 0.02
+            )
+        }.distinct().sortedByDescending { it.first.toLong() * it.second.toLong() }
+    }
+
+    /** Lower frame rates are a last-resort adaptation, never the first response. */
+    fun fallbackFrameRates(requestedFrameRate: Int): List<Int> = when (requestedFrameRate) {
+        60 -> listOf(60, 30, 24)
+        30 -> listOf(30, 24)
+        else -> listOf(24)
+    }
+
+    /** Reject materially distorted candidates. */
     fun preservesAspectRatio(
         sourceWidth: Int,
         sourceHeight: Int,
