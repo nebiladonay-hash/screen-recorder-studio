@@ -25,10 +25,10 @@ class EncoderSizePolicyTest {
     }
 
     @Test
-    fun enumeratesSmallerAspectPreservingFallbackSizesWhenExactAlignmentIsUnavailable() {
+    fun keepsExactAlignedSizeFirstThenEnumeratesSmallerAspectPreservingFallbacks() {
         val candidates = EncoderSizePolicy.fallbackSizes(720, 1600, 16, 16)
         assertTrue(candidates.isNotEmpty())
-        assertEquals(720 to 1584, candidates.first())
+        assertEquals(720 to 1600, candidates.first())
         assertTrue(candidates.any { it.first < 720 && it.second < 1584 })
         assertTrue(candidates.all {
             EncoderSizePolicy.preservesAspectRatio(720, 1600, it.first, it.second, 0.02)

@@ -214,6 +214,33 @@ jobs:
           ADMOB_REWARDED_AD_UNIT_ID_RELEASE: ${{ vars.ADMOB_REWARDED_AD_UNIT_ID_RELEASE }}
           ADMOB_ENABLE_IN_RELEASE: ${{ vars.ADMOB_ENABLE_IN_RELEASE }}
         run: gradle --no-daemon :app:assembleRelease
+      - name: Assemble signed release App Bundle
+        env:
+          ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+          PRIVACY_POLICY_URL_RELEASE: ${{ vars.PRIVACY_POLICY_URL_RELEASE }}
+          TERMS_OF_USE_URL_RELEASE: ${{ vars.TERMS_OF_USE_URL_RELEASE }}
+          STRIPE_PUBLISHABLE_KEY_RELEASE: ${{ vars.STRIPE_PUBLISHABLE_KEY_RELEASE }}
+          ADMOB_APP_ID_RELEASE: ${{ vars.ADMOB_APP_ID_RELEASE }}
+          ADMOB_REWARDED_AD_UNIT_ID_RELEASE: ${{ vars.ADMOB_REWARDED_AD_UNIT_ID_RELEASE }}
+          ADMOB_ENABLE_IN_RELEASE: ${{ vars.ADMOB_ENABLE_IN_RELEASE }}
+        run: gradle --no-daemon :app:bundleRelease
+      - name: Validate signed release APK and App Bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          AAB="app/build/outputs/bundle/release/app-release.aab"
+          BUNDLETOOL="$RUNNER_TEMP/bundletool-all-1.18.3.jar"
+          test -s "$APK"
+          test -s "$AAB"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+          jarsigner -verify -verbose -certs "$AAB" >/dev/null
+          test -s "$BUNDLETOOL"
+          java -jar "$BUNDLETOOL" validate --bundle="$AAB"
+          echo "Verified signed release APK and AAB."
+          ls -lh "$APK" "$AAB"
       - name: Run JVM unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
       - name: Run Android lint
@@ -239,5 +266,19 @@ jobs:
         with:
           name: screen-recorder-studio-debug-aab
           path: app/build/outputs/bundle/debug/app-debug.aab
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload signed release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen-recorder-studio-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload signed release App Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen-recorder-studio-release-aab
+          path: app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14

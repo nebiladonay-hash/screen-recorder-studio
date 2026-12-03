@@ -50,12 +50,15 @@ class IdleFloatingControlsService : Service() {
     private val overlayWatchdog = object : Runnable {
         override fun run() {
             val preferences = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-            if (preferences.getBoolean(KEY_ENABLED, false) &&
-                !preferences.getBoolean(KEY_HIDDEN_FOR_SESSION, false) &&
-                !preferences.getBoolean(KEY_CAPTURE_PERMISSION_PENDING, false) &&
-                Settings.canDrawOverlays(this@IdleFloatingControlsService)
-            ) {
+            val enabledForSession = preferences.getBoolean(KEY_ENABLED, false) &&
+                !preferences.getBoolean(KEY_HIDDEN_FOR_SESSION, false)
+            val permissionFlowPending = preferences.getBoolean(KEY_CAPTURE_PERMISSION_PENDING, false)
+            if (enabledForSession && !permissionFlowPending && Settings.canDrawOverlays(this@IdleFloatingControlsService)) {
                 if (controls?.isVisible() != true) showControls()
+            }
+            // Keep the watchdog armed while a transient permission flow is active. The
+            // next tick rechecks the gates and restores the launcher as soon as they clear.
+            if (enabledForSession) {
                 mainHandler.postDelayed(this, OVERLAY_WATCHDOG_INTERVAL_MS)
             }
         }
