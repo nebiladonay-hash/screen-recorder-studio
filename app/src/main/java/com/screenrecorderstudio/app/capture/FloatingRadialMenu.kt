@@ -118,8 +118,8 @@ fun FloatingRadialMenu(
             onDragEnd()
         }
     }
-    // Keep overlay bounds stable during transitions. Animate content, not the Android window.
-    // Per-frame WRAP_CONTENT changes trigger WindowManager relayouts and cause visible jitter.
+    // The compact launcher stays edge-anchored; only the action fan changes the window bounds.
+    // Its origin is adjusted with the measured size delta so the button itself does not jump.
     val containerWidth = if (recording) 188.dp else if (expanded) 180.dp else 48.dp
     val containerHeight = if (recording) 44.dp else if (expanded) 156.dp else 48.dp
 
