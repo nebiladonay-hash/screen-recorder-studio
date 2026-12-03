@@ -427,6 +427,10 @@ class VerticalExportService : Service() {
         exportManager = null
         gifExportManager?.cancel()
         gifExportManager = null
+        webpExportManager?.cancel()
+        webpExportManager = null
+        videoExportManager?.cancel()
+        videoExportManager = null
         finished = true
         publishState(false, lastProgress)
         publishFailure("Android stopped this export after its background processing time limit. Start the export again while the app is open.")
