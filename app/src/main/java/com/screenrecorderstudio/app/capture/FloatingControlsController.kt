@@ -105,6 +105,8 @@ class FloatingControlsController(
     private var configurationCallbacksRegistered = false
     private var pendingDragX = 0
     private var pendingDragY = 0
+    private var lastRawPointerX = 0
+    private var lastRawPointerY = 0
     private var dragFrameScheduled = false
     private var snapAnimator: ValueAnimator? = null
     private var collapsedAnchorX: Int? = null
@@ -260,11 +262,15 @@ class FloatingControlsController(
         lifecycleOwner = null
     }
 
-    private fun startDrag() {
+    private fun startDrag(localX: Float, localY: Float) {
         snapAnimator?.cancel()
         snapAnimator = null
         window?.animate()?.cancel()
         window?.alpha = 1f
+        params?.let { layout ->
+            lastRawPointerX = layout.x + localX.roundToInt()
+            lastRawPointerY = layout.y + localY.roundToInt()
+        }
         showDismissTarget()
     }
 
@@ -473,8 +479,18 @@ class FloatingControlsController(
         dismissTargetBackground = null
     }
 
-    private fun moveWindow(deltaX: Int, deltaY: Int) {
-        if (window == null || params == null) return
+    private fun moveWindow(localX: Float, localY: Float) {
+        if (window == null) return
+        val layout = params ?: return
+        // Reconstruct the pointer's screen coordinate from the current overlay origin.
+        // The origin changes during drag, so local deltas alone otherwise collapse to zero.
+        val rawX = layout.x + localX.roundToInt()
+        val rawY = layout.y + localY.roundToInt()
+        val deltaX = rawX - lastRawPointerX
+        val deltaY = rawY - lastRawPointerY
+        lastRawPointerX = rawX
+        lastRawPointerY = rawY
+        if (deltaX == 0 && deltaY == 0) return
         pendingDragX += deltaX
         pendingDragY += deltaY
         if (!dragFrameScheduled) {

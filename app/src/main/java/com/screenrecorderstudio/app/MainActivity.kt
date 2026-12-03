@@ -182,6 +182,7 @@ class MainActivity : ComponentActivity() {
     private val captureStopping = mutableStateOf(false)
     private val captureError = mutableStateOf<String?>(null)
     private val recordingElapsedMs = mutableStateOf(0L)
+    private val actualCaptureProfile = mutableStateOf("")
     private val floatingControlsEnabled = mutableStateOf(false)
     private val overlayPermissionDisclosure = mutableStateOf(false)
     private val microphoneEnabled = mutableStateOf(false)
@@ -299,6 +300,14 @@ class MainActivity : ComponentActivity() {
             capturePaused.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_PAUSED, false) ?: false
             captureStopping.value = nextStopping
             recordingElapsedMs.value = intent?.getLongExtra(ScreenCaptureService.EXTRA_ELAPSED_MS, 0L) ?: 0L
+            val outputWidth = intent?.getIntExtra(ScreenCaptureService.EXTRA_OUTPUT_WIDTH, 0) ?: 0
+            val outputHeight = intent?.getIntExtra(ScreenCaptureService.EXTRA_OUTPUT_HEIGHT, 0) ?: 0
+            val outputFps = intent?.getIntExtra(ScreenCaptureService.EXTRA_OUTPUT_FRAME_RATE, 0) ?: 0
+            actualCaptureProfile.value = if (nextRecording && outputWidth > 0 && outputHeight > 0 && outputFps > 0) {
+                "${outputWidth}×${outputHeight} · ${outputFps} fps"
+            } else {
+                ""
+            }
 
             if (!wasRecording && nextRecording) {
                 rewardManager.beginRecordingSession()
@@ -680,6 +689,7 @@ class MainActivity : ComponentActivity() {
                     recordingPaused = capturePaused.value,
                     recordingStopping = captureStopping.value,
                     recordingElapsedMs = recordingElapsedMs.value,
+                    actualCaptureProfile = actualCaptureProfile.value,
                     captureError = captureError.value,
                     onDismissCaptureError = { captureError.value = null },
                     floatingControlsEnabled = floatingControlsEnabled.value,
@@ -1036,6 +1046,7 @@ private fun RecorderHome(
     recordingPaused: Boolean,
     recordingStopping: Boolean,
     recordingElapsedMs: Long,
+    actualCaptureProfile: String,
     captureError: String?,
     onDismissCaptureError: () -> Unit,
     floatingControlsEnabled: Boolean,
@@ -1948,6 +1959,7 @@ private fun RecorderHome(
                                         when {
                                             recordingStopping -> "Finalizing your MP4"
                                             recordingPaused -> "Paused · ${formatDuration(recordingElapsedMs)}"
+                                            recording && actualCaptureProfile.isNotBlank() -> "Recording · $actualCaptureProfile"
                                             recording -> "Recording · ${formatDuration(recordingElapsedMs)}"
                                             else -> "MP4 · Saved locally · No account"
                                         },

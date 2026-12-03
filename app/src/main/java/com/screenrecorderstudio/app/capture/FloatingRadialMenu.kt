@@ -85,8 +85,8 @@ fun FloatingRadialMenu(
     onOpenLibrary: () -> Unit = onOpenApp,
     onOpenLiveStream: () -> Unit = {},
     onDismiss: () -> Unit = {},
-    onDragWindow: (deltaX: Int, deltaY: Int) -> Unit,
-    onDragStart: () -> Unit,
+    onDragWindow: (localX: Float, localY: Float) -> Unit,
+    onDragStart: (localX: Float, localY: Float) -> Unit,
     onDragEnd: () -> Unit,
     onWindowSizeChanged: (width: Int, height: Int) -> Unit
 ) {
@@ -118,10 +118,8 @@ fun FloatingRadialMenu(
         var remainderX = 0f
         var remainderY = 0f
         detectDragGestures(
-            onDragStart = {
-                remainderX = 0f
-                remainderY = 0f
-                onDragStart()
+            onDragStart = { offset ->
+                onDragStart(offset.x, offset.y)
             },
             onDragEnd = {
                 if (expanded) {
@@ -139,17 +137,9 @@ fun FloatingRadialMenu(
                     onDragEnd()
                 }
             }
-        ) { change, amount ->
+        ) { change, _ ->
             change.consume()
-            remainderX += amount.x
-            remainderY += amount.y
-            val deltaX = remainderX.toInt()
-            val deltaY = remainderY.toInt()
-            if (deltaX != 0 || deltaY != 0) {
-                onDragWindow(deltaX, deltaY)
-                remainderX -= deltaX
-                remainderY -= deltaY
-            }
+            onDragWindow(change.position.x, change.position.y)
         }
     }
 
@@ -157,6 +147,7 @@ fun FloatingRadialMenu(
         modifier = Modifier
             .size(width = containerWidth, height = containerHeight)
             .background(Color.Transparent)
+            .then(dragModifier)
             .onSizeChanged { onWindowSizeChanged(it.width, it.height) },
         contentAlignment = Alignment.Center
     ) {
@@ -214,7 +205,6 @@ fun FloatingRadialMenu(
                 modifier = Modifier
                     .align(edgeAlignment)
                     .size(40.dp)
-                    .then(dragModifier)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
@@ -241,7 +231,6 @@ fun FloatingRadialMenu(
             Surface(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .then(dragModifier)
                     .semantics { contentDescription = "Recording controls" },
                 shape = RoundedCornerShape(24.dp),
                 color = WaterGlass,

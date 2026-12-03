@@ -76,6 +76,10 @@ class ScreenCaptureEngine(
 
     fun outputUri(): Uri? = outputUri
 
+    fun outputWidth(): Int = captureWidth
+    fun outputHeight(): Int = captureHeight
+    fun outputFrameRate(): Int = frameRate
+
     /**
      * Stop well before writable storage is exhausted. The service invokes this
      * from its periodic ticker; stop() drains the encoder before MediaStore publish.
@@ -597,10 +601,9 @@ class ScreenCaptureEngine(
         height: Int,
         requestedFrameRate: Int
     ): List<EncoderConfig> {
-        val hardwareEncoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.mapNotNull { info ->
+        val availableEncoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.mapNotNull { info ->
             if (!info.isEncoder ||
-                !info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, true) } ||
-                (Build.VERSION.SDK_INT >= 29 && !info.isHardwareAccelerated)
+                !info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, true) }
             ) {
                 null
             } else {
@@ -619,7 +622,7 @@ class ScreenCaptureEngine(
 
         val candidates = mutableListOf<EncoderConfig>()
         val frameRates = EncoderSizePolicy.fallbackFrameRates(requestedFrameRate)
-        for (encoder in hardwareEncoders) {
+        for (encoder in availableEncoders.sortedByDescending { it.info.isHardwareAccelerated }) {
             val sizes = EncoderSizePolicy.fallbackSizes(
                 width, height, encoder.capabilities.widthAlignment, encoder.capabilities.heightAlignment
             )
