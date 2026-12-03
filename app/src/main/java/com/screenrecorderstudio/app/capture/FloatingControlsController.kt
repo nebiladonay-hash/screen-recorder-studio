@@ -68,6 +68,9 @@ class FloatingControlsController(
     private val internalAudioAvailable: Boolean = false,
     private val onDrawScreen: () -> Unit = {},
     private val onFacecamToggle: () -> Unit = {},
+    private val facecamEnabled: Boolean = false,
+    private val facecamShape: String = FacecamOptionsPolicy.RECTANGLE,
+    private val onFacecamShapeChanged: (String) -> Unit = {},
     private val onMark: () -> Unit,
     private val onStop: () -> Unit,
     private val onError: (String, Throwable?) -> Unit = { _, _ -> },
@@ -94,6 +97,8 @@ class FloatingControlsController(
     private var pausedState by mutableStateOf(false)
     private var microphoneMutedState by mutableStateOf(false)
     private var internalAudioMutedState by mutableStateOf(false)
+    private var facecamEnabledState by mutableStateOf(facecamEnabled)
+    private var facecamShapeState by mutableStateOf(FacecamOptionsPolicy.normalizeShape(facecamShape))
     private var overlayWidthPx = 0
     private var overlayHeightPx = 0
     private var configurationCallbacksRegistered = false
@@ -143,6 +148,9 @@ class FloatingControlsController(
                     onInternalAudioToggle = onInternalAudioToggle,
                     onDrawScreen = onDrawScreen,
                     onFacecamToggle = onFacecamToggle,
+                    facecamEnabled = facecamEnabledState,
+                    facecamShape = facecamShapeState,
+                    onFacecamShapeChanged = onFacecamShapeChanged,
                     onMarker = onMark,
                     onStartRecording = onStartRecording,
                     onStartRecordingWithMicrophone = onStartRecordingWithMicrophone,
@@ -212,6 +220,14 @@ class FloatingControlsController(
 
     fun setInternalAudioMuted(value: Boolean) {
         internalAudioMutedState = value
+    }
+
+    fun setFacecamEnabled(value: Boolean) {
+        facecamEnabledState = value
+    }
+
+    fun setFacecamShape(value: String) {
+        facecamShapeState = FacecamOptionsPolicy.normalizeShape(value)
     }
 
     fun hide() {

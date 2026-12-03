@@ -50,11 +50,20 @@ class ScreenCaptureService : Service() {
     private var totalPausedMs = 0L
     private val markerOffsetsMs = mutableListOf<Long>()
     private var screenOffReceiverRegistered = false
+    private var facecamStateReceiverRegistered = false
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_SCREEN_OFF && engine != null && !shuttingDown) {
                 stopCapture()
             }
+        }
+    }
+    private val facecamStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != FacecamOverlayService.ACTION_STATE_CHANGED) return
+            floatingControls?.setFacecamEnabled(
+                intent.getBooleanExtra(FacecamOverlayService.EXTRA_ACTIVE, false)
+            )
         }
     }
     private var floatingControls: FloatingControlsController? = null
@@ -97,6 +106,13 @@ class ScreenCaptureService : Service() {
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
         screenOffReceiverRegistered = true
+        ContextCompat.registerReceiver(
+            this,
+            facecamStateReceiver,
+            IntentFilter(FacecamOverlayService.ACTION_STATE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        facecamStateReceiverRegistered = true
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -493,9 +509,16 @@ class ScreenCaptureService : Service() {
             return
         }
         floatingControls?.hide()
+        val recorderPreferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
+        val currentFacecamEnabled = recorderPreferences.getBoolean("facecam_enabled", false)
+        val currentFacecamShape = FacecamOptionsPolicy.normalizeShape(
+            recorderPreferences.getString("facecam_shape", FacecamOptionsPolicy.RECTANGLE)
+        )
         val controller = FloatingControlsController(
             this,
             microphoneAvailable = microphoneAvailable,
+            facecamEnabled = currentFacecamEnabled,
+            facecamShape = currentFacecamShape,
             onPause = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_PAUSE)) },
             onResume = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_RESUME)) },
             onMicrophoneToggle = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_TOGGLE_MICROPHONE)) },
@@ -508,18 +531,40 @@ class ScreenCaptureService : Service() {
             onOpenLiveStream = { openRecorderApp(OVERLAY_ROUTE_LIVE_STREAM) },
             onOpenApp = { openRecorderApp(null) },
             onFacecamToggle = {
-                if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ||
+                val nextEnabled = FacecamOptionsPolicy.nextEnabled(
+                    getSharedPreferences("recorder_settings", MODE_PRIVATE)
+                        .getBoolean("facecam_enabled", false)
+                )
+                if (nextEnabled && (
+                    checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ||
                     !Settings.canDrawOverlays(this)
-                ) {
-                    sendCaptureError("Open Screen Recorder Studio and enable facecam permissions before using this floating-menu action.")
+                )) {
+                    sendCaptureError("Open Screen Recorder Studio and grant Camera and Display over other apps permissions before enabling facecam.")
                 } else {
+                    runCatching {
+                        val action = if (nextEnabled) FacecamOverlayService.ACTION_START else FacecamOverlayService.ACTION_STOP
+                        val serviceIntent = Intent(this, FacecamOverlayService::class.java).setAction(action)
+                        if (nextEnabled) ContextCompat.startForegroundService(this, serviceIntent)
+                        else startService(serviceIntent)
+                    }.onFailure {
+                        sendCaptureError(it.message ?: "Facecam could not be toggled from the floating menu.")
+                    }
+                }
+            },
+            onFacecamShapeChanged = { requestedShape ->
+                val shape = FacecamOptionsPolicy.normalizeShape(requestedShape)
+                val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
+                preferences.edit().putString("facecam_shape", shape).apply()
+                floatingControls?.setFacecamShape(shape)
+                if (preferences.getBoolean("facecam_enabled", false)) {
                     runCatching {
                         ContextCompat.startForegroundService(
                             this,
-                            Intent(this, FacecamOverlayService::class.java).setAction(FacecamOverlayService.ACTION_TOGGLE)
+                            Intent(this, FacecamOverlayService::class.java)
+                                .setAction(FacecamOverlayService.ACTION_RECONFIGURE)
                         )
                     }.onFailure {
-                        sendCaptureError(it.message ?: "Facecam could not be toggled from the floating menu.")
+                        sendCaptureError(it.message ?: "Facecam frame shape could not be changed.")
                     }
                 }
             },
@@ -754,6 +799,10 @@ class ScreenCaptureService : Service() {
         if (screenOffReceiverRegistered) {
             runCatching { unregisterReceiver(screenOffReceiver) }
             screenOffReceiverRegistered = false
+        }
+        if (facecamStateReceiverRegistered) {
+            runCatching { unregisterReceiver(facecamStateReceiver) }
+            facecamStateReceiverRegistered = false
         }
         floatingControls?.hide()
         floatingControls = null

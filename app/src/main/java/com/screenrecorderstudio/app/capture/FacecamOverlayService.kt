@@ -97,10 +97,9 @@ class FacecamOverlayService : Service() {
 
     private fun selectShape() {
         try {
-            facecamShape = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
-                .getString(KEY_FACECAM_SHAPE, SHAPE_RECTANGLE)
-                ?.takeIf { it == SHAPE_CIRCLE || it == SHAPE_RECTANGLE }
-                ?: SHAPE_RECTANGLE
+            facecamShape = FacecamOptionsPolicy.normalizeShape(
+                getSharedPreferences(PREFERENCES, MODE_PRIVATE).getString(KEY_FACECAM_SHAPE, SHAPE_RECTANGLE)
+            )
             attachBubble()
             val frontId = cameraManager.cameraIdList.firstOrNull { id ->
                 cameraManager.getCameraCharacteristics(id).get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) ==
@@ -399,6 +398,9 @@ class FacecamOverlayService : Service() {
     }
 
     private fun sendFacecamState(active: Boolean) {
+        getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
+            .putBoolean(KEY_FACECAM_ENABLED, active)
+            .apply()
         sendBroadcast(
             Intent(ACTION_STATE_CHANGED).setPackage(packageName)
                 .putExtra(EXTRA_ACTIVE, active)
@@ -424,6 +426,7 @@ class FacecamOverlayService : Service() {
         const val EXTRA_ACTIVE = "facecam_active"
         private const val PREFERENCES = "recorder_settings"
         private const val KEY_FACECAM_SHAPE = "facecam_shape"
+        private const val KEY_FACECAM_ENABLED = "facecam_enabled"
         private const val SHAPE_CIRCLE = "circle"
         private const val SHAPE_RECTANGLE = "rectangle"
         private const val CHANNEL_ID = "facecam_overlay"
