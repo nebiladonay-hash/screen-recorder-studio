@@ -130,7 +130,7 @@ class FloatingControlsController(
         dockLeftState = appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE)
             .getBoolean(KEY_SNAP_LEFT, false)
         val overlay = ComposeView(appContext).apply {
-            setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+            background = ColorDrawable(android.graphics.Color.TRANSPARENT)
             clipToOutline = false
             clipChildren = false
             clipToPadding = false
