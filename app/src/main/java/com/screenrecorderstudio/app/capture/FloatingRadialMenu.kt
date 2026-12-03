@@ -145,7 +145,7 @@ fun FloatingRadialMenu(
                 icon = Icons.Filled.Videocam,
                 background = RecordRed
             ) {
-                expanded = false
+                onExpandedChange(false)
                 onStartRecordingWithDelay(0)
             }
             RadialAction(
@@ -157,7 +157,7 @@ fun FloatingRadialMenu(
                 icon = Icons.Filled.VideoLibrary,
                 background = ActionSurface
             ) {
-                expanded = false
+                onExpandedChange(false)
                 onOpenLibrary()
             }
             RadialAction(
@@ -169,7 +169,7 @@ fun FloatingRadialMenu(
                 icon = Icons.Filled.Brush,
                 background = ActionSurface
             ) {
-                expanded = false
+                onExpandedChange(false)
                 onDrawScreen()
             }
             Surface(
