@@ -31,7 +31,6 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
-import kotlin.math.roundToInt
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
@@ -175,8 +174,11 @@ class FacecamOverlayService : Service() {
                         true
                     }
                     MotionEvent.ACTION_POINTER_UP -> {
-                        dragStartX = event.rawX
-                        dragStartY = event.rawY
+                        val remainingPointer = if (event.actionIndex == 0) 1 else 0
+                        if (remainingPointer < event.pointerCount) {
+                            dragStartX = event.getRawX(remainingPointer)
+                            dragStartY = event.getRawY(remainingPointer)
+                        }
                         dragWindowX = params.x
                         dragWindowY = params.y
                         true
