@@ -129,6 +129,7 @@ import com.screenrecorderstudio.app.media.VerticalExportService
 import com.screenrecorderstudio.app.stream.LiveStreamService
 import com.screenrecorderstudio.app.capture.LiveCaptionOverlayService
 import com.screenrecorderstudio.app.capture.FacecamOverlayService
+import com.screenrecorderstudio.app.capture.FacecamOptionsPolicy
 import com.screenrecorderstudio.app.stream.RtmpStreamPolicy
 import com.screenrecorderstudio.app.ui.theme.ScreenRecorderTheme
 import androidx.media3.common.util.UnstableApi
