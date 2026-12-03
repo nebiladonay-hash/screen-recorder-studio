@@ -54,6 +54,7 @@ class VerticalExportService : Service() {
             ACTION_EXPORT_MP4 -> startMp4Export(
                 intent.getStringExtra(EXTRA_SOURCE_URI),
                 intent.getStringExtra(EXTRA_QUALITY_PRESET) ?: VideoExportQualityPolicy.P720,
+                intent.getBooleanExtra(EXTRA_WATERMARK_ENABLED, true),
                 startId
             )
             ACTION_EXPORT_GIF -> startGifExport(
@@ -152,7 +153,7 @@ class VerticalExportService : Service() {
         }
     }
 
-    private fun startMp4Export(source: String?, preset: String, startId: Int) {
+    private fun startMp4Export(source: String?, preset: String, watermarkEnabled: Boolean, startId: Int) {
         if (exportManager != null || gifExportManager != null || webpExportManager != null || videoExportManager != null) return
         activeExportLabel = "MP4"
         val sourceUri = runCatching { Uri.parse(source ?: error("No source video was supplied.")) }
@@ -203,7 +204,7 @@ class VerticalExportService : Service() {
             }
         )
         videoExportManager = manager
-        if (!manager.export(sourceUri, preset) && videoExportManager === manager) {
+        if (!manager.export(sourceUri, preset, watermarkEnabled) && videoExportManager === manager) {
             videoExportManager = null
             finished = true
             publishState(false, lastProgress)
@@ -456,6 +457,7 @@ class VerticalExportService : Service() {
         const val ACTION_EXPORT_GIF = "com.screenrecorderstudio.app.export.START_GIF"
         const val ACTION_EXPORT_MP4 = "com.screenrecorderstudio.app.export.START_MP4"
         const val EXTRA_QUALITY_PRESET = "quality_preset"
+        const val EXTRA_WATERMARK_ENABLED = "watermark_enabled"
         const val ACTION_EXPORT_WEBP = "com.screenrecorderstudio.app.export.START_WEBP"
         const val ACTION_WEBP_COMPLETED = "com.screenrecorderstudio.app.export.WEBP_COMPLETED"
         const val ACTION_EXPORT_SHORTS_CROP = "com.screenrecorderstudio.app.export.START_SHORTS_CROP"

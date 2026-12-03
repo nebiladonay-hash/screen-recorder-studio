@@ -411,7 +411,7 @@ class MainActivity : ComponentActivity() {
             thermalStatus < PowerManager.THERMAL_STATUS_SEVERE
     }
 
-    private fun startMp4Export(uri: Uri, preset: String) {
+    private fun startMp4Export(uri: Uri, preset: String, watermarkEnabled: Boolean) {
         if (exportInProgress.value) return
         exportInProgress.value = true
         exportProgress.value = 0
@@ -420,6 +420,7 @@ class MainActivity : ComponentActivity() {
             action = VerticalExportService.ACTION_EXPORT_MP4
             putExtra(VerticalExportService.EXTRA_SOURCE_URI, uri.toString())
             putExtra(VerticalExportService.EXTRA_QUALITY_PRESET, preset)
+            putExtra(VerticalExportService.EXTRA_WATERMARK_ENABLED, watermarkEnabled)
         }
         try {
             ContextCompat.startForegroundService(this, intent)
@@ -915,7 +916,7 @@ class MainActivity : ComponentActivity() {
                     onOpenRecording = { uri ->
                         startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                     },
-                    onShareRecording = { uri, preset -> startMp4Export(uri, preset) },
+                    onShareRecording = { uri, preset, watermark -> startMp4Export(uri, preset, watermark) },
                     onDeleteRecording = { uri ->
                         RecordingRepository(this).deleteRecording(uri)
                         refreshRecordings()
@@ -1086,7 +1087,7 @@ private fun RecorderHome(
     onStopLiveStream: () -> Unit,
     onExportGif: (Uri, Long, Long) -> Unit,
     onOpenRecording: (Uri) -> Unit,
-    onShareRecording: (Uri, String) -> Unit,
+    onShareRecording: (Uri, String, Boolean) -> Unit,
     onDeleteRecording: (Uri) -> Unit,
     onRenameRecording: (Uri, String) -> Boolean,
     onRecordingChanged: (Boolean) -> Unit,
@@ -1570,28 +1571,33 @@ private fun RecorderHome(
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        if (BuildConfig.ADMOB_ENABLED) {
-                            "A short rewarded video unlocks this export. If no video is available, you can continue without an ad."
-                        } else {
-                            "Rewarded ads are not configured in this build. This export will continue without an ad."
-                        },
+                        "A standard export with a Screen Recorder Studio watermark is always free. Removing the watermark requires a completed rewarded video. If an ad is unavailable, dismissed or fails, export with the watermark instead.",
                         color = colors.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
             },
             confirmButton = {
-                TextButton(
-                    enabled = !exportInProgress,
-                    onClick = {
-                        val sourceUri = selected.uri
-                        val preset = exportVideoPreset
-                        requestFeatureUnlock(RewardFeature.VIDEO_EXPORT) {
-                            onShareRecording(sourceUri, preset)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        enabled = !exportInProgress,
+                        onClick = {
+                            onShareRecording(selected.uri, exportVideoPreset, true)
+                            exportVideoRecording = null
                         }
-                        exportVideoRecording = null
-                    }
-                ) { Text(if (BuildConfig.ADMOB_ENABLED) "Watch ad · Export" else "Export") }
+                    ) { Text("Export free") }
+                    TextButton(
+                        enabled = !exportInProgress && BuildConfig.ADMOB_ENABLED,
+                        onClick = {
+                            val sourceUri = selected.uri
+                            val preset = exportVideoPreset
+                            requestFeatureUnlock(RewardFeature.CLEAN_EXPORT) {
+                                onShareRecording(sourceUri, preset, false)
+                            }
+                            exportVideoRecording = null
+                        }
+                    ) { Text("Remove watermark · Ad") }
+                }
             },
             dismissButton = {
                 TextButton(onClick = { exportVideoRecording = null }) { Text("Cancel") }
