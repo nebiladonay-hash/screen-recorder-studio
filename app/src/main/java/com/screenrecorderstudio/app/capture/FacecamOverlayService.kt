@@ -50,7 +50,7 @@ class FacecamOverlayService : Service() {
     private var windowParams: WindowManager.LayoutParams? = null
     private var attached = false
     private var cameraId: String? = null
-    private var facecamShape: String = SHAPE_RECTANGLE
+    private var facecamShape: String = SHAPE_CIRCLE
     private var dragStartX = 0f
     private var dragStartY = 0f
     private var dragWindowX = 0
@@ -101,7 +101,7 @@ class FacecamOverlayService : Service() {
     private fun selectShape() {
         try {
             facecamShape = FacecamOptionsPolicy.normalizeShape(
-                getSharedPreferences(PREFERENCES, MODE_PRIVATE).getString(KEY_FACECAM_SHAPE, SHAPE_RECTANGLE)
+                getSharedPreferences(PREFERENCES, MODE_PRIVATE).getString(KEY_FACECAM_SHAPE, SHAPE_CIRCLE)
             )
             attachBubble()
             val frontId = cameraManager.cameraIdList.firstOrNull { id ->
