@@ -779,20 +779,13 @@ class MainActivity : ComponentActivity() {
                         if (!Settings.canDrawOverlays(this)) {
                             preferences.edit()
                                 .putBoolean("floating_controls_enabled", false)
-                                .putBoolean("floating_controls_permission_prompted", true)
-                                .putBoolean("floating_controls_pending_enable", true)
+                                .putBoolean("floating_controls_pending_enable", false)
                                 .apply()
-                            runCatching {
-                                startActivity(
-                                    Intent(
-                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                        Uri.parse("package:$packageName")
-                                    )
-                                )
-                            }.onFailure {
-                                preferences.edit().putBoolean("floating_controls_pending_enable", false).apply()
-                                Toast.makeText(this, "Enable Display over other apps in Android Settings to use the floating bubble.", Toast.LENGTH_LONG).show()
-                            }
+                            Toast.makeText(
+                                this,
+                                "Allow Display over other apps, then switch Floating controls on again.",
+                                Toast.LENGTH_LONG
+                            ).show()
                         } else {
                             preferences.edit()
                                 .putBoolean("floating_controls_enabled", true)
@@ -1822,7 +1815,21 @@ private fun RecorderHome(
                             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                             Uri.parse("package:${context.packageName}")
                         )
-                        overlayPermissionLauncher.launch(overlayIntent)
+                        context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE).edit()
+                            .putBoolean("floating_controls_pending_enable", true)
+                            .apply()
+                        runCatching {
+                            overlayPermissionLauncher.launch(overlayIntent)
+                        }.onFailure {
+                            context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE).edit()
+                                .putBoolean("floating_controls_pending_enable", false)
+                                .apply()
+                            Toast.makeText(
+                                context,
+                                "Android overlay settings could not be opened.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                     }
                 } else {
                     onDisableFloatingControls()
