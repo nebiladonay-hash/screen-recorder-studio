@@ -213,7 +213,7 @@ class VerticalExportService : Service() {
     }
 
     private fun startGifExport(source: String?, startMs: Long, endMs: Long, startId: Int) {
-        if (exportManager != null || gifExportManager != null || videoExportManager != null) return
+        if (exportManager != null || gifExportManager != null || webpExportManager != null || videoExportManager != null) return
         activeExportLabel = "GIF"
         val sourceUri = runCatching { Uri.parse(source ?: error("No source video was supplied")) }
             .getOrElse {
