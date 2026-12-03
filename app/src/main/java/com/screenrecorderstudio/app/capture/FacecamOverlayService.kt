@@ -159,8 +159,8 @@ class FacecamOverlayService : Service() {
                 }
             }
         }
-        val frameWidth = if (facecamShape == SHAPE_CIRCLE) dp(180) else dp(216)
-        val frameHeight = if (facecamShape == SHAPE_CIRCLE) dp(180) else dp(162)
+        val frameWidth = if (facecamShape == SHAPE_CIRCLE) dp(180) else dp(180)
+        val frameHeight = if (facecamShape == SHAPE_CIRCLE) dp(180) else dp(135)
         val params = WindowManager.LayoutParams(
             frameWidth,
             frameHeight,
