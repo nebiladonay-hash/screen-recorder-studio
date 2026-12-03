@@ -299,7 +299,7 @@ class IdleFloatingControlsService : Service() {
                     .putBoolean(KEY_MICROPHONE_ENABLED, enabled).apply()
                 controls?.setMicrophoneMuted(!enabled)
             },
-            onDrawScreen = { toggleDrawingOverlay() },
+            onDrawScreen = { Toast.makeText(this, "Brush is available while recording.", Toast.LENGTH_SHORT).show() },
             onFacecamToggle = { toggleFacecamOverlay() },
             onMark = {},
             onStop = {},
