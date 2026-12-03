@@ -549,40 +549,46 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
         val permissionPrompted = preferences.getBoolean("floating_controls_permission_prompted", false)
+        val canDrawOverlays = Settings.canDrawOverlays(this)
         val pendingFloatingEnable = preferences.getBoolean("floating_controls_pending_enable", false)
         if (pendingFloatingEnable) {
-            val granted = Settings.canDrawOverlays(this)
+            // Activity-result delivery can be interrupted when Android recreates the
+            // Activity while Settings is open. Resolve the permission here as a safe fallback.
             preferences.edit()
                 .putBoolean("floating_controls_pending_enable", false)
-                .putBoolean("floating_controls_enabled", granted)
+                .putBoolean("floating_controls_enabled", canDrawOverlays)
                 .putBoolean("floating_controls_hidden_for_session", false)
                 .apply()
-            floatingControlsEnabled.value = granted
-            if (!granted) {
-                Toast.makeText(this, "Display over other apps permission was not granted. Floating controls remain off.", Toast.LENGTH_LONG).show()
+            floatingControlsEnabled.value = canDrawOverlays
+            if (canDrawOverlays) {
+                if (captureActive.value) {
+                    hideIdleFloatingControls()
+                    startService(
+                        Intent(this, ScreenCaptureService::class.java)
+                            .setAction(ScreenCaptureService.ACTION_ENABLE_OVERLAY)
+                    )
+                } else if (
+                    !captureStopping.value &&
+                    !startCaptureRequested.value &&
+                    overlayRouteRequest.value == null
+                ) {
+                    showIdleFloatingControls()
+                }
+            } else {
+                Toast.makeText(
+                    this,
+                    "Display over other apps permission was not granted. Floating controls remain off.",
+                    Toast.LENGTH_LONG
+                ).show()
             }
         }
-        if (!Settings.canDrawOverlays(this)) {
+        if (!canDrawOverlays) {
             hideIdleFloatingControls()
             if (floatingControlsEnabled.value && permissionPrompted) {
                 preferences.edit().putBoolean("floating_controls_enabled", false).apply()
                 floatingControlsEnabled.value = false
             }
-        } else if (
-            pendingFloatingEnable &&
-            floatingControlsEnabled.value &&
-            !captureActive.value &&
-            !captureStopping.value &&
-            !startCaptureRequested.value &&
-            overlayRouteRequest.value == null
-        ) {
-            // onStart skips the service while the permission-return flag is pending.
-            // Start it here exactly once, after Android has delivered the permission result.
-            showIdleFloatingControls()
         }
-        // For an ordinary Activity resume the service was already activated by onStart
-        // (or it remained alive while this Activity was merely paused). Do not issue a
-        // second foreground-service start here; only permission return starts it above.
         if (pendingTouchIndicatorsPermission || pendingOrientationLockPermission) {
             val enableTouches = pendingTouchIndicatorsPermission
             val enableOrientation = pendingOrientationLockPermission
@@ -1217,18 +1223,22 @@ private fun RecorderHome(
     val overlayPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
-        context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE).edit()
-            .putBoolean("floating_controls_pending_enable", false)
-            .apply()
-        if (Settings.canDrawOverlays(context)) {
-            onEnableFloatingControls()
-        } else {
-            onDismissOverlayPermissionDisclosure()
-            Toast.makeText(
-                context,
-                "Floating controls stay off. You can still record from this app.",
-                Toast.LENGTH_LONG
-            ).show()
+        val overlayPreferences = context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE)
+        // onResume is also a recovery path after process recreation. Only the first path
+        // that consumes the pending flag may handle the permission result.
+        val wasPending = overlayPreferences.getBoolean("floating_controls_pending_enable", false)
+        if (wasPending) {
+            overlayPreferences.edit().putBoolean("floating_controls_pending_enable", false).apply()
+            if (Settings.canDrawOverlays(context)) {
+                onEnableFloatingControls()
+            } else {
+                onDismissOverlayPermissionDisclosure()
+                Toast.makeText(
+                    context,
+                    "Floating controls stay off. You can still record from this app.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
     val captureLauncher = rememberLauncherForActivityResult(

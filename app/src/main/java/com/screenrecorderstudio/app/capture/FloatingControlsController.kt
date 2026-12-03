@@ -111,9 +111,12 @@ class FloatingControlsController(
     private var lastRawPointerY = 0
     private var dragFrameScheduled = false
     private var snapAnimator: ValueAnimator? = null
-    private var collapsedAnchorX: Int? = null
-    private var collapsedAnchorY: Int? = null
+    private var compactX = 0
+    private var compactY = 0
+    private var menuExpandedState by mutableStateOf(false)
+    private var launcherOffsetYState by mutableStateOf(0)
     private var dockLeftState by mutableStateOf(false)
+    private val collapseFinalizer = Runnable { finalizeCollapse() }
     private val dragFrameCallback = Choreographer.FrameCallback { applyPendingDrag() }
     private val configurationCallbacks = object : ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) {
@@ -130,9 +133,19 @@ class FloatingControlsController(
             return false
         }
 
-        val owner = OverlayLifecycleOwner()
         dockLeftState = appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE)
             .getBoolean(KEY_SNAP_LEFT, false)
+        menuExpandedState = false
+        launcherOffsetYState = 0
+        val initialWidth = dp(if (recording) RECORDING_TOOLBAR_WIDTH_DP else COMPACT_WINDOW_SIZE_DP)
+        val initialHeight = dp(if (recording) RECORDING_TOOLBAR_HEIGHT_DP else COMPACT_WINDOW_SIZE_DP)
+        val origin = restingOrigin(initialWidth, initialHeight)
+        compactX = origin.first
+        compactY = origin.second
+        overlayWidthPx = initialWidth
+        overlayHeightPx = initialHeight
+
+        val owner = OverlayLifecycleOwner()
         val overlay = ComposeView(appContext).apply {
             background = ColorDrawable(android.graphics.Color.TRANSPARENT)
             clipToOutline = false
@@ -151,6 +164,9 @@ class FloatingControlsController(
                     microphoneMuted = microphoneMutedState,
                     internalAudioAvailable = internalAudioAvailable,
                     internalAudioMuted = internalAudioMutedState,
+                    expanded = menuExpandedState,
+                    launcherOffsetY = launcherOffsetYState,
+                    onExpandedChange = ::setMenuExpanded,
                     onPause = onPause,
                     onResume = onResume,
                     onStop = onStop,
@@ -175,14 +191,13 @@ class FloatingControlsController(
                     onDismiss = onDismiss,
                     onDragWindow = ::moveWindow,
                     onDragStart = ::startDrag,
-                    onDragEnd = ::finishDrag,
-                    onWindowSizeChanged = ::resizeAroundCenter
+                    onDragEnd = ::finishDrag
                 )
             }
         }
         val layout = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            initialWidth,
+            initialHeight,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -192,8 +207,8 @@ class FloatingControlsController(
             gravity = Gravity.TOP or Gravity.START
             dimAmount = 0f
             flags = flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND.inv()
-            x = safeBounds().left + dp(8)
-            y = safeBounds().top + dp(168)
+            x = origin.first
+            y = origin.second
         }
 
         return try {
@@ -205,18 +220,16 @@ class FloatingControlsController(
             overlay.alpha = 1f
             params = layout
             lifecycleOwner = owner
-            overlay.post { restorePositionAndClamp() }
             true
         } catch (error: Exception) {
             owner.destroy()
-            Log.e(TAG, "Unable to attach floating recording controls (${error.javaClass.simpleName})")
+            Log.e(TAG, "Unable to attach floating recording controls (" + error.javaClass.simpleName + ")", error)
             window = null
             params = null
             lifecycleOwner = null
-            onError(
-                "Android could not display the floating controls: ${error.message ?: error.javaClass.simpleName}",
-                error
-            )
+            overlayWidthPx = 0
+            overlayHeightPx = 0
+            onError("Android could not display the floating controls: " + (error.message ?: error.javaClass.simpleName), error)
             false
         }
     }
@@ -250,12 +263,13 @@ class FloatingControlsController(
     fun hide() {
         snapAnimator?.cancel()
         snapAnimator = null
+        window?.removeCallbacks(collapseFinalizer)
         Choreographer.getInstance().removeFrameCallback(dragFrameCallback)
         dragFrameScheduled = false
         pendingDragX = 0
         pendingDragY = 0
-        collapsedAnchorX = null
-        collapsedAnchorY = null
+        menuExpandedState = false
+        launcherOffsetYState = 0
         hideDismissTarget()
         if (configurationCallbacksRegistered) {
             runCatching { appContext.unregisterComponentCallbacks(configurationCallbacks) }
@@ -267,6 +281,8 @@ class FloatingControlsController(
         window = null
         params = null
         lifecycleOwner = null
+        overlayWidthPx = 0
+        overlayHeightPx = 0
     }
 
     private fun startDrag(localX: Float, localY: Float, handleWidth: Int, handleHeight: Int) {
@@ -278,82 +294,103 @@ class FloatingControlsController(
             lastRawPointerX = x
             lastRawPointerY = y
         }
+        if (menuExpandedState) {
+            // Keep the finger's screen coordinate fixed as the larger host collapses.
+            window?.removeCallbacks(collapseFinalizer)
+            menuExpandedState = false
+            launcherOffsetYState = 0
+            applyFrame(compactX, compactY, dp(COMPACT_WINDOW_SIZE_DP), dp(COMPACT_WINDOW_SIZE_DP))
+        }
+        pendingDragX = 0
+        pendingDragY = 0
         showDismissTarget()
     }
 
-    private fun restorePositionAndClamp() {
-        val layout = params ?: return
+    private fun setMenuExpanded(expand: Boolean) {
+        if (recording) return
         val current = window ?: return
-        val bounds = safeBounds()
-        val prefs = appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE)
-        val fraction = prefs.getFloat(KEY_VERTICAL_FRACTION, 0.38f).coerceIn(0f, 1f)
-        val left = prefs.getBoolean(KEY_SNAP_LEFT, false)
-        val width = current.width.takeIf { it > 0 } ?: dp(48)
-        val height = current.height.takeIf { it > 0 } ?: dp(48)
-        layout.x = if (left) bounds.left else (bounds.right - width)
-        layout.y = bounds.top + ((bounds.height() - height).coerceAtLeast(0) * fraction).roundToInt()
-        clampPosition(layout, width, height)
-        runCatching { windowManager.updateViewLayout(current, layout) }
+        if (!current.isAttachedToWindow) return
+        current.removeCallbacks(collapseFinalizer)
+        if (expand) {
+            snapAnimator?.cancel()
+            snapAnimator = null
+            val safe = safeBounds()
+            val frame = FloatingMenuGeometry.expandedFrame(
+                compactX = compactX,
+                compactY = compactY,
+                compactSize = dp(COMPACT_WINDOW_SIZE_DP),
+                launcherSize = dp(LAUNCHER_SIZE_DP),
+                expandedWidth = dp(EXPANDED_WINDOW_WIDTH_DP),
+                expandedHeight = dp(EXPANDED_WINDOW_HEIGHT_DP),
+                dockLeft = dockLeftState,
+                bounds = FloatingMenuGeometry.Bounds(safe.left, safe.top, safe.right, safe.bottom)
+            )
+            launcherOffsetYState = frame.launcherOffsetY
+            // Apply the WindowManager frame before the fan state changes; both updates run
+            // on the main thread in one turn so the launcher does not jump on its first frame.
+            applyFrame(frame.x, frame.y, frame.width, frame.height)
+            menuExpandedState = true
+        } else if (menuExpandedState) {
+            menuExpandedState = false
+            current.postDelayed(collapseFinalizer, MENU_COLLAPSE_DURATION_MS + COLLAPSE_FRAME_ALLOWANCE_MS)
+        }
     }
 
-    private fun resizeAroundCenter(width: Int, height: Int) {
-        val layout = params ?: run {
-            overlayWidthPx = width
-            overlayHeightPx = height
-            return
-        }
+    private fun finalizeCollapse() {
+        if (menuExpandedState || recording) return
+        launcherOffsetYState = 0
+        applyFrame(compactX, compactY, dp(COMPACT_WINDOW_SIZE_DP), dp(COMPACT_WINDOW_SIZE_DP))
+    }
+
+    private fun applyFrame(x: Int, y: Int, width: Int, height: Int) {
+        val layout = params ?: return
         val current = window ?: return
         if (width <= 0 || height <= 0) return
-        // Compose can report the same measured size more than once. Avoid
-        // redundant WindowManager updates, which can make the overlay shimmer.
-        if (width == overlayWidthPx && height == overlayHeightPx) return
-
-        // Keep the compact launcher at the same screen coordinate while the
-        // menu grows inward from its saved edge. Remember its collapsed origin
-        // so an inset clamp cannot permanently shift the next collapse.
-        if (overlayWidthPx > 0 && overlayHeightPx > 0) {
-            val compactSize = dp(48)
-            val wasExpanded = overlayWidthPx > compactSize || overlayHeightPx > compactSize
-            val isExpanded = width > compactSize || height > compactSize
-            val dockLeft = appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE)
-                .getBoolean(KEY_SNAP_LEFT, false)
-            if (!wasExpanded && isExpanded) {
-                collapsedAnchorX = layout.x
-                collapsedAnchorY = layout.y
-            }
-            if (wasExpanded && !isExpanded) {
-                layout.x = collapsedAnchorX ?: layout.x
-                layout.y = collapsedAnchorY ?: layout.y
-                collapsedAnchorX = null
-                collapsedAnchorY = null
-            } else {
-                val origin = FloatingOverlayAnchorPolicy.resizedOrigin(
-                    currentX = layout.x,
-                    currentY = layout.y,
-                    oldWidth = overlayWidthPx,
-                    oldHeight = overlayHeightPx,
-                    newWidth = width,
-                    newHeight = height,
-                    dockLeft = dockLeft
-                )
-                layout.x = origin.x
-                layout.y = origin.y
-            }
-        }
+        layout.x = x
+        layout.y = y
+        layout.width = width
+        layout.height = height
         overlayWidthPx = width
         overlayHeightPx = height
-        // Keep the compact launcher anchored while its action fan expands.
-        // Clamping the expanded window vertically used to pull the launcher inward.
-        // Only the compact state is clamped; the expanded fan may be partially clipped.
-        if (width <= dp(48) && height <= dp(48)) {
-            clampPosition(layout, width, height)
-        }
+        runCatching { windowManager.updateViewLayout(current, layout) }
+            .onFailure { Log.e(TAG, "Unable to update floating controls window frame", it) }
+    }
 
-        current.post {
-            if (window === current && current.isAttachedToWindow) {
-                runCatching { windowManager.updateViewLayout(current, layout) }
-                    .onFailure { Log.w(TAG, "Unable to resize floating controls (layout update failed)") }
-            }
+    private fun restingOrigin(width: Int, height: Int): Pair<Int, Int> {
+        val bounds = safeBounds()
+        val preferences = appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE)
+        val dockLeft = preferences.getBoolean(KEY_SNAP_LEFT, false)
+        val verticalFraction = preferences.getFloat(KEY_VERTICAL_FRACTION, 0.38f).coerceIn(0f, 1f)
+        val maxX = (bounds.right - width).coerceAtLeast(bounds.left)
+        val maxY = (bounds.bottom - height).coerceAtLeast(bounds.top)
+        val x = if (dockLeft) bounds.left else maxX
+        val y = bounds.top + ((maxY - bounds.top).coerceAtLeast(0) * verticalFraction).roundToInt()
+        return x to y.coerceIn(bounds.top, maxY)
+    }
+
+    private fun restorePositionAndClamp() {
+        val width = dp(if (recording) RECORDING_TOOLBAR_WIDTH_DP else COMPACT_WINDOW_SIZE_DP)
+        val height = dp(if (recording) RECORDING_TOOLBAR_HEIGHT_DP else COMPACT_WINDOW_SIZE_DP)
+        val origin = restingOrigin(width, height)
+        compactX = origin.first
+        compactY = origin.second
+        if (menuExpandedState && !recording) {
+            val safe = safeBounds()
+            val frame = FloatingMenuGeometry.expandedFrame(
+                compactX = compactX,
+                compactY = compactY,
+                compactSize = dp(COMPACT_WINDOW_SIZE_DP),
+                launcherSize = dp(LAUNCHER_SIZE_DP),
+                expandedWidth = dp(EXPANDED_WINDOW_WIDTH_DP),
+                expandedHeight = dp(EXPANDED_WINDOW_HEIGHT_DP),
+                dockLeft = dockLeftState,
+                bounds = FloatingMenuGeometry.Bounds(safe.left, safe.top, safe.right, safe.bottom)
+            )
+            launcherOffsetYState = frame.launcherOffsetY
+            applyFrame(frame.x, frame.y, frame.width, frame.height)
+        } else {
+            launcherOffsetYState = 0
+            applyFrame(compactX, compactY, width, height)
         }
     }
 
@@ -412,8 +449,8 @@ class FloatingControlsController(
         val layout = params ?: return
         val current = window ?: return
         val bounds = safeBounds()
-        val width = current.width.takeIf { it > 0 } ?: overlayWidthPx.takeIf { it > 0 } ?: dp(48)
-        val height = current.height.takeIf { it > 0 } ?: overlayHeightPx.takeIf { it > 0 } ?: dp(48)
+        val width = overlayWidthPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP)
+        val height = overlayHeightPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP)
         val (centerX, centerY) = launcherCenter(layout, width, height)
         val screen = appContext.resources.displayMetrics
         val targetCenterX = screen.widthPixels / 2.0
@@ -427,11 +464,9 @@ class FloatingControlsController(
             return
         }
 
-        // Dock to the nearest vertical screen edge and preserve the user's
-        // release height. Do not force the bubble into a corner.
         val dockTarget = FloatingDockPolicy.target(
-            currentX = layout.x,
-            currentY = layout.y,
+            currentX = compactX,
+            currentY = compactY,
             width = width,
             height = height,
             boundsLeft = bounds.left,
@@ -442,28 +477,34 @@ class FloatingControlsController(
         val snapLeft = dockTarget.dockLeft
         val targetX = dockTarget.x
         val targetY = dockTarget.y
-        val startX = layout.x
-        val startY = layout.y
+        val startX = compactX
+        val startY = compactY
         current.animate().cancel()
         snapAnimator?.cancel()
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 260L
+            duration = 240L
             interpolator = DecelerateInterpolator()
             addUpdateListener { value ->
                 if (window !== current || !current.isAttachedToWindow) return@addUpdateListener
                 val fraction = value.animatedValue as Float
-                layout.x = (startX + ((targetX - startX) * fraction).roundToInt())
+                compactX = (startX + ((targetX - startX) * fraction).roundToInt())
                     .coerceIn(bounds.left, (bounds.right - width).coerceAtLeast(bounds.left))
-                layout.y = (startY + ((targetY - startY) * fraction).roundToInt())
+                compactY = (startY + ((targetY - startY) * fraction).roundToInt())
                     .coerceIn(bounds.top, (bounds.bottom - height).coerceAtLeast(bounds.top))
+                layout.x = compactX
+                layout.y = compactY
                 runCatching { windowManager.updateViewLayout(current, layout) }
+                    .onFailure { Log.w(TAG, "Floating control snap update failed", it) }
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     if (snapAnimator !== animation || window !== current || !current.isAttachedToWindow) return
-                    layout.x = targetX
-                    layout.y = targetY
+                    compactX = targetX
+                    compactY = targetY
+                    layout.x = compactX
+                    layout.y = compactY
                     runCatching { windowManager.updateViewLayout(current, layout) }
+                        .onFailure { Log.w(TAG, "Floating control final dock update failed", it) }
                     val verticalRange = (bounds.height() - height).coerceAtLeast(1)
                     val verticalFraction = ((targetY - bounds.top).toFloat() / verticalRange).coerceIn(0f, 1f)
                     appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE).edit()
@@ -513,11 +554,11 @@ class FloatingControlsController(
     ): Pair<Int, Int>? {
         val layout = params ?: return null
         val current = window ?: return null
-        val rootWidth = current.width.takeIf { it > 0 } ?: overlayWidthPx
-        val rootHeight = current.height.takeIf { it > 0 } ?: overlayHeightPx
+        val rootWidth = overlayWidthPx.takeIf { it > 0 } ?: current.width
+        val rootHeight = overlayHeightPx.takeIf { it > 0 } ?: current.height
         if (rootWidth <= 0 || rootHeight <= 0) return null
         val horizontalOffset = if (dockLeftState) 0 else (rootWidth - handleWidth).coerceAtLeast(0)
-        val verticalOffset = ((rootHeight - handleHeight) / 2).coerceAtLeast(0)
+        val verticalOffset = (((rootHeight - handleHeight) / 2) + launcherOffsetYState).coerceAtLeast(0)
         return (
             layout.x + horizontalOffset + localX.roundToInt()
         ) to (
@@ -534,19 +575,21 @@ class FloatingControlsController(
         pendingDragX = 0
         pendingDragY = 0
         if (deltaX == 0 && deltaY == 0) return
-        val width = current.width.takeIf { it > 0 } ?: overlayWidthPx.takeIf { it > 0 } ?: dp(48)
-        val height = current.height.takeIf { it > 0 } ?: overlayHeightPx.takeIf { it > 0 } ?: dp(48)
-        val previousX = layout.x
-        val previousY = layout.y
-        layout.x += deltaX
-        layout.y += deltaY
-        clampPosition(layout, width, height)
-        val appliedX = layout.x - previousX
-        val appliedY = layout.y - previousY
-        collapsedAnchorX = collapsedAnchorX?.plus(appliedX)
-        collapsedAnchorY = collapsedAnchorY?.plus(appliedY)
+        val width = overlayWidthPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP)
+        val height = overlayHeightPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP)
+        val bounds = safeBounds()
+        compactX = (compactX + deltaX).coerceIn(
+            bounds.left,
+            (bounds.right - width).coerceAtLeast(bounds.left)
+        )
+        compactY = (compactY + deltaY).coerceIn(
+            bounds.top,
+            (bounds.bottom - height).coerceAtLeast(bounds.top)
+        )
+        layout.x = compactX
+        layout.y = compactY
         runCatching { windowManager.updateViewLayout(current, layout) }
-            .onFailure { Log.w(TAG, "Unable to reposition floating controls (${it.javaClass.simpleName})") }
+            .onFailure { Log.w(TAG, "Unable to reposition floating controls", it) }
         if (dismissTarget != null) {
             val (centerX, centerY) = launcherCenter(layout, width, height)
             updateDismissTarget(centerX, centerY)
@@ -554,9 +597,11 @@ class FloatingControlsController(
     }
 
     private fun launcherCenter(layout: WindowManager.LayoutParams, width: Int, height: Int): Pair<Int, Int> {
-        val dockLeft = appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_SNAP_LEFT, false)
-        val centerX = if (dockLeft) layout.x + dp(24) else layout.x + width - dp(24)
+        val centerX = when {
+            recording -> layout.x + width / 2
+            dockLeftState -> layout.x + dp(LAUNCHER_SIZE_DP) / 2
+            else -> layout.x + width - dp(LAUNCHER_SIZE_DP) / 2
+        }
         return centerX to (layout.y + height / 2)
     }
 
@@ -609,6 +654,14 @@ class FloatingControlsController(
         private const val POSITION_PREFS = "floating_control_position"
         private const val KEY_SNAP_LEFT = "snap_left"
         private const val KEY_VERTICAL_FRACTION = "vertical_fraction"
+        private const val COMPACT_WINDOW_SIZE_DP = 48
+        private const val LAUNCHER_SIZE_DP = 40
+        private const val EXPANDED_WINDOW_WIDTH_DP = 180
+        private const val EXPANDED_WINDOW_HEIGHT_DP = 156
+        private const val RECORDING_TOOLBAR_WIDTH_DP = 230
+        private const val RECORDING_TOOLBAR_HEIGHT_DP = 44
+        private const val MENU_COLLAPSE_DURATION_MS = 180L
+        private const val COLLAPSE_FRAME_ALLOWANCE_MS = 40L
         private const val COLOR_REMOVE_IDLE = 0xFF343438.toInt()
         private const val COLOR_REMOVE_ACTIVE = 0xFFE53935.toInt()
     }

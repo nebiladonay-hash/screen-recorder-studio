@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,7 +34,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,10 +43,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,6 +60,9 @@ private val ActionSurface = Color(0xFF38383D)
 fun FloatingRadialMenu(
     recording: Boolean,
     dockLeft: Boolean = false,
+    expanded: Boolean = false,
+    launcherOffsetY: Int = 0,
+    onExpandedChange: (Boolean) -> Unit = {},
     paused: Boolean,
     elapsedMs: Long = 0L,
     microphoneAvailable: Boolean,
@@ -90,11 +93,8 @@ fun FloatingRadialMenu(
     onDismiss: () -> Unit = {},
     onDragWindow: (localX: Float, localY: Float, handleWidth: Int, handleHeight: Int) -> Unit,
     onDragStart: (localX: Float, localY: Float, handleWidth: Int, handleHeight: Int) -> Unit,
-    onDragEnd: () -> Unit,
-    onWindowSizeChanged: (width: Int, height: Int) -> Unit
+    onDragEnd: () -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    var pendingDockAfterCollapse by remember { mutableStateOf(false) }
     var facecamOptionsExpanded by remember { mutableStateOf(false) }
     val edgeAlignment = if (dockLeft) Alignment.CenterStart else Alignment.CenterEnd
     val inwardOffset = if (dockLeft) 64.dp else (-64).dp
@@ -106,38 +106,12 @@ fun FloatingRadialMenu(
         ),
         label = "floatingMenuProgress"
     )
-    LaunchedEffect(progress, pendingDockAfterCollapse) {
-        if (pendingDockAfterCollapse && !expanded && progress <= 0.001f) {
-            pendingDockAfterCollapse = false
-            onDragEnd()
-        }
-    }
-    // The compact launcher stays edge-anchored; only the action fan changes the window bounds.
-    // Its origin is adjusted with the measured size delta so the button itself does not jump.
-    val containerWidth = if (recording) 230.dp else if (expanded) 180.dp else 48.dp
-    val containerHeight = if (recording) 44.dp else if (expanded) 156.dp else 48.dp
-
+    // Window dimensions and position are owned by FloatingControlsController.
     val dragModifier = Modifier.pointerInput(Unit) {
         detectDragGestures(
-            onDragStart = { offset ->
-                onDragStart(offset.x, offset.y, size.width, size.height)
-            },
-            onDragEnd = {
-                if (expanded) {
-                    pendingDockAfterCollapse = true
-                    expanded = false
-                } else {
-                    onDragEnd()
-                }
-            },
-            onDragCancel = {
-                if (expanded) {
-                    pendingDockAfterCollapse = true
-                    expanded = false
-                } else {
-                    onDragEnd()
-                }
-            }
+            onDragStart = { offset -> onDragStart(offset.x, offset.y, size.width, size.height) },
+            onDragEnd = { onDragEnd() },
+            onDragCancel = { onDragEnd() }
         ) { change, _ ->
             change.consume()
             onDragWindow(change.position.x, change.position.y, size.width, size.height)
@@ -145,10 +119,7 @@ fun FloatingRadialMenu(
     }
 
     Box(
-        modifier = Modifier
-            .size(width = containerWidth, height = containerHeight)
-            .background(Color.Transparent)
-            .onSizeChanged { onWindowSizeChanged(it.width, it.height) },
+        modifier = Modifier.fillMaxSize().background(Color.Transparent),
         contentAlignment = Alignment.Center
     ) {
         if (!recording) {
@@ -162,7 +133,7 @@ fun FloatingRadialMenu(
                 icon = Icons.Filled.CameraAlt,
                 background = ActionSurface
             ) {
-                expanded = false
+                onExpandedChange(false)
                 onScreenshot()
             }
             RadialAction(
@@ -204,12 +175,13 @@ fun FloatingRadialMenu(
             Surface(
                 modifier = Modifier
                     .align(edgeAlignment)
+                    .offset { IntOffset(0, launcherOffsetY) }
                     .size(40.dp)
                     .then(dragModifier)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
-                    ) { expanded = !expanded }
+                    ) { onExpandedChange(!expanded) }
                     .semantics {
                         contentDescription = if (expanded) "Collapse floating controls" else "Expand floating controls"
                     },
@@ -236,7 +208,7 @@ fun FloatingRadialMenu(
                     .semantics { contentDescription = "Recording controls" },
                 shape = RoundedCornerShape(24.dp),
                 color = WaterGlass,
-                shadowElevation = 3.dp,
+                shadowElevation = 0.dp,
                 tonalElevation = 0.dp
             ) {
                 Row(
