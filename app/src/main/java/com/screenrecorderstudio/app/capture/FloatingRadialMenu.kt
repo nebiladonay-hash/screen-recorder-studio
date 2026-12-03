@@ -41,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
@@ -115,8 +114,6 @@ fun FloatingRadialMenu(
     val containerHeight = if (recording) 44.dp else if (expanded) 156.dp else 48.dp
 
     val dragModifier = Modifier.pointerInput(Unit) {
-        var remainderX = 0f
-        var remainderY = 0f
         detectDragGestures(
             onDragStart = { offset ->
                 onDragStart(offset.x, offset.y)
@@ -259,7 +256,7 @@ fun FloatingRadialMenu(
                             description = "Facecam options",
                             icon = Icons.Filled.Videocam,
                             background = if (facecamEnabled) RecordRed else ActionSurface,
-                            onClick = { facecamOptionsExpanded = true }
+                            onClick = { facecamOptionsExpanded = !facecamOptionsExpanded }
                         )
                         DropdownMenu(
                             expanded = facecamOptionsExpanded,

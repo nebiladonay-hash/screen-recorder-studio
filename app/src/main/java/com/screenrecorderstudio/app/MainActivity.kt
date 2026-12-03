@@ -1153,6 +1153,7 @@ private fun RecorderHome(
     var rewardFeature by remember { mutableStateOf<RewardFeature?>(null) }
     var rewardWallStatus by remember { mutableStateOf(RewardWallStatus.IDLE) }
     var pendingRewardAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pendingWatermarkedExportFallback by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     fun requestFeatureUnlock(feature: RewardFeature, onUnlocked: () -> Unit) {
         // Keep local MP4/GIF export usable while production ads are disabled
@@ -1602,7 +1603,11 @@ private fun RecorderHome(
                         onClick = {
                             val sourceUri = selected.uri
                             val preset = exportVideoPreset
+                            pendingWatermarkedExportFallback = {
+                                onShareRecording(sourceUri, preset, true)
+                            }
                             requestFeatureUnlock(RewardFeature.CLEAN_EXPORT) {
+                                pendingWatermarkedExportFallback = null
                                 onShareRecording(sourceUri, preset, false)
                             }
                             exportVideoRecording = null
@@ -2387,7 +2392,12 @@ private fun RecorderHome(
             status = rewardWallStatus,
             canContinueWithoutAd = RewardFallbackPolicy.canContinueWithoutAd(feature),
             onContinueWithoutAd = {
-                val action = pendingRewardAction
+                val action = if (RewardFallbackPolicy.continuesWithWatermark(feature)) {
+                    pendingWatermarkedExportFallback
+                } else {
+                    pendingRewardAction
+                }
+                pendingWatermarkedExportFallback = null
                 pendingRewardAction = null
                 rewardFeature = null
                 rewardWallStatus = RewardWallStatus.IDLE
@@ -2428,6 +2438,7 @@ private fun RecorderHome(
                 rewardManager.cancelPendingReward()
                 rewardFeature = null
                 pendingRewardAction = null
+                pendingWatermarkedExportFallback = null
                 rewardWallStatus = RewardWallStatus.IDLE
             }
         )

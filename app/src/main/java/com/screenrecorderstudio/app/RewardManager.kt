@@ -40,10 +40,13 @@ enum class RewardFeature(
 
 internal object RewardFallbackPolicy {
     fun canBypassWhenAdsDisabled(feature: RewardFeature, adsEnabled: Boolean): Boolean =
-        !adsEnabled && canContinueWithoutAd(feature)
+        !adsEnabled && feature == RewardFeature.GIF_EXPORT
 
     fun canContinueWithoutAd(feature: RewardFeature): Boolean =
-        feature == RewardFeature.GIF_EXPORT
+        feature == RewardFeature.GIF_EXPORT || feature == RewardFeature.CLEAN_EXPORT
+
+    fun continuesWithWatermark(feature: RewardFeature): Boolean =
+        feature == RewardFeature.CLEAN_EXPORT
 }
 
 enum class RewardWallStatus {
