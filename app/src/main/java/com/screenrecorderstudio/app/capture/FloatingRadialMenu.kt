@@ -97,26 +97,26 @@ fun FloatingRadialMenu(
     var pendingDockAfterCollapse by remember { mutableStateOf(false) }
     var facecamOptionsExpanded by remember { mutableStateOf(false) }
     val dragScale by animateFloatAsState(
-        targetValue = if (dragging) 1.18f else 1f,
+        targetValue = if (dragging) 1.12f else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
         ),
         label = "floatingDragScale"
     )
     val progress by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
+        animationSpec = tween(
+            durationMillis = 180,
+            easing = androidx.compose.animation.core.FastOutSlowInEasing
         ),
         label = "floatingMenuProgress"
     )
     val launcherSize by animateDpAsState(
-        targetValue = if (expanded) 48.dp else 40.dp,
+        targetValue = if (expanded) 44.dp else 40.dp,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
         ),
         label = "floatingLauncherSize"
     )
