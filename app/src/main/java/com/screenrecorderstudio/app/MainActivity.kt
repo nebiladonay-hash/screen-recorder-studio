@@ -400,7 +400,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         val overlayPreferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
-        overlayPreferences.edit().putBoolean("floating_controls_activity_visible", false).apply()
         // The idle overlay service is already promoted while the Activity is visible.
         // Starting another service from onStop can violate Android 12+ background-start
         // restrictions, including return from system permission Settings.
