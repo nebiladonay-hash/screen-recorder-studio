@@ -24,4 +24,20 @@ class FacecamOptionsPolicyTest {
         assertTrue(FacecamOptionsPolicy.nextEnabled(false))
         assertFalse(FacecamOptionsPolicy.nextEnabled(true))
     }
+
+    @Test
+    fun selectingShapeStartsFacecamWhenItIsOff() {
+        assertEquals(
+            FacecamOptionsPolicy.ShapeSelectionAction.START,
+            FacecamOptionsPolicy.actionForShapeSelection(false)
+        )
+    }
+
+    @Test
+    fun selectingShapeReconfiguresCameraWhenFacecamIsAlreadyOn() {
+        assertEquals(
+            FacecamOptionsPolicy.ShapeSelectionAction.RECONFIGURE,
+            FacecamOptionsPolicy.actionForShapeSelection(true)
+        )
+    }
 }
