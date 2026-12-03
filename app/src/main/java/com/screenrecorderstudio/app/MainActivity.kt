@@ -1844,17 +1844,26 @@ private fun RecorderHome(
         Surface(modifier = Modifier.fillMaxSize(), color = colors.background) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp)
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("Screen Recorder", style = MaterialTheme.typography.headlineSmall, color = colors.onSurface)
-                            
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                Modifier.size(10.dp).background(Accent, CircleShape)
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text("Screen Recorder Studio", style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
+                                Text("SCREEN CAPTURE", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, letterSpacing = 1.1.sp)
+                            }
                         }
                         IconButton(onClick = { onThemeChanged(!darkTheme) }) {
                             Icon(
@@ -1895,88 +1904,110 @@ private fun RecorderHome(
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(26.dp),
+                        shape = RoundedCornerShape(24.dp),
                         colors = CardDefaults.cardColors(containerColor = colors.surface),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 22.dp),
-                            verticalArrangement = Arrangement.spacedBy(18.dp)
+                            modifier = Modifier.fillMaxWidth().padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text("Recording controls", style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    Modifier.size(8.dp).background(if (recording) Accent else colors.primary, CircleShape)
+                                )
+                                Spacer(Modifier.width(7.dp))
+                                Text(
+                                    when {
+                                        recordingStopping -> "SAVING RECORDING"
+                                        recordingPaused -> "RECORDING PAUSED"
+                                        recording -> "RECORDING IN PROGRESS"
+                                        else -> "READY TO CAPTURE"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (recording) Accent else colors.primary,
+                                    letterSpacing = 0.8.sp
+                                )
+                                Spacer(Modifier.weight(1f))
+                                Text("FULL DISPLAY", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, letterSpacing = 0.5.sp)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text("Capture your screen", style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
                                     Text(
                                         when {
-                                            recordingStopping -> "Finalizing your recording"
-                                            recordingPaused -> "Recording paused · ${formatDuration(recordingElapsedMs)}"
+                                            recordingStopping -> "Finalizing your MP4"
+                                            recordingPaused -> "Paused · ${formatDuration(recordingElapsedMs)}"
                                             recording -> "Recording · ${formatDuration(recordingElapsedMs)}"
-                                            else -> "Ready when you are"
+                                            else -> "MP4 · Saved locally · No account"
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.onSurfaceVariant
                                     )
                                 }
-                                if (recording) Box(Modifier.size(9.dp).background(Accent, CircleShape))
-                            }
-                            Button(
-                                onClick = { if (recording) onStopCapture() else beginCapture() },
-                                enabled = !recordingStopping && !liveStreamActive && (recording || recordingNoticeAccepted),
-                                modifier = Modifier.fillMaxWidth().height(68.dp),
-                                shape = RoundedCornerShape(22.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White)
-                            ) {
-                                Icon(
-                                    if (recording) Icons.Filled.Stop else Icons.Filled.Circle,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    when {
-                                        recordingStopping -> "Saving recording…"
-                                        recording -> "Stop recording"
-                                        else -> "Record screen"
-                                    },
-                                    style = MaterialTheme.typography.titleLarge
-                                )
-                            }
-                            Text(
-                                "Records your full device display, not just this app. MP4 recordings are saved to your Gallery automatically.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant
-                            )
-                            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.75f))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                IconButton(
-                                    onClick = { if (!recording) onMicrophoneEnabledChanged(!microphoneEnabled) },
-                                    enabled = !recording && !recordingStopping,
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    Icon(
-                                        if (microphoneEnabled) Icons.Filled.Mic else Icons.Filled.MicOff,
-                                        contentDescription = if (microphoneEnabled) "Microphone on — tap to turn off" else "Microphone off — tap to turn on",
-                                        tint = if (microphoneEnabled) Accent else colors.onSurfaceVariant,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                                Box {
-                                    IconButton(
-                                        onClick = { showFacecamOptions = !showFacecamOptions },
-                                        enabled = !recordingStopping && !exportInProgress,
-                                        modifier = Modifier.size(48.dp)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Button(
+                                        onClick = { if (recording) onStopCapture() else beginCapture() },
+                                        enabled = !recordingStopping && !liveStreamActive && (recording || recordingNoticeAccepted),
+                                        modifier = Modifier.size(58.dp),
+                                        shape = CircleShape,
+                                        contentPadding = PaddingValues(0.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White)
                                     ) {
                                         Icon(
-                                            Icons.Filled.Videocam,
-                                            contentDescription = "Facecam options · ${if (facecamEnabled) "on" else "off"} · ${if (facecamShape == FacecamOptionsPolicy.CIRCLE) "circle" else "rectangle"}",
-                                            tint = if (facecamEnabled) Accent else colors.onSurfaceVariant,
-                                            modifier = Modifier.size(24.dp)
+                                            if (recording) Icons.Filled.Stop else Icons.Filled.Circle,
+                                            contentDescription = if (recording) "Stop recording" else "Start screen recording",
+                                            modifier = Modifier.size(25.dp)
                                         )
                                     }
+                                    Text(
+                                        when {
+                                            recordingStopping -> "Saving"
+                                            recording -> "Stop"
+                                            else -> "Record"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.8f))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                CaptureControlTile(
+                                    modifier = Modifier.weight(1f),
+                                    title = "Mic",
+                                    value = if (microphoneEnabled) "On" else "Off",
+                                    icon = if (microphoneEnabled) Icons.Filled.Mic else Icons.Filled.MicOff,
+                                    highlighted = microphoneEnabled,
+                                    enabled = !recording && !recordingStopping,
+                                    onClick = { onMicrophoneEnabledChanged(!microphoneEnabled) }
+                                )
+                                Box(Modifier.weight(1f)) {
+                                    CaptureControlTile(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        title = "Facecam",
+                                        value = if (facecamEnabled) {
+                                            if (facecamShape == FacecamOptionsPolicy.CIRCLE) "Circle" else "Rectangle"
+                                        } else "Off",
+                                        icon = Icons.Filled.Videocam,
+                                        highlighted = facecamEnabled,
+                                        enabled = !recordingStopping && !exportInProgress,
+                                        onClick = { showFacecamOptions = !showFacecamOptions }
+                                    )
                                     DropdownMenu(
                                         expanded = showFacecamOptions,
                                         onDismissRequest = { showFacecamOptions = false },
@@ -1985,9 +2016,7 @@ private fun RecorderHome(
                                     ) {
                                         DropdownMenuItem(
                                             text = { Text("Circle") },
-                                            leadingIcon = {
-                                                RadioButton(selected = facecamShape == FacecamOptionsPolicy.CIRCLE, onClick = null)
-                                            },
+                                            leadingIcon = { RadioButton(selected = facecamShape == FacecamOptionsPolicy.CIRCLE, onClick = null) },
                                             onClick = {
                                                 showFacecamOptions = false
                                                 selectFacecamShape(FacecamOptionsPolicy.CIRCLE)
@@ -1995,9 +2024,7 @@ private fun RecorderHome(
                                         )
                                         DropdownMenuItem(
                                             text = { Text("Rectangle · 4:3") },
-                                            leadingIcon = {
-                                                RadioButton(selected = facecamShape == FacecamOptionsPolicy.RECTANGLE, onClick = null)
-                                            },
+                                            leadingIcon = { RadioButton(selected = facecamShape == FacecamOptionsPolicy.RECTANGLE, onClick = null) },
                                             onClick = {
                                                 showFacecamOptions = false
                                                 selectFacecamShape(FacecamOptionsPolicy.RECTANGLE)
@@ -2014,19 +2041,23 @@ private fun RecorderHome(
                                         }
                                     }
                                 }
-                                Box {
-                                    IconButton(
-                                        onClick = { showQualityMenu = true },
+                                Box(Modifier.weight(1f)) {
+                                    CaptureControlTile(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        title = "Quality",
+                                        value = when (captureQualityMode) {
+                                            "480" -> "480p"
+                                            "720" -> "720p"
+                                            "1080" -> "1080p"
+                                            "2k" -> "2K"
+                                            "4k" -> "4K"
+                                            else -> "Auto"
+                                        } + " · ${captureFrameRate}",
+                                        icon = Icons.Filled.Tune,
+                                        highlighted = false,
                                         enabled = !recording && !recordingStopping,
-                                        modifier = Modifier.size(48.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Filled.Tune,
-                                            contentDescription = "Change resolution: ${when (captureQualityMode) { "480" -> "480p"; "720" -> "720p"; "1080" -> "1080p"; "2k" -> "2K"; "4k" -> "4K"; else -> "Auto" }}",
-                                            tint = colors.onSurfaceVariant,
-                                            modifier = Modifier.size(24.dp)
-                                        )
-                                    }
+                                        onClick = { showQualityMenu = true }
+                                    )
                                     if (showQualityMenu) {
                                         ResolutionSelectorBottomSheet(
                                             selectedMode = captureQualityMode,
@@ -2040,79 +2071,11 @@ private fun RecorderHome(
                                     }
                                 }
                             }
-                        }
-                    }
-                }
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant.copy(alpha = 0.48f))
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().clickable { showPowerTools = !showPowerTools },
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("Live & Assist", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-                                    Text("Streaming and live captions", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                                }
-                                Icon(
-                                    if (showPowerTools) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                    contentDescription = if (showPowerTools) "Collapse tools" else "Expand tools",
-                                    tint = colors.onSurfaceVariant
-                                )
-                            }
-                            if (showPowerTools) {
-                                HorizontalDivider(Modifier.padding(vertical = 10.dp), color = colors.outlineVariant)
-                                if (liveStreamActive) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(
-                                            when (liveStreamStatus) {
-                                                LiveStreamService.STATUS_LIVE -> "Live stream is active"
-                                                LiveStreamService.STATUS_CONNECTING -> "Connecting to live stream"
-                                                LiveStreamService.STATUS_FAILED -> "Live stream failed"
-                                                else -> "Live stream"
-                                            },
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (liveStreamStatus == LiveStreamService.STATUS_LIVE) colors.primary else colors.onSurface
-                                        )
-                                        if (liveStreamStatus == LiveStreamService.STATUS_LIVE && liveStreamBitrate > 0L) {
-                                            Text("Outgoing bitrate · ${liveStreamBitrate / 1000} kb/s", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                                        }
-                                        TextButton(onClick = onStopLiveStream) { Text("Stop live stream") }
-                                    }
-                                } else {
-                                    TextButton(
-                                        onClick = { showLiveStreamDialog = true },
-                                        enabled = !recording && !recordingStopping && !exportInProgress && recordingNoticeAccepted
-                                    ) {
-                                        Icon(Icons.Filled.VideoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(8.dp))
-                                        Text("Set up live stream")
-                                    }
-                                }
-                                TextButton(
-                                    onClick = {
-                                        if (liveCaptionsEnabled) {
-                                            onLiveCaptionsEnabledChanged(false)
-                                        } else {
-                                            if (!Settings.canDrawOverlays(context)) liveCaptionOverlayLauncher.launch(
-                                                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
-                                            ) else liveCaptionMicrophoneLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                        }
-                                    },
-                                    enabled = !recordingStopping && !exportInProgress
-                                ) {
-                                    Icon(Icons.Filled.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(if (liveCaptionsEnabled) "Disable live captions" else "Enable live captions")
-                                }
-                                if (liveStreamError != null) {
-                                    Text(liveStreamError, color = colors.error, style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
+                            Text(
+                                "Captures your full device display, not just this app.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -2227,6 +2190,131 @@ private fun RecorderHome(
                                 },
                                 colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = colors.surface)
                             )
+                        }
+                    }
+                }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Creator tools", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                            Surface(shape = RoundedCornerShape(20.dp), color = Accent.copy(alpha = 0.09f)) {
+                                Text("PREMIUM", modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = Accent)
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CreatorToolCard(
+                                modifier = Modifier.weight(1f),
+                                title = "GIF maker",
+                                subtitle = "Short clips",
+                                access = if (BuildConfig.ADMOB_ENABLED) "REWARDED" else "FREE",
+                                icon = Icons.Filled.Movie,
+                                enabled = recordings.isNotEmpty() && !exportInProgress
+                            ) {
+                                recordings.firstOrNull()?.let { recordingItem ->
+                                    trimRecording = recordingItem
+                                    trimStartMs = 0f
+                                    trimEndMs = recordingItem.durationMs.coerceAtLeast(1_000L).toFloat()
+                                }
+                            }
+                            CreatorToolCard(
+                                modifier = Modifier.weight(1f),
+                                title = "Clean export",
+                                subtitle = "Remove watermark",
+                                access = if (BuildConfig.ADMOB_ENABLED) "REWARDED" else "AD OFF",
+                                icon = Icons.Filled.Share,
+                                enabled = recordings.isNotEmpty() && !exportInProgress && BuildConfig.ADMOB_ENABLED
+                            ) {
+                                recordings.firstOrNull()?.let { recordingItem ->
+                                    exportVideoPreset = VideoExportQualityPolicy.P720
+                                    exportVideoRecording = recordingItem
+                                }
+                            }
+                            CreatorToolCard(
+                                modifier = Modifier.weight(1f),
+                                title = "High quality",
+                                subtitle = "1080p60 · 4K",
+                                access = if (BuildConfig.ADMOB_ENABLED) "REWARDED" else "AD OFF",
+                                icon = Icons.Filled.Tune,
+                                enabled = !recording && !recordingStopping && BuildConfig.ADMOB_ENABLED
+                            ) {
+                                showQualityMenu = true
+                            }
+                        }
+                    }
+                }
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant.copy(alpha = 0.48f))
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable { showPowerTools = !showPowerTools },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Live & Assist", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                                    Text("Streaming and live captions", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                }
+                                Icon(
+                                    if (showPowerTools) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                    contentDescription = if (showPowerTools) "Collapse tools" else "Expand tools",
+                                    tint = colors.onSurfaceVariant
+                                )
+                            }
+                            if (showPowerTools) {
+                                HorizontalDivider(Modifier.padding(vertical = 10.dp), color = colors.outlineVariant)
+                                if (liveStreamActive) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            when (liveStreamStatus) {
+                                                LiveStreamService.STATUS_LIVE -> "Live stream is active"
+                                                LiveStreamService.STATUS_CONNECTING -> "Connecting to live stream"
+                                                LiveStreamService.STATUS_FAILED -> "Live stream failed"
+                                                else -> "Live stream"
+                                            },
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (liveStreamStatus == LiveStreamService.STATUS_LIVE) colors.primary else colors.onSurface
+                                        )
+                                        if (liveStreamStatus == LiveStreamService.STATUS_LIVE && liveStreamBitrate > 0L) {
+                                            Text("Outgoing bitrate · ${liveStreamBitrate / 1000} kb/s", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                        }
+                                        TextButton(onClick = onStopLiveStream) { Text("Stop live stream") }
+                                    }
+                                } else {
+                                    TextButton(
+                                        onClick = { showLiveStreamDialog = true },
+                                        enabled = !recording && !recordingStopping && !exportInProgress && recordingNoticeAccepted
+                                    ) {
+                                        Icon(Icons.Filled.VideoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Set up live stream")
+                                    }
+                                }
+                                TextButton(
+                                    onClick = {
+                                        if (liveCaptionsEnabled) {
+                                            onLiveCaptionsEnabledChanged(false)
+                                        } else {
+                                            if (!Settings.canDrawOverlays(context)) liveCaptionOverlayLauncher.launch(
+                                                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                            ) else liveCaptionMicrophoneLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        }
+                                    },
+                                    enabled = !recordingStopping && !exportInProgress
+                                ) {
+                                    Icon(Icons.Filled.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(if (liveCaptionsEnabled) "Disable live captions" else "Enable live captions")
+                                }
+                                if (liveStreamError != null) {
+                                    Text(liveStreamError, color = colors.error, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
                         }
                     }
                 }
@@ -2622,6 +2710,95 @@ private fun SettingsGroup(
         }
     }
 
+}
+
+@Composable
+private fun CaptureControlTile(
+    modifier: Modifier = Modifier,
+    title: String,
+    value: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    highlighted: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.height(62.dp).clickable(enabled = enabled, onClick = onClick),
+        color = colors.surface,
+        shape = RoundedCornerShape(15.dp),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.7f))
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(30.dp).background(
+                    if (highlighted) Accent.copy(alpha = 0.10f) else colors.surfaceVariant.copy(alpha = 0.7f),
+                    RoundedCornerShape(9.dp)
+                ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = if (highlighted) Accent else colors.onSurfaceVariant,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(title, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1)
+                Text(value, style = MaterialTheme.typography.bodySmall, color = colors.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CreatorToolCard(
+    modifier: Modifier = Modifier,
+    title: String,
+    subtitle: String,
+    access: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.height(112.dp).clickable(enabled = enabled, onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = colors.surface,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.65f))
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Box(
+                    Modifier.size(28.dp).background(Accent.copy(alpha = 0.09f), RoundedCornerShape(9.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
+                }
+                Text(
+                    access,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.2.sp),
+                    color = if (access == "AD OFF") colors.onSurfaceVariant else Accent,
+                    maxLines = 1
+                )
+            }
+            Text(title, style = MaterialTheme.typography.labelLarge, color = colors.onSurface, maxLines = 1)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1)
+        }
+    }
 }
 
 @Composable
