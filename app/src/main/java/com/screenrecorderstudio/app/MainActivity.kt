@@ -899,7 +899,7 @@ class MainActivity : ComponentActivity() {
                             putExtra(Intent.EXTRA_STREAM, uri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
-                        startActivity(Intent.createChooser(shareIntent, "Share recording"))
+                        startActivity(Intent.createChooser(shareIntent, "Export recording"))
                     },
                     onDeleteRecording = { uri ->
                         RecordingRepository(this).deleteRecording(uri)
@@ -969,10 +969,9 @@ class MainActivity : ComponentActivity() {
                                 putExtra(ScreenCaptureService.EXTRA_BITRATE_MODE, captureBitrateMode.value)
                                 putExtra(
                                     ScreenCaptureService.EXTRA_SHOW_FLOATING_CONTROLS,
-                                    floatingControlsEnabled.value &&
+                                    Settings.canDrawOverlays(this@MainActivity) &&
                                         !getSharedPreferences("recorder_settings", MODE_PRIVATE)
-                                            .getBoolean("floating_controls_hidden_for_session", false) &&
-                                        Settings.canDrawOverlays(this@MainActivity)
+                                            .getBoolean("floating_controls_hidden_for_session", false)
                                 )
                             }
                             ContextCompat.startForegroundService(this, serviceIntent)
@@ -1808,6 +1807,11 @@ private fun RecorderHome(
                                     style = MaterialTheme.typography.titleLarge
                                 )
                             }
+                            Text(
+                                "Records your full device display, not just this app. MP4 recordings are saved to your Gallery automatically.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant
+                            )
                             HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.75f))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1997,7 +2001,10 @@ private fun RecorderHome(
                 }
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Recent recordings", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Recent recordings", style = MaterialTheme.typography.titleLarge)
+                            Text("MP4 files are already in your Gallery. Export sends the original file to another app or destination.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        }
                         if (recordings.size > 3) {
                             TextButton(onClick = { showAllRecordings = !showAllRecordings }) {
                                 Text(if (showAllRecordings) "Show less" else "See all")
@@ -2040,10 +2047,19 @@ private fun RecorderHome(
                                 },
                                 leadingContent = { RecordingThumbnail(item.uri) },
                                 trailingContent = {
-                                    Box {
-                                        IconButton(onClick = { menuExpanded = true }) {
-                                            Icon(Icons.Filled.MoreVert, contentDescription = "Recording options")
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        TextButton(
+                                            onClick = { onShareRecording(item.uri) },
+                                            enabled = !exportInProgress
+                                        ) {
+                                            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Export")
                                         }
+                                        Box {
+                                            IconButton(onClick = { menuExpanded = true }) {
+                                                Icon(Icons.Filled.MoreVert, contentDescription = "Recording options")
+                                            }
                                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                             DropdownMenuItem(
                                                 text = { Text("Rename") },
@@ -2066,7 +2082,7 @@ private fun RecorderHome(
                                                 enabled = !exportInProgress
                                             )
                                             DropdownMenuItem(
-                                                text = { Text("Share") },
+                                                text = { Text("Export video") },
                                                 leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
                                                 onClick = { menuExpanded = false; onShareRecording(item.uri) }
                                             )
@@ -2076,6 +2092,7 @@ private fun RecorderHome(
                                                 onClick = { menuExpanded = false; pendingDelete = item.uri },
                                                 enabled = !exportInProgress
                                             )
+                                        }
                                         }
                                     }
                                 },
