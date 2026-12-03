@@ -34,7 +34,7 @@ class CaptureQualityPolicyTest {
     }
 
     @Test
-    fun 2kUsesQhdDimensionsAndIsAvailableBelowThe4kTier() {
+    fun twoKUsesQhdDimensionsAndIsAvailableBelowThe4kTier() {
         assertEquals(1440, CaptureQualityPolicy.maxShortSide("2k"))
         assertEquals(3200, CaptureQualityPolicy.maxLongSide("2k"))
         assertEquals(setOf("auto", "480", "720", "1080", "2k"), CaptureQualityPolicy.availableQualityModes(false))
