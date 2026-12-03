@@ -122,7 +122,11 @@ class FacecamOverlayService : Service() {
         // support a background drawable. Keep it background-free; the parent FrameLayout
         // owns the bubble background, outline and clipping (as in the original working
         // facecam implementation).
-        val texture = TextureView(this)
+        val texture = TextureView(this).apply {
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                applyPreviewTransform()
+            }
+        }
         textureView = texture
         val scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector: ScaleGestureDetector): Boolean {
