@@ -138,9 +138,11 @@ class ScreenCaptureEngine(
 
             val encoder = selectedConfig ?: throw IllegalStateException(
                 buildString {
-                    append("The device's H.264 encoder rejected every supported capture mode")
+                    append("This device's H.264 encoder cannot produce the selected ")
+                    append("${requestedSize.first}×${requestedSize.second} resolution at ")
+                    append("${frameRate} fps. Choose a lower resolution or frame rate supported by this device.")
                     lastConfigurationError?.message?.takeIf { it.isNotBlank() }?.let {
-                        append(": ")
+                        append(" Encoder detail: ")
                         append(it)
                     }
                 },
@@ -571,11 +573,11 @@ class ScreenCaptureEngine(
         CaptureQualityPolicy.unavailableReason(
             qualityMode, lowMemoryDevice, thermalLimited, memoryInfo.totalMem
         )?.let { error(it) }
-        val maxShortSide = CaptureQualityPolicy.maxShortSide(qualityMode, lowMemoryDevice, thermalLimited)
-        val maxLongSide = CaptureQualityPolicy.maxLongSide(qualityMode, lowMemoryDevice, thermalLimited)
+        val maxShortSide = CaptureQualityPolicy.maxShortSide(qualityMode)
+        val maxLongSide = CaptureQualityPolicy.maxLongSide(qualityMode)
         val dimensions = CaptureSizePolicy.fit(
             metrics.widthPixels, metrics.heightPixels, maxShortSide, maxLongSide,
-            allowUpscale = qualityMode == "4k"
+            allowUpscale = qualityMode == "2k" || qualityMode == "4k"
         )
         CaptureQualityPolicy.nativeResolutionUnavailableReason(
             qualityMode,
@@ -617,55 +619,22 @@ class ScreenCaptureEngine(
             }
         }
 
-        fun candidatesFor(frameRate: Int, includeSafeFallback: Boolean): List<EncoderConfig> {
-            val candidates = mutableListOf<EncoderConfig>()
-            for (step in 100 downTo 20) {
-                val scale = step / 100.0
-                for (encoder in hardwareEncoders) {
-                    val caps = encoder.capabilities
-                    val candidateWidth = EncoderSizePolicy.alignDown(
-                        (width * scale).toInt(), caps.widthAlignment
-                    )
-                    val candidateHeight = EncoderSizePolicy.alignDown(
-                        (height * scale).toInt(), caps.heightAlignment
-                    )
-                    if (candidateWidth < 2 || candidateHeight < 2) continue
-                    if (!EncoderSizePolicy.preservesAspectRatio(width, height, candidateWidth, candidateHeight)) continue
-                    val supported = runCatching {
-                        caps.areSizeAndRateSupported(candidateWidth, candidateHeight, frameRate.toDouble())
-                    }.getOrDefault(false)
-                    if (supported) {
-                        candidates += EncoderConfig(encoder.info.name, candidateWidth, candidateHeight, frameRate)
-                    }
-                }
+        val candidates = mutableListOf<EncoderConfig>()
+        for (encoder in hardwareEncoders) {
+            val aligned = EncoderSizePolicy.alignedRequestedSize(
+                width,
+                height,
+                encoder.capabilities.widthAlignment,
+                encoder.capabilities.heightAlignment
+            ) ?: continue
+            val supported = runCatching {
+                encoder.capabilities.areSizeAndRateSupported(aligned.first, aligned.second, requestedFrameRate.toDouble())
+            }.getOrDefault(false)
+            if (supported) {
+                candidates += EncoderConfig(encoder.info.name, aligned.first, aligned.second, requestedFrameRate)
             }
-
-            if (includeSafeFallback) {
-                // Keep the actual display aspect ratio (including tall 20:9 phones).
-                // A fixed 720x1280 fallback would crop or distort tall displays.
-                val fallback = CaptureSizePolicy.fit(width, height, 720, 1600)
-                for (encoder in hardwareEncoders) {
-                    val caps = encoder.capabilities
-                    val fallbackWidth = EncoderSizePolicy.alignDown(fallback.width, caps.widthAlignment)
-                    val fallbackHeight = EncoderSizePolicy.alignDown(fallback.height, caps.heightAlignment)
-                    if (fallbackWidth < 2 || fallbackHeight < 2) continue
-                    if (!EncoderSizePolicy.preservesAspectRatio(width, height, fallbackWidth, fallbackHeight)) continue
-                    val supported = runCatching {
-                        caps.areSizeAndRateSupported(fallbackWidth, fallbackHeight, frameRate.toDouble())
-                    }.getOrDefault(false)
-                    if (supported) {
-                        candidates += EncoderConfig(encoder.info.name, fallbackWidth, fallbackHeight, frameRate)
-                    }
-                }
-            }
-            return candidates
         }
-
-        val requested = candidatesFor(requestedFrameRate, includeSafeFallback = false)
-        val safe30 = candidatesFor(30, includeSafeFallback = true)
-        return (requested + safe30).distinctBy {
-            "${it.codecName}:${it.width}x${it.height}@${it.frameRate}"
-        }
+        return candidates.distinctBy { "${it.codecName}:${it.width}x${it.height}@${it.frameRate}" }
     }
 
     private fun bitrate(width: Int, height: Int): Int =

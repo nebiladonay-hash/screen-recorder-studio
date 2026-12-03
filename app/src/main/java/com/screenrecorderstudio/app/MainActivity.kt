@@ -1959,7 +1959,7 @@ private fun RecorderHome(
                                     ) {
                                         Icon(
                                             Icons.Filled.Tune,
-                                            contentDescription = "Change resolution: ${when (captureQualityMode) { "720" -> "720p"; "1080" -> "1080p"; else -> "Auto" }}",
+                                            contentDescription = "Change resolution: ${when (captureQualityMode) { "480" -> "480p"; "720" -> "720p"; "1080" -> "1080p"; "2k" -> "2K"; "4k" -> "4K"; else -> "Auto" }}",
                                             tint = colors.onSurfaceVariant,
                                             modifier = Modifier.size(24.dp)
                                         )
@@ -2358,7 +2358,7 @@ private fun RecorderSettingsScreen(
                         Text("Resolution", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         Box {
                             TextButton(onClick = { qualityMenu = true }, enabled = !recording) {
-                                Text(when (captureQualityMode) { "480" -> "480p"; "720" -> "720p"; "1080" -> "1080p"; "4k" -> "4K"; else -> "Auto" })
+                                Text(when (captureQualityMode) { "480" -> "480p"; "720" -> "720p"; "1080" -> "1080p"; "2k" -> "2K"; "4k" -> "4K"; else -> "Auto" })
                             }
                             if (qualityMenu) {
                                 ResolutionSelectorBottomSheet(

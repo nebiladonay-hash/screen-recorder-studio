@@ -8,24 +8,24 @@ import org.junit.Test
 class CaptureQualityPolicyTest {
     @Test
     fun autoUses720OnUnconstrainedDevice() {
-        assertEquals(720, CaptureQualityPolicy.maxShortSide("auto", false, false))
+        assertEquals(720, CaptureQualityPolicy.maxShortSide("auto"))
     }
 
     @Test
     fun autoFallsBackTo720OnLowMemoryOrThermalLimit() {
-        assertEquals(720, CaptureQualityPolicy.maxShortSide("auto", true, false))
-        assertEquals(720, CaptureQualityPolicy.maxShortSide("auto", false, true))
+        assertEquals(720, CaptureQualityPolicy.maxShortSide("auto"))
+        assertEquals(720, CaptureQualityPolicy.maxShortSide("auto"))
     }
 
     @Test
     fun explicit720AlwaysUses720() {
-        assertEquals(720, CaptureQualityPolicy.maxShortSide("720", false, false))
+        assertEquals(720, CaptureQualityPolicy.maxShortSide("720"))
     }
 
     @Test
     fun explicit1080StillRespectsDeviceSafetyFallback() {
-        assertEquals(1080, CaptureQualityPolicy.maxShortSide("1080", false, false))
-        assertEquals(1080, CaptureQualityPolicy.maxShortSide("1080", true, false))
+        assertEquals(1080, CaptureQualityPolicy.maxShortSide("1080"))
+        assertEquals(1080, CaptureQualityPolicy.maxShortSide("1080"))
         assertEquals(null, CaptureQualityPolicy.unavailableReason("1080", false, false, 6L * 1024 * 1024 * 1024))
         assertEquals(
             "1080p is unavailable while this device is low on memory or thermally constrained. Choose 720p.",
@@ -34,10 +34,29 @@ class CaptureQualityPolicyTest {
     }
 
     @Test
+    fun twoKUsesQhdDimensionsAndIsAvailableBelowThe4kTier() {
+        assertEquals(1440, CaptureQualityPolicy.maxShortSide("2k"))
+        assertEquals(3200, CaptureQualityPolicy.maxLongSide("2k"))
+        assertEquals(setOf("auto", "480", "720", "1080", "2k"), CaptureQualityPolicy.availableQualityModes(false))
+        assertEquals(setOf("auto", "480", "720", "1080", "2k", "4k"), CaptureQualityPolicy.availableQualityModes(true))
+    }
+
+    @Test
+    fun automaticBitrateIncreasesWithSelectedCaptureResolution() {
+        val bitrate720 = CaptureQualityPolicy.bitrate(720, 1600, 30, "auto")
+        val bitrate1080 = CaptureQualityPolicy.bitrate(1080, 2400, 30, "auto")
+        val bitrate2k = CaptureQualityPolicy.bitrate(1440, 3200, 30, "auto")
+        val bitrate4k = CaptureQualityPolicy.bitrate(2160, 4800, 30, "auto")
+        assertTrue(bitrate720 < bitrate1080)
+        assertTrue(bitrate1080 < bitrate2k)
+        assertTrue(bitrate2k < bitrate4k)
+    }
+
+    @Test
     fun presets480And4kRespectDeviceLimits() {
-        assertEquals(480, CaptureQualityPolicy.maxShortSide("480", false, false))
-        assertEquals(2160, CaptureQualityPolicy.maxShortSide("4k", false, false))
-        assertEquals(4800, CaptureQualityPolicy.maxLongSide("4k", false, false))
+        assertEquals(480, CaptureQualityPolicy.maxShortSide("480"))
+        assertEquals(2160, CaptureQualityPolicy.maxShortSide("4k"))
+        assertEquals(4800, CaptureQualityPolicy.maxLongSide("4k"))
         assertEquals(
             "4K recording requires at least 8 GB RAM. Choose 1080p on this device.",
             CaptureQualityPolicy.unavailableReason("4k", false, false, 6L * 1024 * 1024 * 1024)
@@ -46,10 +65,14 @@ class CaptureQualityPolicyTest {
             "4K recording is temporarily unavailable because the device is too hot. Let it cool or choose 1080p.",
             CaptureQualityPolicy.unavailableReason("4k", false, true, 8L * 1024 * 1024 * 1024)
         )
-        assertEquals(1600, CaptureQualityPolicy.maxLongSide("720", false, false))
-        assertEquals(2400, CaptureQualityPolicy.maxLongSide("1080", false, false))
-        assertEquals(720, CaptureQualityPolicy.maxShortSide("4k", true, false))
-        assertEquals(1600, CaptureQualityPolicy.maxLongSide("4k", true, false))
+        assertEquals(1600, CaptureQualityPolicy.maxLongSide("720"))
+        assertEquals(2400, CaptureQualityPolicy.maxLongSide("1080"))
+        assertEquals(2160, CaptureQualityPolicy.maxShortSide("4k"))
+        assertEquals(4800, CaptureQualityPolicy.maxLongSide("4k"))
+        assertEquals(
+            "4K recording is temporarily unavailable because available memory is low. Close other apps and try again, or choose 1080p.",
+            CaptureQualityPolicy.unavailableReason("4k", true, false, 8L * 1024 * 1024 * 1024)
+        )
     }
 
     @Test
@@ -78,8 +101,8 @@ class CaptureQualityPolicyTest {
 
     @Test
     fun freeQualityListIncludes1080AndAdds4kOnlyOnSupportedDevices() {
-        assertEquals(setOf("auto", "480", "720", "1080"), CaptureQualityPolicy.availableQualityModes(false))
-        assertEquals(setOf("auto", "480", "720", "1080", "4k"), CaptureQualityPolicy.availableQualityModes(true))
+        assertEquals(setOf("auto", "480", "720", "1080", "2k"), CaptureQualityPolicy.availableQualityModes(false))
+        assertEquals(setOf("auto", "480", "720", "1080", "2k", "4k"), CaptureQualityPolicy.availableQualityModes(true))
     }
 
     @Test
