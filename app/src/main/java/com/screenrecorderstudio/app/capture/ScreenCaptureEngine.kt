@@ -573,8 +573,8 @@ class ScreenCaptureEngine(
         CaptureQualityPolicy.unavailableReason(
             qualityMode, lowMemoryDevice, thermalLimited, memoryInfo.totalMem
         )?.let { error(it) }
-        val maxShortSide = CaptureQualityPolicy.maxShortSide(qualityMode, lowMemoryDevice, thermalLimited)
-        val maxLongSide = CaptureQualityPolicy.maxLongSide(qualityMode, lowMemoryDevice, thermalLimited)
+        val maxShortSide = CaptureQualityPolicy.maxShortSide(qualityMode)
+        val maxLongSide = CaptureQualityPolicy.maxLongSide(qualityMode)
         val dimensions = CaptureSizePolicy.fit(
             metrics.widthPixels, metrics.heightPixels, maxShortSide, maxLongSide,
             allowUpscale = qualityMode == "2k" || qualityMode == "4k"
