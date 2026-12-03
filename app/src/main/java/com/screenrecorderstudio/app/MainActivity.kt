@@ -221,9 +221,12 @@ class MainActivity : ComponentActivity() {
                 VerticalExportService.ACTION_COMPLETED -> {
                     exportInProgress.value = false
                     exportProgress.value = 100
-                    val output = intent.getStringExtra(VerticalExportService.EXTRA_OUTPUT_URI)
                     if (output?.contains("ScreenExport_") == true) {
-                        Toast.makeText(this@MainActivity, "MP4 export saved to Gallery · Screen Recorder Studio/Exports", Toast.LENGTH_LONG).show()
+                        Toast.makeText(
+                            this@MainActivity,
+                            "MP4 export saved to Gallery · Screen Recorder Studio/Exports in your selected video folder",
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                     refreshRecordings()
                 }
@@ -239,7 +242,7 @@ class MainActivity : ComponentActivity() {
                 }
                 VerticalExportService.ACTION_FAILED -> {
                     exportInProgress.value = false
-                    exportError.value = intent.getStringExtra(VerticalExportService.EXTRA_ERROR) ?: "Vertical export failed"
+                    exportError.value = intent.getStringExtra(VerticalExportService.EXTRA_ERROR) ?: "Export failed"
                 }
                 VerticalExportService.ACTION_CANCELLED -> {
                     exportInProgress.value = false
@@ -1543,7 +1546,7 @@ private fun RecorderHome(
                         }
                     }
                     Text(
-                        "Higher output sizes cannot restore detail missing from the original recording. Export is saved in Gallery → Movies → Screen Recorder Studio → Exports.",
+                        "Higher output sizes cannot restore detail missing from the original recording. Export is saved under Screen Recorder Studio/Exports in your selected video folder.",
                         color = colors.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -1659,7 +1662,7 @@ private fun RecorderHome(
     if (exportError != null) {
         AlertDialog(
             onDismissRequest = onDismissExportError,
-            title = { Text("GIF export failed") },
+            title = { Text("Export failed") },
             text = { Text(exportError) },
             confirmButton = { TextButton(onClick = onDismissExportError) { Text("OK") } }
         )
