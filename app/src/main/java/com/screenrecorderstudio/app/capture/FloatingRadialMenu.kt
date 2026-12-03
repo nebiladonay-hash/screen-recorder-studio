@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Mic
@@ -27,8 +28,12 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,6 +72,9 @@ fun FloatingRadialMenu(
     onInternalAudioToggle: () -> Unit = {},
     onDrawScreen: () -> Unit = {},
     onFacecamToggle: () -> Unit = {},
+    facecamEnabled: Boolean = false,
+    facecamShape: String = FacecamOptionsPolicy.RECTANGLE,
+    onFacecamShapeChanged: (String) -> Unit = {},
     onMarker: () -> Unit,
     onStartRecording: () -> Unit,
     onStartRecordingWithMicrophone: () -> Unit,
@@ -86,6 +94,7 @@ fun FloatingRadialMenu(
     var expanded by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
     var pendingDockAfterCollapse by remember { mutableStateOf(false) }
+    var facecamOptionsExpanded by remember { mutableStateOf(false) }
     val dragScale by animateFloatAsState(
         targetValue = if (dragging) 1.18f else 1f,
         animationSpec = spring(
@@ -275,11 +284,71 @@ fun FloatingRadialMenu(
                         onClick = onDrawScreen
                     )
                     Spacer(Modifier.size(5.dp))
-                    CompactControl(
-                        description = "Turn facecam on or off",
-                        icon = Icons.Filled.Videocam,
-                        onClick = onFacecamToggle
-                    )
+                    Box {
+                        CompactControl(
+                            description = "Facecam options",
+                            icon = Icons.Filled.Videocam,
+                            background = if (facecamEnabled) RecordRed else ActionSurface,
+                            onClick = { facecamOptionsExpanded = true }
+                        )
+                        DropdownMenu(
+                            expanded = facecamOptionsExpanded,
+                            onDismissRequest = { facecamOptionsExpanded = false },
+                            containerColor = RecorderPalette.LightSurface,
+                            shadowElevation = 8.dp
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (facecamEnabled) "Turn facecam off" else "Turn facecam on",
+                                        color = Color(0xFF171717)
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (facecamEnabled) Icons.Filled.Videocam else Icons.Filled.Videocam,
+                                        contentDescription = null,
+                                        tint = RecordRed
+                                    )
+                                },
+                                onClick = {
+                                    facecamOptionsExpanded = false
+                                    onFacecamToggle()
+                                }
+                            )
+                            HorizontalDivider(color = Color(0xFFE7E7E7))
+                            DropdownMenuItem(
+                                text = { Text("Circle", color = Color(0xFF171717)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = if (FacecamOptionsPolicy.normalizeShape(facecamShape) == FacecamOptionsPolicy.CIRCLE)
+                                            RecordRed else Color.Transparent
+                                    )
+                                },
+                                onClick = {
+                                    facecamOptionsExpanded = false
+                                    onFacecamShapeChanged(FacecamOptionsPolicy.CIRCLE)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Rectangle · 4:3", color = Color(0xFF171717)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = if (FacecamOptionsPolicy.normalizeShape(facecamShape) == FacecamOptionsPolicy.RECTANGLE)
+                                            RecordRed else Color.Transparent
+                                    )
+                                },
+                                onClick = {
+                                    facecamOptionsExpanded = false
+                                    onFacecamShapeChanged(FacecamOptionsPolicy.RECTANGLE)
+                                }
+                            )
+                        }
+                    }
                     Spacer(Modifier.size(5.dp))
                     CompactControl(
                         description = if (paused) "Resume recording" else "Pause recording",
