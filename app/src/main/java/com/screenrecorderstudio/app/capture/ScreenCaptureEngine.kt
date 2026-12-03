@@ -577,7 +577,7 @@ class ScreenCaptureEngine(
         val maxLongSide = CaptureQualityPolicy.maxLongSide(qualityMode, lowMemoryDevice, thermalLimited)
         val dimensions = CaptureSizePolicy.fit(
             metrics.widthPixels, metrics.heightPixels, maxShortSide, maxLongSide,
-            allowUpscale = qualityMode == "4k"
+            allowUpscale = qualityMode == "2k" || qualityMode == "4k"
         )
         CaptureQualityPolicy.nativeResolutionUnavailableReason(
             qualityMode,
