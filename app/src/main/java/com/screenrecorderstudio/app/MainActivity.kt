@@ -1148,6 +1148,13 @@ private fun RecorderHome(
     var pendingRewardAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     fun requestFeatureUnlock(feature: RewardFeature, onUnlocked: () -> Unit) {
+        val exportFeature = feature == RewardFeature.VIDEO_EXPORT || feature == RewardFeature.GIF_EXPORT
+        // Keep local MP4/GIF export usable while production ads are disabled
+        // until real publisher IDs and UMP consent are configured.
+        if (exportFeature && !BuildConfig.ADMOB_ENABLED) {
+            onUnlocked()
+            return
+        }
         if (rewardManager.hasUnlock(feature)) {
             if (!feature.sessionScoped) rewardManager.consume(feature)
             onUnlocked()
@@ -1551,7 +1558,15 @@ private fun RecorderHome(
                         color = colors.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Text("One rewarded ad is required for each MP4 export.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        if (BuildConfig.ADMOB_ENABLED) {
+                            "A short rewarded video unlocks this export. If no video is available, you can continue without an ad."
+                        } else {
+                            "Rewarded ads are not configured in this build. This export will continue without an ad."
+                        },
+                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             },
             confirmButton = {
@@ -1565,7 +1580,7 @@ private fun RecorderHome(
                         }
                         exportVideoRecording = null
                     }
-                ) { Text("Watch ad · Export") }
+                ) { Text(if (BuildConfig.ADMOB_ENABLED) "Watch ad · Export" else "Export") }
             },
             dismissButton = {
                 TextButton(onClick = { exportVideoRecording = null }) { Text("Cancel") }
@@ -1617,7 +1632,11 @@ private fun RecorderHome(
                         modifier = Modifier.semantics { contentDescription = "GIF end time control" }
                     )
                     Text(
-                        "GIF creation uses a rewarded unlock. Your original MP4 remains unchanged.",
+                        if (BuildConfig.ADMOB_ENABLED) {
+                            "A short rewarded video unlocks GIF creation. If no video is available, you can continue without an ad. Your original MP4 remains unchanged."
+                        } else {
+                            "Rewarded ads are not configured in this build. GIF creation is available without an ad. Your original MP4 remains unchanged."
+                        },
                         fontSize = 12.sp,
                         color = colors.onSurfaceVariant
                     )
@@ -1631,10 +1650,11 @@ private fun RecorderHome(
                         val gifStartMs = trimStartMs.toLong()
                         val gifEndMs = trimEndMs.toLong()
                         requestFeatureUnlock(RewardFeature.GIF_EXPORT) {
+                            trimRecording = null
                             onExportGif(gifUri, gifStartMs, gifEndMs)
                         }
                     }
-                ) { Text("Watch ad · Create GIF") }
+                ) { Text(if (BuildConfig.ADMOB_ENABLED) "Watch ad · Create GIF" else "Create GIF") }
             },
             dismissButton = {
                 TextButton(onClick = { trimRecording = null }) { Text("Cancel") }
@@ -2217,6 +2237,14 @@ private fun RecorderHome(
         RewardWallBottomSheet(
             feature = feature,
             status = rewardWallStatus,
+            canContinueWithoutAd = feature == RewardFeature.VIDEO_EXPORT || feature == RewardFeature.GIF_EXPORT,
+            onContinueWithoutAd = {
+                val action = pendingRewardAction
+                pendingRewardAction = null
+                rewardFeature = null
+                rewardWallStatus = RewardWallStatus.IDLE
+                action?.invoke()
+            },
             onWatchAd = {
                 val activity = context.findActivity()
                 if (activity == null) {
