@@ -97,6 +97,8 @@ class FloatingControlsController(
     private var pausedState by mutableStateOf(false)
     private var microphoneMutedState by mutableStateOf(false)
     private var internalAudioMutedState by mutableStateOf(false)
+    private var facecamEnabledState by mutableStateOf(facecamEnabled)
+    private var facecamShapeState by mutableStateOf(FacecamOptionsPolicy.normalizeShape(facecamShape))
     private var overlayWidthPx = 0
     private var overlayHeightPx = 0
     private var configurationCallbacksRegistered = false
@@ -146,8 +148,8 @@ class FloatingControlsController(
                     onInternalAudioToggle = onInternalAudioToggle,
                     onDrawScreen = onDrawScreen,
                     onFacecamToggle = onFacecamToggle,
-                    facecamEnabled = facecamEnabled,
-                    facecamShape = facecamShape,
+                    facecamEnabled = facecamEnabledState,
+                    facecamShape = facecamShapeState,
                     onFacecamShapeChanged = onFacecamShapeChanged,
                     onMarker = onMark,
                     onStartRecording = onStartRecording,
@@ -218,6 +220,14 @@ class FloatingControlsController(
 
     fun setInternalAudioMuted(value: Boolean) {
         internalAudioMutedState = value
+    }
+
+    fun setFacecamEnabled(value: Boolean) {
+        facecamEnabledState = value
+    }
+
+    fun setFacecamShape(value: String) {
+        facecamShapeState = FacecamOptionsPolicy.normalizeShape(value)
     }
 
     fun hide() {
