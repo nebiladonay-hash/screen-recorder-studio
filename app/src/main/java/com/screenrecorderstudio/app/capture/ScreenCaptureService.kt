@@ -401,7 +401,7 @@ class ScreenCaptureService : Service() {
             totalPausedMs += (monotonicMs() - pausedAtMs).coerceAtLeast(0L)
             paused = false
         }
-        floatingControls?.hide()
+        floatingControls?.collapseThenHide()
         floatingControls = null
         drawingOverlay?.hide()
         drawingOverlay = null
