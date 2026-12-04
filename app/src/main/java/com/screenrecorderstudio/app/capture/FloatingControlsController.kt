@@ -111,6 +111,7 @@ class FloatingControlsController(
     private var dragFrameScheduled = false
     private var snapAnimator: ValueAnimator? = null
     private var frameAnimator: ValueAnimator? = null
+    private var hideAfterCollapse: Runnable? = null
     private var compactX = 0
     private var compactY = 0
     private var menuExpandedState by mutableStateOf(false)
@@ -267,7 +268,25 @@ class FloatingControlsController(
         facecamShapeState = FacecamOptionsPolicy.normalizeShape(value)
     }
 
+    fun collapseThenHide() {
+        val current = window
+        if (current == null || !current.isAttachedToWindow || !menuExpandedState) {
+            hide()
+            return
+        }
+        hideAfterCollapse?.let(current::removeCallbacks)
+        setMenuExpanded(false)
+        val finish = Runnable {
+            hideAfterCollapse = null
+            hide()
+        }
+        hideAfterCollapse = finish
+        current.postDelayed(finish, MENU_COLLAPSE_DURATION_MS + 24L)
+    }
+
     fun hide() {
+        hideAfterCollapse?.let { window?.removeCallbacks(it) }
+        hideAfterCollapse = null
         snapAnimator?.cancel()
         snapAnimator = null
         frameAnimator?.cancel()
@@ -332,6 +351,7 @@ class FloatingControlsController(
     private fun setMenuExpanded(expand: Boolean) {
         val current = window ?: return
         if (!current.isAttachedToWindow) return
+        if (expand && hideAfterCollapse != null) return
         frameAnimator?.cancel()
         frameAnimator = null
         if (expand) {
