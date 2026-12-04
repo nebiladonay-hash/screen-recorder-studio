@@ -26,7 +26,7 @@ class FloatingMenuGeometryTest {
         assertEquals(316, frame.x + frame.width - 40)
         assertEquals(326, frame.y)
         assertEquals(0, frame.launcherOffsetY)
-        assertEquals(424, frame.y + (196 - 40) / 2 + frame.launcherOffsetY)
+        assertEquals(404, frame.y + (196 - 40) / 2 + frame.launcherOffsetY)
     }
 
     @Test

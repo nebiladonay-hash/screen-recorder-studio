@@ -645,7 +645,12 @@ class FloatingControlsController(
         } else {
             layout.x + width - dp(LAUNCHER_SIZE_DP) / 2
         }
-        return centerX to (layout.y + height / 2)
+        val centerY = if (height <= compactSize) {
+            layout.y + height / 2
+        } else {
+            layout.y + height / 2 + launcherOffsetYState
+        }
+        return centerX to centerY
     }
 
     private fun safeBounds(): Rect {
