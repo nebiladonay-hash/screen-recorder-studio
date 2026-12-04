@@ -92,7 +92,7 @@ fun FloatingRadialMenu(
     onDragEnd: () -> Unit
 ) {
     val edgeAlignment = if (dockLeft) Alignment.CenterStart else Alignment.CenterEnd
-    val inward = if (dockLeft) 1 else -1
+    val actionOffsets = FloatingMenuGeometry.radialActionOffsets(radius = 88f, dockLeft = dockLeft)
     val elapsedSeconds = elapsedMs.coerceAtLeast(0L) / 1_000L
     val timerLabel = "%02d:%02d".format(elapsedSeconds / 60L, elapsedSeconds % 60L)
     val progress by animateFloatAsState(
@@ -231,24 +231,24 @@ fun FloatingRadialMenu(
         }
     } else {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            RadialAction(edgeAlignment, (inward * 48).dp, (-66).dp, progress,
+            RadialAction(edgeAlignment, actionOffsets[0].x.dp, actionOffsets[0].y.dp, progress,
                 "Start screen recording", Icons.Filled.FiberManualRecord, RecordRed) {
                 onExpandedChange(false)
                 onStartRecordingWithDelay(0)
             }
-            RadialAction(edgeAlignment, (inward * 88).dp, (-48).dp, progress,
+            RadialAction(edgeAlignment, actionOffsets[1].x.dp, actionOffsets[1].y.dp, progress,
                 if (microphoneMuted) "Turn microphone on" else "Turn microphone off",
                 Icons.Filled.Mic, ActionSurface) {
                 onExpandedChange(false)
                 onMicrophoneToggle()
             }
-            RadialAction(edgeAlignment, (inward * 88).dp, 48.dp, progress,
+            RadialAction(edgeAlignment, actionOffsets[2].x.dp, actionOffsets[2].y.dp, progress,
                 if (facecamEnabled) "Turn facecam off" else "Choose facecam shape",
                 Icons.Filled.Videocam, ActionSurface) {
                 onExpandedChange(false)
                 onFacecamToggle()
             }
-            RadialAction(edgeAlignment, (inward * 48).dp, 66.dp, progress,
+            RadialAction(edgeAlignment, actionOffsets[3].x.dp, actionOffsets[3].y.dp, progress,
                 "Open settings", Icons.Filled.Settings, ActionSurface) {
                 onExpandedChange(false)
                 onOpenSettings()

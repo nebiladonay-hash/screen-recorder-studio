@@ -144,7 +144,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val Accent = Color(0xFFE53935)
-private const val RECORDING_NOTICE_VERSION = 3
+internal const val RECORDING_NOTICE_VERSION = 3
 internal const val EXTRA_OPEN_OVERLAY_ROUTE = "open_floating_route"
 internal const val OVERLAY_ROUTE_SETTINGS = "settings"
 internal const val OVERLAY_ROUTE_LIBRARY = "library"

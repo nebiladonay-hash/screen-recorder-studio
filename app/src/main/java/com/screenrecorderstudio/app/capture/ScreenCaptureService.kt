@@ -165,6 +165,10 @@ class ScreenCaptureService : Service() {
 
     private fun startCapture(intent: Intent) {
         if (engine != null || shuttingDown) return
+        getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
+            .putBoolean(IdleFloatingControlsService.KEY_CAPTURE_PERMISSION_PENDING, false)
+            .putBoolean(IdleFloatingControlsService.KEY_CAPTURE_ACTIVE, true)
+            .apply()
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
         val resultData = if (Build.VERSION.SDK_INT >= 33) {
             intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
@@ -175,6 +179,7 @@ class ScreenCaptureService : Service() {
         if (!canShowPersistentNotification()) {
             sendCaptureError("Screen recording is blocked until Screen Recorder Studio notifications are allowed. Enable the Screen recording notification channel and try again.")
             sendCaptureState(false, false)
+            restoreIdleControlsAfterCapture()
             stopSelf()
             return
         }
@@ -182,6 +187,7 @@ class ScreenCaptureService : Service() {
         if (resultCode != android.app.Activity.RESULT_OK || resultData == null) {
             sendCaptureError("Android screen-capture permission was not returned. Tap Record Screen and approve the system prompt.")
             sendCaptureState(false, false)
+            restoreIdleControlsAfterCapture()
             stopSelf()
             return
         }
@@ -197,6 +203,7 @@ class ScreenCaptureService : Service() {
         ) {
             sendCaptureError("Android audio permission is required for microphone or permitted app-audio capture.")
             sendCaptureState(false, false)
+            restoreIdleControlsAfterCapture()
             stopSelf()
             return
         }
@@ -221,6 +228,7 @@ class ScreenCaptureService : Service() {
             Log.e(TAG, "Unable to enter foreground capture state (${error.javaClass.simpleName})")
             sendCaptureError(error.message ?: "Screen recording could not start")
             sendCaptureState(false, false)
+            restoreIdleControlsAfterCapture()
             stopSelf()
             return
         }
@@ -384,6 +392,22 @@ class ScreenCaptureService : Service() {
         }
     }
 
+    private fun restoreIdleControlsAfterCapture() {
+        getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
+            .putBoolean(IdleFloatingControlsService.KEY_CAPTURE_PERMISSION_PENDING, false)
+            .putBoolean(IdleFloatingControlsService.KEY_CAPTURE_ACTIVE, false)
+            .apply()
+        runCatching {
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, IdleFloatingControlsService::class.java)
+                    .setAction(IdleFloatingControlsService.ACTION_CAPTURE_FINISHED)
+            )
+        }.onFailure {
+            Log.w(TAG, "Idle floating controls could not be restored after capture", it)
+        }
+    }
+
     private fun hideFloatingControls() {
         floatingControls?.hide()
         floatingControls = null
@@ -432,6 +456,7 @@ class ScreenCaptureService : Service() {
                 mainHandler.post {
                     sendCaptureState(false, false)
                     captureInitializing = false
+                    restoreIdleControlsAfterCapture()
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 }
