@@ -6,14 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Edit
@@ -38,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import com.screenrecorderstudio.app.ui.theme.RecorderPalette
 
@@ -85,6 +83,8 @@ fun FloatingRadialMenu(
 ) {
     val edgeAlignment = if (dockLeft) Alignment.CenterStart else Alignment.CenterEnd
     val inward = if (dockLeft) 1 else -1
+    val elapsedSeconds = elapsedMs.coerceAtLeast(0L) / 1_000L
+    val timerLabel = "%02d:%02d".format(elapsedSeconds / 60L, elapsedSeconds % 60L)
     val progress by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = tween(
@@ -157,32 +157,45 @@ fun FloatingRadialMenu(
             onExpandedChange(false)
             onOpenApp()
         }
-        Row(
-            modifier = Modifier.align(edgeAlignment).offset { IntOffset(0, launcherOffsetY) },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            if (!dockLeft && recording) RecordingTimer(elapsedMs)
-            Surface(
-                modifier = Modifier.size(40.dp)
-                    .graphicsLayer {
-                        scaleX = launcherScale
-                        scaleY = launcherScale
-                        alpha = launcherAlpha
+        Surface(
+            modifier = Modifier.align(edgeAlignment)
+                .offset { IntOffset(0, launcherOffsetY) }
+                .size(40.dp)
+                .graphicsLayer {
+                    scaleX = launcherScale
+                    scaleY = launcherScale
+                    alpha = launcherAlpha
+                }
+                .then(dragModifier)
+                .clickable { onExpandedChange(!expanded) }
+                .semantics {
+                    contentDescription = if (recording) {
+                        "Recording timer $timerLabel. " + if (expanded) "Collapse floating controls" else "Expand floating controls"
+                    } else if (expanded) {
+                        "Collapse floating controls"
+                    } else {
+                        "Expand floating controls"
                     }
-                    .then(dragModifier)
-                    .clickable { onExpandedChange(!expanded) }
-                    .semantics { contentDescription = if (expanded) "Collapse floating controls" else "Expand floating controls" },
-                shape = CircleShape,
-                color = RecordRed,
-                shadowElevation = 0.dp,
-                tonalElevation = 0.dp
-            ) {
-                Box(contentAlignment = Alignment.Center) {
+                },
+            shape = CircleShape,
+            color = RecordRed,
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                if (recording) {
+                    Text(
+                        timerLabel,
+                        color = Color.White,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.sp,
+                        maxLines = 1
+                    )
+                } else {
                     Icon(Icons.Filled.Videocam, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                 }
             }
-            if (dockLeft && recording) RecordingTimer(elapsedMs)
         }
     }
 }
@@ -225,23 +238,3 @@ private fun BoxScope.RadialAction(
     }
 }
 
-
-@Composable
-private fun RecordingTimer(elapsedMs: Long) {
-    val totalSeconds = (elapsedMs.coerceAtLeast(0L) / 1_000L)
-    val label = "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
-    Surface(
-        color = ActionSurface,
-        shape = RoundedCornerShape(10.dp),
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp
-    ) {
-        Text(
-            label,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            color = Color.White,
-            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
-}
