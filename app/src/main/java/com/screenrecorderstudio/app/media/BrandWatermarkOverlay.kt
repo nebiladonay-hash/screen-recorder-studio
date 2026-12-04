@@ -118,7 +118,7 @@ internal class BrandWatermarkOverlay : BitmapOverlay() {
 
             val embossPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.argb(115, 0, 0, 0)
-                textSize = textPaint.textSize
+                this.textSize = textPaint.textSize
                 typeface = textPaint.typeface
             }
             canvas.drawText(LABEL, paddingX, baseline + textSize * 0.055f, embossPaint)
