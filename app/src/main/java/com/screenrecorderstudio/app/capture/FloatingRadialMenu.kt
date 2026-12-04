@@ -20,11 +20,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -237,16 +236,21 @@ fun FloatingRadialMenu(
                 onStartRecordingWithDelay(0)
             }
             RadialAction(edgeAlignment, (inward * 88).dp, (-48).dp, progress,
-                "Stop recording", Icons.Filled.Stop, ActionSurface, enabled = false) { }
+                if (microphoneMuted) "Turn microphone on" else "Turn microphone off",
+                Icons.Filled.Mic, ActionSurface) {
+                onExpandedChange(false)
+                onMicrophoneToggle()
+            }
             RadialAction(edgeAlignment, (inward * 88).dp, 48.dp, progress,
+                if (facecamEnabled) "Turn facecam off" else "Choose facecam shape",
+                Icons.Filled.Videocam, ActionSurface) {
+                onExpandedChange(false)
+                onFacecamToggle()
+            }
+            RadialAction(edgeAlignment, (inward * 48).dp, 66.dp, progress,
                 "Open settings", Icons.Filled.Settings, ActionSurface) {
                 onExpandedChange(false)
                 onOpenSettings()
-            }
-            RadialAction(edgeAlignment, (inward * 48).dp, 66.dp, progress,
-                "Open home", Icons.Filled.Home, ActionSurface) {
-                onExpandedChange(false)
-                onOpenApp()
             }
             Surface(
                 modifier = Modifier.align(edgeAlignment)
