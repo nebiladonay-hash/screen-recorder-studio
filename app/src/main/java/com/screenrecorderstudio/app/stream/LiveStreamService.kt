@@ -176,6 +176,9 @@ class LiveStreamService : Service(), ConnectChecker {
 
     private fun publishState(error: String? = null) {
         val active = stream != null && streamStatus in setOf(STATUS_CONNECTING, STATUS_LIVE)
+        getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
+            .putBoolean(KEY_ACTIVE_PREFERENCE, active)
+            .apply()
         sendBroadcast(
             Intent(ACTION_STATE).setPackage(packageName)
                 .putExtra(EXTRA_ACTIVE, active)
@@ -286,6 +289,7 @@ class LiveStreamService : Service(), ConnectChecker {
         const val ACTION_QUERY = "com.screenrecorderstudio.app.stream.QUERY"
         const val ACTION_STATE = "com.screenrecorderstudio.app.stream.STATE"
         const val EXTRA_ACTIVE = "stream_active"
+        const val KEY_ACTIVE_PREFERENCE = "live_stream_active"
         const val EXTRA_STATUS = "stream_status"
         const val EXTRA_BITRATE = "stream_bitrate"
         const val EXTRA_ERROR = "stream_error"

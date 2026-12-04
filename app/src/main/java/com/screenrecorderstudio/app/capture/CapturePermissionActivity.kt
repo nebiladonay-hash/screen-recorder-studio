@@ -23,6 +23,7 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.screenrecorderstudio.app.MainActivity
 import com.screenrecorderstudio.app.RECORDING_NOTICE_VERSION
+import com.screenrecorderstudio.app.stream.LiveStreamService
 
 /**
  * Transparent trampoline used only for the projection consent required by Android.
@@ -110,6 +111,7 @@ class CapturePermissionActivity : Activity() {
             if (privacy.getBoolean("recording_notice_accepted", false)) 1 else 0
         )
         if (acceptedVersion < RECORDING_NOTICE_VERSION) return false
+        if (preferences.getBoolean(LiveStreamService.KEY_ACTIVE_PREFERENCE, false)) return false
         if (!Settings.canDrawOverlays(this)) return false
         if (!ScreenCaptureService.canShowPersistentNotification(this)) return false
 
