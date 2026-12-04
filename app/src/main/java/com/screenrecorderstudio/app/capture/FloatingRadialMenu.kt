@@ -6,12 +6,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -19,6 +24,7 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -31,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
 import com.screenrecorderstudio.app.ui.theme.RecorderPalette
 
 private val RecordRed = RecorderPalette.Primary
@@ -123,7 +130,7 @@ fun FloatingRadialMenu(
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         RadialAction(edgeAlignment, (inward * 48).dp, (-66).dp, progress,
             if (recording) if (paused) "Resume recording" else "Pause recording" else "Start screen recording",
-            when { !recording -> Icons.Filled.Videocam; paused -> Icons.Filled.PlayArrow; else -> Icons.Filled.Pause },
+            when { !recording -> Icons.Filled.FiberManualRecord; paused -> Icons.Filled.PlayArrow; else -> Icons.Filled.Pause },
             RecordRed) {
             onExpandedChange(false)
             if (!recording) onStartRecordingWithDelay(0) else if (paused) onResume() else onPause()
@@ -138,31 +145,44 @@ fun FloatingRadialMenu(
             onExpandedChange(false)
             onOpenSettings()
         }
+        if (recording) {
+            RadialAction(edgeAlignment, (inward * 88).dp, 0.dp, progress,
+                "Draw on screen", Icons.Filled.Edit, ActionSurface) {
+                onExpandedChange(false)
+                onDrawScreen()
+            }
+        }
         RadialAction(edgeAlignment, (inward * 48).dp, 66.dp, progress,
             "Open home", Icons.Filled.Home, ActionSurface) {
             onExpandedChange(false)
             onOpenApp()
         }
-        Surface(
-            modifier = Modifier.align(edgeAlignment)
-                .offset { IntOffset(0, launcherOffsetY) }
-                .size(40.dp)
-                .graphicsLayer {
-                    scaleX = launcherScale
-                    scaleY = launcherScale
-                    alpha = launcherAlpha
-                }
-                .then(dragModifier)
-                .clickable { onExpandedChange(!expanded) }
-                .semantics { contentDescription = if (expanded) "Collapse floating controls" else "Expand floating controls" },
-            shape = CircleShape,
-            color = RecordRed,
-            shadowElevation = 0.dp,
-            tonalElevation = 0.dp
+        Row(
+            modifier = Modifier.align(edgeAlignment).offset { IntOffset(0, launcherOffsetY) },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Videocam, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            if (!dockLeft && recording) RecordingTimer(elapsedMs)
+            Surface(
+                modifier = Modifier.size(40.dp)
+                    .graphicsLayer {
+                        scaleX = launcherScale
+                        scaleY = launcherScale
+                        alpha = launcherAlpha
+                    }
+                    .then(dragModifier)
+                    .clickable { onExpandedChange(!expanded) }
+                    .semantics { contentDescription = if (expanded) "Collapse floating controls" else "Expand floating controls" },
+                shape = CircleShape,
+                color = RecordRed,
+                shadowElevation = 0.dp,
+                tonalElevation = 0.dp
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Videocam, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                }
             }
+            if (dockLeft && recording) RecordingTimer(elapsedMs)
         }
     }
 }
@@ -202,5 +222,26 @@ private fun BoxScope.RadialAction(
         Box(contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
         }
+    }
+}
+
+
+@Composable
+private fun RecordingTimer(elapsedMs: Long) {
+    val totalSeconds = (elapsedMs.coerceAtLeast(0L) / 1_000L)
+    val label = "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
+    Surface(
+        color = ActionSurface,
+        shape = RoundedCornerShape(10.dp),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
+    ) {
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            color = Color.White,
+            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }
