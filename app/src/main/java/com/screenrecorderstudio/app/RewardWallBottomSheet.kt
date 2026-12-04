@@ -99,7 +99,7 @@ internal fun RewardWallBottomSheet(
             when (status) {
                 RewardWallStatus.UNAVAILABLE -> Text(
                     when {
-                        isCleanExport -> "A rewarded video is unavailable. Exporting with the watermark is still free; removing it remains locked."
+                        isCleanExport -> "A rewarded video is unavailable. You can still export at 720p with the watermark."
                         canContinueWithoutAd -> "A rewarded video is unavailable. You can continue creating this GIF without an ad."
                         else -> "A rewarded video is unavailable right now. Your feature remains locked; please try again later."
                     },
@@ -107,7 +107,7 @@ internal fun RewardWallBottomSheet(
                     style = MaterialTheme.typography.bodyMedium
                 )
                 RewardWallStatus.SKIPPED -> if (isCleanExport) Text(
-                    "The ad was skipped. Clean export remains locked, but you can still export a watermarked copy for free.",
+                    "The ad was skipped. Pro export remains locked, but you can still export at 720p with the watermark.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -119,7 +119,7 @@ internal fun RewardWallBottomSheet(
                     onClick = onContinueWithoutAd,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(if (isCleanExport) "Export with watermark · Free" else "Continue without ad")
+                    Text(if (isCleanExport) "Export at 720p with watermark" else "Continue without ad")
                 }
             }
             Button(
