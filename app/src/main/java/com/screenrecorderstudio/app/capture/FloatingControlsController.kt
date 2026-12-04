@@ -331,8 +331,12 @@ class FloatingControlsController(
 
     private fun finalizeCollapse() {
         if (menuExpandedState) return
+        // Restore the compact host frame before clearing the expanded-frame offset.
+        // Both changes happen on the main thread, so Compose draws the collapsed
+        // launcher in its final bounds instead of briefly using the wrong origin.
+        val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
+        applyFrame(compactX, compactY, compactSize, compactSize)
         launcherOffsetYState = 0
-        applyFrame(compactX, compactY, dp(COMPACT_WINDOW_SIZE_DP), dp(COMPACT_WINDOW_SIZE_DP))
     }
 
     private fun applyFrame(x: Int, y: Int, width: Int, height: Int) {
@@ -622,8 +626,8 @@ class FloatingControlsController(
         private const val LAUNCHER_SIZE_DP = 40
         private const val EXPANDED_WINDOW_WIDTH_DP = 180
         private const val EXPANDED_WINDOW_HEIGHT_DP = 196
-        private const val MENU_COLLAPSE_DURATION_MS = 180L
-        private const val COLLAPSE_FRAME_ALLOWANCE_MS = 40L
+        private const val MENU_COLLAPSE_DURATION_MS = FloatingMenuMotionPolicy.COLLAPSE_DURATION_MS
+        private const val COLLAPSE_FRAME_ALLOWANCE_MS = FloatingMenuMotionPolicy.COLLAPSE_FRAME_ALLOWANCE_MS
         private const val COLOR_REMOVE_IDLE = 0xFF343438.toInt()
         private const val COLOR_REMOVE_ACTIVE = 0xFFE53935.toInt()
     }
