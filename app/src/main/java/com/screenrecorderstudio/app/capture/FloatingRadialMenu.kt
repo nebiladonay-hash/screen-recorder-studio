@@ -138,7 +138,6 @@ fun FloatingRadialMenu(
         }
         RadialAction(edgeAlignment, (inward * 88).dp, (-48).dp, progress,
             "Stop recording", Icons.Filled.Stop, ActionSurface, enabled = recording) {
-            onExpandedChange(false)
             onStop()
         }
         RadialAction(edgeAlignment, (inward * 88).dp, 48.dp, progress,
