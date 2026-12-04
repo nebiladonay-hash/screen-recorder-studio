@@ -137,7 +137,13 @@ class FloatingControlsController(
             .getBoolean(KEY_SNAP_LEFT, false)
         menuExpandedState = false
         launcherOffsetYState = 0
-        val initialWidth = dp(if (recording) RECORDING_TOOLBAR_WIDTH_DP else COMPACT_WINDOW_SIZE_DP)
+        val initialWidth = dp(
+            when {
+                !recording -> COMPACT_WINDOW_SIZE_DP
+                internalAudioAvailable -> RECORDING_TOOLBAR_WITH_AUDIO_WIDTH_DP
+                else -> RECORDING_TOOLBAR_WIDTH_DP
+            }
+        )
         val initialHeight = dp(if (recording) RECORDING_TOOLBAR_HEIGHT_DP else COMPACT_WINDOW_SIZE_DP)
         val origin = restingOrigin(initialWidth, initialHeight)
         compactX = origin.first
@@ -658,7 +664,8 @@ class FloatingControlsController(
         private const val LAUNCHER_SIZE_DP = 40
         private const val EXPANDED_WINDOW_WIDTH_DP = 180
         private const val EXPANDED_WINDOW_HEIGHT_DP = 196
-        private const val RECORDING_TOOLBAR_WIDTH_DP = 230
+        private const val RECORDING_TOOLBAR_WIDTH_DP = 264
+        private const val RECORDING_TOOLBAR_WITH_AUDIO_WIDTH_DP = 296
         private const val RECORDING_TOOLBAR_HEIGHT_DP = 44
         private const val MENU_COLLAPSE_DURATION_MS = 180L
         private const val COLLAPSE_FRAME_ALLOWANCE_MS = 40L
