@@ -32,8 +32,8 @@ enum class RewardFeature(
         false
     ),
     CLEAN_EXPORT(
-        "Remove export watermark",
-        "Watch a completed rewarded video to export one clean MP4 without the Screen Recorder Studio watermark.",
+        "Unlock Pro Export",
+        "One completed rewarded video unlocks the selected export quality above 720p and removes the watermark for that export.",
         false
     )
 }
