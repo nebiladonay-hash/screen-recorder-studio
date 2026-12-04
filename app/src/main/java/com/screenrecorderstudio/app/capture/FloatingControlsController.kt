@@ -107,8 +107,6 @@ class FloatingControlsController(
     private var configurationCallbacksRegistered = false
     private var pendingDragX = 0
     private var pendingDragY = 0
-    private var lastRawPointerX = 0
-    private var lastRawPointerY = 0
     private var dragFrameScheduled = false
     private var snapAnimator: ValueAnimator? = null
     private var compactX = 0
@@ -137,14 +135,8 @@ class FloatingControlsController(
             .getBoolean(KEY_SNAP_LEFT, false)
         menuExpandedState = false
         launcherOffsetYState = 0
-        val initialWidth = dp(
-            when {
-                !recording -> COMPACT_WINDOW_SIZE_DP
-                internalAudioAvailable -> RECORDING_TOOLBAR_WITH_AUDIO_WIDTH_DP
-                else -> RECORDING_TOOLBAR_WIDTH_DP
-            }
-        )
-        val initialHeight = dp(if (recording) RECORDING_TOOLBAR_HEIGHT_DP else COMPACT_WINDOW_SIZE_DP)
+        val initialWidth = dp(COMPACT_WINDOW_SIZE_DP)
+        val initialHeight = dp(COMPACT_WINDOW_SIZE_DP)
         val origin = restingOrigin(initialWidth, initialHeight)
         compactX = origin.first
         compactY = origin.second
@@ -291,15 +283,11 @@ class FloatingControlsController(
         overlayHeightPx = 0
     }
 
-    private fun startDrag(localX: Float, localY: Float, handleWidth: Int, handleHeight: Int) {
+    private fun startDrag() {
         snapAnimator?.cancel()
         snapAnimator = null
         window?.animate()?.cancel()
         window?.alpha = 1f
-        pointerScreenPosition(localX, localY, handleWidth, handleHeight)?.let { (x, y) ->
-            lastRawPointerX = x
-            lastRawPointerY = y
-        }
         if (menuExpandedState) {
             // Keep the finger's screen coordinate fixed as the larger host collapses.
             window?.removeCallbacks(collapseFinalizer)
@@ -313,7 +301,6 @@ class FloatingControlsController(
     }
 
     private fun setMenuExpanded(expand: Boolean) {
-        if (recording) return
         val current = window ?: return
         if (!current.isAttachedToWindow) return
         current.removeCallbacks(collapseFinalizer)
@@ -343,7 +330,7 @@ class FloatingControlsController(
     }
 
     private fun finalizeCollapse() {
-        if (menuExpandedState || recording) return
+        if (menuExpandedState) return
         launcherOffsetYState = 0
         applyFrame(compactX, compactY, dp(COMPACT_WINDOW_SIZE_DP), dp(COMPACT_WINDOW_SIZE_DP))
     }
@@ -375,18 +362,12 @@ class FloatingControlsController(
     }
 
     private fun restorePositionAndClamp() {
-        val width = dp(
-            when {
-                !recording -> COMPACT_WINDOW_SIZE_DP
-                internalAudioAvailable -> RECORDING_TOOLBAR_WITH_AUDIO_WIDTH_DP
-                else -> RECORDING_TOOLBAR_WIDTH_DP
-            }
-        )
-        val height = dp(if (recording) RECORDING_TOOLBAR_HEIGHT_DP else COMPACT_WINDOW_SIZE_DP)
+        val width = dp(COMPACT_WINDOW_SIZE_DP)
+        val height = dp(COMPACT_WINDOW_SIZE_DP)
         val origin = restingOrigin(width, height)
         compactX = origin.first
         compactY = origin.second
-        if (menuExpandedState && !recording) {
+        if (menuExpandedState) {
             val safe = safeBounds()
             val frame = FloatingMenuGeometry.expandedFrame(
                 compactX = compactX,
@@ -539,43 +520,14 @@ class FloatingControlsController(
         dismissTargetBackground = null
     }
 
-    private fun moveWindow(localX: Float, localY: Float, handleWidth: Int, handleHeight: Int) {
-        if (window == null) return
-        val layout = params ?: return
-        // Resolve local pointer coordinates against the draggable surface's position
-        // inside the changing overlay window, then calculate screen-space displacement.
-        val pointer = pointerScreenPosition(localX, localY, handleWidth, handleHeight) ?: return
-        val deltaX = pointer.first - lastRawPointerX
-        val deltaY = pointer.second - lastRawPointerY
-        lastRawPointerX = pointer.first
-        lastRawPointerY = pointer.second
-        if (deltaX == 0 && deltaY == 0) return
+    private fun moveWindow(deltaX: Int, deltaY: Int) {
+        if (window == null || (deltaX == 0 && deltaY == 0)) return
         pendingDragX += deltaX
         pendingDragY += deltaY
         if (!dragFrameScheduled) {
             dragFrameScheduled = true
             Choreographer.getInstance().postFrameCallback(dragFrameCallback)
         }
-    }
-
-    private fun pointerScreenPosition(
-        localX: Float,
-        localY: Float,
-        handleWidth: Int,
-        handleHeight: Int
-    ): Pair<Int, Int>? {
-        val layout = params ?: return null
-        val current = window ?: return null
-        val rootWidth = overlayWidthPx.takeIf { it > 0 } ?: current.width
-        val rootHeight = overlayHeightPx.takeIf { it > 0 } ?: current.height
-        if (rootWidth <= 0 || rootHeight <= 0) return null
-        val horizontalOffset = if (dockLeftState) 0 else (rootWidth - handleWidth).coerceAtLeast(0)
-        val verticalOffset = (((rootHeight - handleHeight) / 2) + launcherOffsetYState).coerceAtLeast(0)
-        return (
-            layout.x + horizontalOffset + localX.roundToInt()
-        ) to (
-            layout.y + verticalOffset + localY.roundToInt()
-        )
     }
 
     private fun applyPendingDrag() {
@@ -609,10 +561,10 @@ class FloatingControlsController(
     }
 
     private fun launcherCenter(layout: WindowManager.LayoutParams, width: Int, height: Int): Pair<Int, Int> {
-        val centerX = when {
-            recording -> layout.x + width / 2
-            dockLeftState -> layout.x + dp(LAUNCHER_SIZE_DP) / 2
-            else -> layout.x + width - dp(LAUNCHER_SIZE_DP) / 2
+        val centerX = if (dockLeftState) {
+            layout.x + dp(LAUNCHER_SIZE_DP) / 2
+        } else {
+            layout.x + width - dp(LAUNCHER_SIZE_DP) / 2
         }
         return centerX to (layout.y + height / 2)
     }
@@ -670,9 +622,6 @@ class FloatingControlsController(
         private const val LAUNCHER_SIZE_DP = 40
         private const val EXPANDED_WINDOW_WIDTH_DP = 180
         private const val EXPANDED_WINDOW_HEIGHT_DP = 196
-        private const val RECORDING_TOOLBAR_WIDTH_DP = 264
-        private const val RECORDING_TOOLBAR_WITH_AUDIO_WIDTH_DP = 296
-        private const val RECORDING_TOOLBAR_HEIGHT_DP = 44
         private const val MENU_COLLAPSE_DURATION_MS = 180L
         private const val COLLAPSE_FRAME_ALLOWANCE_MS = 40L
         private const val COLOR_REMOVE_IDLE = 0xFF343438.toInt()
