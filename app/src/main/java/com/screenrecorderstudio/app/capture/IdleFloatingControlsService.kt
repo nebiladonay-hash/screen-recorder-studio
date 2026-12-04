@@ -175,7 +175,6 @@ class IdleFloatingControlsService : Service() {
                     stopSelf(startId)
                     return START_NOT_STICKY
                 }
-                val preferences = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
                 if (!preferences.getBoolean(KEY_CAPTURE_PERMISSION_PENDING, false) &&
                     !preferences.getBoolean(KEY_CAPTURE_ACTIVE, false)
                 ) {
