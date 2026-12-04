@@ -680,7 +680,9 @@ class MainActivity : ComponentActivity() {
             recorderPreferences.getString("facecam_shape", FacecamOptionsPolicy.CIRCLE)
         )
         // Restore a paid/rewarded setting across configuration changes only while its session grant survives.
-        val hasHighQualityReward = rewardManager.hasUnlock(RewardFeature.HIGH_QUALITY_CAPTURE)
+        val hasHighQualityReward = rewardManager.hasUnlock(RewardFeature.HIGH_QUALITY_CAPTURE) ||
+            recorderPreferences.getBoolean(CaptureQualityPolicy.KEY_HIGH_QUALITY_REWARD_PENDING, false) ||
+            recorderPreferences.getBoolean(CaptureQualityPolicy.KEY_HIGH_QUALITY_SESSION_ACTIVE, false)
         // Standard 1080p30 and app-audio capture are free. Only 4K and 60 FPS
         // depend on a session-scoped high-quality reward.
         val savedInternalAudio = recorderPreferences.getBoolean("internal_audio_enabled", false)
@@ -1025,7 +1027,14 @@ class MainActivity : ComponentActivity() {
                             captureQualityMode.value,
                             captureFrameRate.value
                         )
-                        if (qualityRewardRequired && !rewardManager.hasUnlock(RewardFeature.HIGH_QUALITY_CAPTURE)) {
+                        val recorderPreferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
+                        val persistedQualityReward =
+                            recorderPreferences.getBoolean(CaptureQualityPolicy.KEY_HIGH_QUALITY_REWARD_PENDING, false) ||
+                                recorderPreferences.getBoolean(CaptureQualityPolicy.KEY_HIGH_QUALITY_SESSION_ACTIVE, false)
+                        if (qualityRewardRequired &&
+                            !rewardManager.hasUnlock(RewardFeature.HIGH_QUALITY_CAPTURE) &&
+                            !persistedQualityReward
+                        ) {
                             Toast.makeText(this, "Unlock 1080p60 or 4K capture with a reward ad before recording.", Toast.LENGTH_LONG).show()
                             false
                         } else if (liveStreamActive.value) {
@@ -1212,8 +1221,13 @@ private fun RecorderHome(
             onUnlocked()
             return
         }
-        if (rewardManager.hasUnlock(feature)) {
-            if (!feature.sessionScoped) rewardManager.consume(feature)
+        val savedCaptureReward = feature == RewardFeature.HIGH_QUALITY_CAPTURE &&
+            (context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE)
+                .getBoolean(CaptureQualityPolicy.KEY_HIGH_QUALITY_REWARD_PENDING, false) ||
+                context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE)
+                    .getBoolean(CaptureQualityPolicy.KEY_HIGH_QUALITY_SESSION_ACTIVE, false))
+        if (rewardManager.hasUnlock(feature) || savedCaptureReward) {
+            if (!feature.sessionScoped && rewardManager.hasUnlock(feature)) rewardManager.consume(feature)
             onUnlocked()
         } else {
             pendingRewardAction = onUnlocked
@@ -2053,6 +2067,7 @@ private fun RecorderHome(
                                     if (showQualityMenu) {
                                         ResolutionSelectorBottomSheet(
                                             selectedMode = captureQualityMode,
+                                            frameRate = captureFrameRate,
                                             canSelect4k = canRecord4k,
                                             onSelect = { mode ->
                                                 showQualityMenu = false
@@ -2326,6 +2341,11 @@ private fun RecorderHome(
                                     val grantedFeature = rewardFeature
                                     if (grantedFeature != null) {
                                         rewardManager.grant(grantedFeature)
+                                        if (grantedFeature == RewardFeature.HIGH_QUALITY_CAPTURE) {
+                                            getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
+                                                .putBoolean(CaptureQualityPolicy.KEY_HIGH_QUALITY_REWARD_PENDING, true)
+                                                .apply()
+                                        }
                                         if (!grantedFeature.sessionScoped) rewardManager.consume(grantedFeature)
                                     }
                                     val action = pendingRewardAction
@@ -2429,6 +2449,7 @@ private fun RecorderSettingsScreen(
                             if (qualityMenu) {
                                 ResolutionSelectorBottomSheet(
                                     selectedMode = captureQualityMode,
+                                    frameRate = captureFrameRate,
                                     include480p = true,
                                     canSelect4k = canRecord4k,
                                     onSelect = { mode ->

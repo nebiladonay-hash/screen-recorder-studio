@@ -100,6 +100,16 @@ class CaptureQualityPolicyTest {
     }
 
     @Test
+    fun overlayDirectStartHonorsRewardedQualityWithoutForcingTheMainScreen() {
+        assertTrue(CaptureQualityPolicy.canStartFromOverlay("720", 30, false))
+        assertTrue(CaptureQualityPolicy.canStartFromOverlay("1080", 30, false))
+        assertFalse(CaptureQualityPolicy.canStartFromOverlay("1080", 60, false))
+        assertFalse(CaptureQualityPolicy.canStartFromOverlay("4k", 30, false))
+        assertTrue(CaptureQualityPolicy.canStartFromOverlay("1080", 60, true))
+        assertTrue(CaptureQualityPolicy.canStartFromOverlay("4k", 30, true))
+    }
+
+    @Test
     fun frameRateAndBitrateAreBounded() {
         assertEquals(24, CaptureQualityPolicy.normalizeFrameRate(24))
         assertEquals(60, CaptureQualityPolicy.normalizeFrameRate(60))

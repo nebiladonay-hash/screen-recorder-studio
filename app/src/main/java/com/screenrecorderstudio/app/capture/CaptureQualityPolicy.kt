@@ -11,6 +11,8 @@ package com.screenrecorderstudio.app.capture
 internal const val MIN_4K_RAM_BYTES = 8L * 1024L * 1024L * 1024L
 
 internal object CaptureQualityPolicy {
+    const val KEY_HIGH_QUALITY_REWARD_PENDING = "capture_high_quality_reward_pending"
+    const val KEY_HIGH_QUALITY_SESSION_ACTIVE = "capture_high_quality_session_active"
     fun maxShortSide(mode: String): Int {
         return when (mode) {
             "480" -> 480
@@ -60,6 +62,12 @@ internal object CaptureQualityPolicy {
 
     fun requiresHighQualityReward(qualityMode: String, frameRate: Int): Boolean =
         qualityMode == "4k" || normalizeFrameRate(frameRate) == 60
+
+    fun canStartFromOverlay(
+        qualityMode: String,
+        frameRate: Int,
+        hasPendingReward: Boolean
+    ): Boolean = !requiresHighQualityReward(qualityMode, frameRate) || hasPendingReward
 
     fun bitrate(width: Int, height: Int, frameRate: Int, mode: String): Int {
         val manual = when (mode) {

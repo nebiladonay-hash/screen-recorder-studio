@@ -268,6 +268,12 @@ class ScreenCaptureService : Service() {
             engine = ScreenCaptureEngine(
                 this, activeProjection, captureMicrophone, qualityMode, frameRate, bitrateMode, captureInternalAudio
             ).also { it.start() }
+            if (CaptureQualityPolicy.requiresHighQualityReward(qualityMode, frameRate)) {
+                getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
+                    .putBoolean(CaptureQualityPolicy.KEY_HIGH_QUALITY_REWARD_PENDING, false)
+                    .putBoolean(CaptureQualityPolicy.KEY_HIGH_QUALITY_SESSION_ACTIVE, true)
+                    .apply()
+            }
             microphoneMuted = false
             internalAudioMuted = false
             recordingStartedAtMs = monotonicMs()
@@ -396,6 +402,7 @@ class ScreenCaptureService : Service() {
         getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
             .putBoolean(IdleFloatingControlsService.KEY_CAPTURE_PERMISSION_PENDING, false)
             .putBoolean(IdleFloatingControlsService.KEY_CAPTURE_ACTIVE, false)
+            .putBoolean(CaptureQualityPolicy.KEY_HIGH_QUALITY_SESSION_ACTIVE, false)
             .apply()
         runCatching {
             ContextCompat.startForegroundService(

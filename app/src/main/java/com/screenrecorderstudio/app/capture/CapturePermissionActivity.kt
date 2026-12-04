@@ -123,7 +123,15 @@ class CapturePermissionActivity : Activity() {
 
         val qualityMode = preferences.getString(KEY_QUALITY_MODE, "720") ?: "720"
         val frameRate = preferences.getInt(KEY_FRAME_RATE, 30)
-        return !CaptureQualityPolicy.requiresHighQualityReward(qualityMode, frameRate)
+        val hasPendingHighQualityReward = preferences.getBoolean(
+            CaptureQualityPolicy.KEY_HIGH_QUALITY_REWARD_PENDING,
+            false
+        )
+        return CaptureQualityPolicy.canStartFromOverlay(
+            qualityMode,
+            frameRate,
+            hasPendingHighQualityReward
+        )
     }
 
     private fun requestProjectionPermission() {

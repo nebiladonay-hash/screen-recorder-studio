@@ -286,8 +286,7 @@ class FloatingControlsController(
         current?.removeCallbacks(collapseFinalizer)
         hideAfterCollapse?.let { current?.removeCallbacks(it) }
         hideAfterCollapse = null
-        snapAnimator?.cancel()
-        snapAnimator = null
+        settlePendingSnap()
         Choreographer.getInstance().removeFrameCallback(dragFrameCallback)
         dragFrameScheduled = false
         pendingDragX = 0
@@ -324,8 +323,9 @@ class FloatingControlsController(
     }
 
     private fun startDrag() {
-        snapAnimator?.cancel()
-        snapAnimator = null
+        // Commit an in-flight edge docking animation before the drag takes ownership
+        // of the compact coordinates.
+        settlePendingSnap()
         val current = window
         current?.removeCallbacks(collapseFinalizer)
         current?.animate()?.cancel()
@@ -351,8 +351,9 @@ class FloatingControlsController(
 
         if (expand) {
             current.removeCallbacks(collapseFinalizer)
-            snapAnimator?.cancel()
-            snapAnimator = null
+            // A tap can arrive before the 240 ms edge snap finishes. Complete that
+            // snap first so expansion never starts from an intermediate coordinate.
+            settlePendingSnap()
             if (!recording) setBackgroundDimmed(true, updateWindow = false)
             val safe = safeBounds()
             val expandedWidth = dp(if (recording) RECORDING_TOOLBAR_WIDTH_DP else EXPANDED_WINDOW_WIDTH_DP)
@@ -388,6 +389,12 @@ class FloatingControlsController(
         setBackgroundDimmed(false, updateWindow = false)
         applyFrame(compactX, compactY, compactSize, compactSize)
         launcherOffsetYState = 0
+    }
+
+    private fun settlePendingSnap() {
+        val animator = snapAnimator ?: return
+        animator.end()
+        if (snapAnimator === animator) snapAnimator = null
     }
 
     private fun setBackgroundDimmed(dimmed: Boolean, updateWindow: Boolean = true) {
@@ -507,6 +514,7 @@ class FloatingControlsController(
     }
 
     private fun finishDrag() {
+        settlePendingSnap()
         Choreographer.getInstance().removeFrameCallback(dragFrameCallback)
         dragFrameScheduled = false
         applyPendingDrag()

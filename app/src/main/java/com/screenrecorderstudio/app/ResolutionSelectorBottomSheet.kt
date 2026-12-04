@@ -28,11 +28,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.screenrecorderstudio.app.capture.CaptureQualityPolicy
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ResolutionSelectorBottomSheet(
     selectedMode: String,
+    frameRate: Int = 30,
     include480p: Boolean = false,
     canSelect4k: Boolean = true,
     onSelect: (String) -> Unit,
@@ -49,12 +51,21 @@ internal fun ResolutionSelectorBottomSheet(
                 .padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text(
-                "Recording resolution",
-                modifier = Modifier.padding(bottom = 12.dp),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "Recording resolution",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (CaptureQualityPolicy.requiresHighQualityReward(selectedMode, frameRate)) {
+                    PremiumBadge()
+                }
+            }
             ResolutionOption("Auto", "Adaptive HD · balanced detail and storage use", "auto", selectedMode, false, onSelect)
             if (include480p) {
                 ResolutionOption("480p", "Smaller files and lower storage use", "480", selectedMode, false, onSelect)
@@ -96,7 +107,7 @@ private fun ResolutionOption(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                if (premium && enabled) PremiumBadge()
+                if (premium) PremiumBadge()
             }
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
