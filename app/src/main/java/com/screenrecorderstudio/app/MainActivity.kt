@@ -1621,40 +1621,26 @@ private fun RecorderHome(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Button(
-                        enabled = !exportInProgress && BuildConfig.ADMOB_ENABLED,
+                        enabled = !exportInProgress,
                         onClick = {
                             val sourceUri = selected.uri
                             val preset = exportVideoPreset
-                            pendingWatermarkedExportFallback = {
-                                onShareRecording(sourceUri, VideoExportQualityPolicy.P720, true)
-                            }
-                            requestFeatureUnlock(RewardFeature.CLEAN_EXPORT) {
-                                pendingWatermarkedExportFallback = null
-                                onShareRecording(sourceUri, preset, false)
+                            if (VideoExportQualityPolicy.requiresReward(preset)) {
+                                pendingWatermarkedExportFallback = {
+                                    onShareRecording(sourceUri, VideoExportQualityPolicy.P720, true)
+                                }
+                                requestFeatureUnlock(RewardFeature.CLEAN_EXPORT) {
+                                    pendingWatermarkedExportFallback = null
+                                    onShareRecording(sourceUri, preset, false)
+                                }
+                            } else {
+                                onShareRecording(sourceUri, preset, true)
                             }
                             exportVideoRecording = null
                         }
                     ) {
-                        Text(
-                            if (exportVideoPreset == VideoExportQualityPolicy.P720) {
-                                "Watch ad to remove watermark"
-                            } else {
-                                val qualityLabel = when (exportVideoPreset) {
-                                    VideoExportQualityPolicy.P1080 -> "1080p"
-                                    VideoExportQualityPolicy.P2K -> "2K"
-                                    else -> "4K"
-                                }
-                                "Watch ad to export $qualityLabel without watermark"
-                            }
-                        )
+                        Text("Export video")
                     }
-                    TextButton(
-                        enabled = !exportInProgress,
-                        onClick = {
-                            onShareRecording(selected.uri, VideoExportQualityPolicy.P720, true)
-                            exportVideoRecording = null
-                        }
-                    ) { Text("Export 720p with watermark") }
                 }
             },
             dismissButton = {

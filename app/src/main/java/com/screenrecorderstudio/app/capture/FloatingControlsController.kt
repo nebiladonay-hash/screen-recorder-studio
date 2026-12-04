@@ -699,7 +699,6 @@ class FloatingControlsController(
         private const val EXPANDED_WINDOW_WIDTH_DP = 180
         private const val EXPANDED_WINDOW_HEIGHT_DP = 196
         private const val MENU_COLLAPSE_DURATION_MS = FloatingMenuMotionPolicy.COLLAPSE_DURATION_MS
-        private const val COLLAPSE_FRAME_ALLOWANCE_MS = FloatingMenuMotionPolicy.COLLAPSE_FRAME_ALLOWANCE_MS
         private const val COLOR_REMOVE_IDLE = 0xFF343438.toInt()
         private const val COLOR_REMOVE_ACTIVE = 0xFFE53935.toInt()
     }
