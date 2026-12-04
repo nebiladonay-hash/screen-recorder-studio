@@ -1616,15 +1616,11 @@ private fun RecorderHome(
                 }
             },
             confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        enabled = !exportInProgress,
-                        onClick = {
-                            onShareRecording(selected.uri, VideoExportQualityPolicy.P720, true)
-                            exportVideoRecording = null
-                        }
-                    ) { Text("Export 720p with watermark") }
-                    TextButton(
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Button(
                         enabled = !exportInProgress && BuildConfig.ADMOB_ENABLED,
                         onClick = {
                             val sourceUri = selected.uri
@@ -1641,17 +1637,24 @@ private fun RecorderHome(
                     ) {
                         Text(
                             if (exportVideoPreset == VideoExportQualityPolicy.P720) {
-                                "Watch ad · Remove watermark"
+                                "Watch ad to remove watermark"
                             } else {
                                 val qualityLabel = when (exportVideoPreset) {
                                     VideoExportQualityPolicy.P1080 -> "1080p"
                                     VideoExportQualityPolicy.P2K -> "2K"
                                     else -> "4K"
                                 }
-                                "Watch ad · Export $qualityLabel clean"
+                                "Watch ad to export $qualityLabel without watermark"
                             }
                         )
                     }
+                    TextButton(
+                        enabled = !exportInProgress,
+                        onClick = {
+                            onShareRecording(selected.uri, VideoExportQualityPolicy.P720, true)
+                            exportVideoRecording = null
+                        }
+                    ) { Text("Export 720p with watermark") }
                 }
             },
             dismissButton = {
