@@ -2040,10 +2040,17 @@ private fun RecorderHome(
                                         icon = Icons.Filled.Videocam,
                                         highlighted = facecamEnabled,
                                         enabled = !recordingStopping && !exportInProgress,
-                                        onClick = { showFacecamOptions = !showFacecamOptions }
+                                        onClick = {
+                                            if (facecamEnabled) {
+                                                showFacecamOptions = false
+                                                onFacecamEnabledChanged(false)
+                                            } else {
+                                                showFacecamOptions = true
+                                            }
+                                        }
                                     )
                                     DropdownMenu(
-                                        expanded = showFacecamOptions,
+                                        expanded = showFacecamOptions && !facecamEnabled,
                                         onDismissRequest = { showFacecamOptions = false },
                                         containerColor = colors.surface,
                                         shadowElevation = 8.dp
@@ -2064,15 +2071,6 @@ private fun RecorderHome(
                                                 selectFacecamShape(FacecamOptionsPolicy.RECTANGLE)
                                             }
                                         )
-                                        if (facecamEnabled) {
-                                            DropdownMenuItem(
-                                                text = { Text("Turn facecam off") },
-                                                onClick = {
-                                                    showFacecamOptions = false
-                                                    onFacecamEnabledChanged(false)
-                                                }
-                                            )
-                                        }
                                     }
                                 }
                                 Box(Modifier.weight(1f)) {
