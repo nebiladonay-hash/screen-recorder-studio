@@ -12,7 +12,7 @@ internal object FloatingMenuMotionPolicy {
         val alpha: Float
     )
 
-    const val COLLAPSE_DURATION_MS = 260L
+    const val COLLAPSE_DURATION_MS = 340L
 
     fun actionVisuals(progress: Float): ActionVisuals {
         val fraction = progress.coerceIn(0f, 1f)
