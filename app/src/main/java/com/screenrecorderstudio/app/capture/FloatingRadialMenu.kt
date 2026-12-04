@@ -104,7 +104,7 @@ fun FloatingRadialMenu(
         label = "floatingMenuProgress"
     )
     val launcherScale by animateFloatAsState(
-        targetValue = if (expanded) 1f else 0.94f,
+        targetValue = if (expanded) 1.06f else 0.94f,
         animationSpec = tween(FloatingMenuMotionPolicy.COLLAPSE_DURATION_MS.toInt()),
         label = "floatingLauncherScale"
     )
