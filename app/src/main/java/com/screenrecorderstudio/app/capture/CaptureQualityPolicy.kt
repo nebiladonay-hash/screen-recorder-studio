@@ -67,9 +67,11 @@ internal object CaptureQualityPolicy {
             "8" -> 8_000_000L
             "12" -> 12_000_000L
             "16" -> 16_000_000L
-            // Screen recordings contain fine text and UI edges; use less aggressive
-            // compression in automatic mode.
-            else -> width.toLong() * height.toLong() * normalizeFrameRate(frameRate) / 4L
+            // A 10 Mbps 720p30 baseline, scaled for encoded pixels and frame rate.
+            else -> (
+                10_000_000L * width.toLong() * height.toLong() * normalizeFrameRate(frameRate) /
+                    (720L * 1280L * 30L)
+                )
         }
         return manual.coerceIn(750_000L, 50_000_000L).toInt()
     }

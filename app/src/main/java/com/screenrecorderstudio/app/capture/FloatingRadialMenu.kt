@@ -140,97 +140,93 @@ fun FloatingRadialMenu(
 
     if (recording) {
         val toolbarWidth = 40.dp + 184.dp * progress
-        val toolbarHeight = 40.dp + 16.dp * progress
+        val toolbarHeight = 40.dp + 24.dp * progress
         Box(Modifier.fillMaxSize()) {
             Surface(
-            modifier = Modifier.align(edgeAlignment)
-                .offset { IntOffset(0, launcherOffsetY) }
-                .width(toolbarWidth)
-                .height(toolbarHeight)
-                .graphicsLayer {
-                    alpha = 0.76f + progress * 0.24f
-                    scaleX = 0.94f + progress * 0.06f
-                    scaleY = 0.94f + progress * 0.06f
-                }
-                .then(dragModifier)
-                .semantics {
-                    contentDescription = if (expanded) "Recording toolbar" else "Recording timer $timerLabel"
-                },
-            shape = RoundedCornerShape(28.dp),
-            color = lerp(RecordRed, ActionSurface, progress),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f * progress)),
-            shadowElevation = 8.dp * progress,
-            tonalElevation = 0.dp
-        ) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    timerLabel,
-                    modifier = Modifier.width(48.dp)
-                        .clickable { onExpandedChange(!expanded) }
-                        .graphicsLayer {
-                            alpha = (1f - progress * 2f).coerceIn(0f, 1f)
-                        }
-                        .semantics { contentDescription = "Recording time $timerLabel. Toggle toolbar." },
-                    color = Color.White,
-                    fontSize = 9.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.sp,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1
-                )
-                Row(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    ToolbarAction(
-                        icon = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                        description = if (paused) "Resume recording" else "Pause recording",
-                        tint = Color.White,
-                        progress = progress,
-                        onClick = if (paused) onResume else onPause
+                modifier = Modifier.align(edgeAlignment)
+                    .offset { IntOffset(0, launcherOffsetY) }
+                    .width(toolbarWidth)
+                    .height(toolbarHeight)
+                    .graphicsLayer {
+                        alpha = 0.76f + progress * 0.24f
+                        scaleX = 0.94f + progress * 0.06f
+                        scaleY = 0.94f + progress * 0.06f
+                    }
+                    .then(dragModifier)
+                    .semantics {
+                        contentDescription = if (expanded) "Recording toolbar" else "Recording timer $timerLabel"
+                    },
+                shape = RoundedCornerShape(28.dp),
+                color = lerp(RecordRed, ActionSurface, progress),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f * progress)),
+                shadowElevation = 8.dp * progress,
+                tonalElevation = 0.dp
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    // The timer moves from the compact bubble into the toolbar header.
+                    Text(
+                        timerLabel,
+                        modifier = Modifier.align(Alignment.Center)
+                            .width(48.dp)
+                            .clickable { onExpandedChange(!expanded) }
+                            .graphicsLayer { alpha = (1f - progress * 2f).coerceIn(0f, 1f) }
+                            .semantics { contentDescription = "Recording time $timerLabel. Toggle toolbar." },
+                        color = Color.White,
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1
                     )
-                    ToolbarAction(
-                        icon = Icons.Filled.Edit,
-                        description = "Draw on screen",
-                        tint = Color(0xFFFFB4AB),
-                        background = DrawSurface,
-                        progress = progress,
-                        onClick = onDrawScreen
+                    Text(
+                        timerLabel,
+                        modifier = Modifier.align(Alignment.TopCenter)
+                            .padding(top = 2.dp)
+                            .width(56.dp)
+                            .graphicsLayer {
+                                alpha = progress
+                                scaleX = 0.9f + 0.1f * progress
+                                scaleY = 0.9f + 0.1f * progress
+                            }
+                            .semantics { contentDescription = "Recording time $timerLabel" },
+                        color = Color.White.copy(alpha = 0.92f),
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1
                     )
-                    Box(
-                        modifier = Modifier.width(48.dp * progress).height(48.dp),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            timerLabel,
-                            modifier = Modifier.width(48.dp)
-                                .graphicsLayer {
-                                    alpha = progress
-                                    scaleX = progress
-                                    scaleY = progress
-                                }
-                                .clickable { onExpandedChange(false) }
-                                .semantics { contentDescription = "Recording time $timerLabel. Collapse toolbar." },
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.sp,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1
+                        ToolbarAction(
+                            icon = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                            description = if (paused) "Resume recording" else "Pause recording",
+                            tint = Color.White,
+                            progress = progress,
+                            onClick = if (paused) onResume else onPause
+                        )
+                        ToolbarAction(
+                            icon = Icons.Filled.Edit,
+                            description = "Draw on screen",
+                            tint = Color(0xFFFFB4AB),
+                            background = DrawSurface,
+                            progress = progress,
+                            onClick = onDrawScreen
+                        )
+                        ToolbarAction(
+                            icon = Icons.Filled.Stop,
+                            description = "Stop recording",
+                            tint = RecordRed,
+                            progress = progress,
+                            onClick = onStop
                         )
                     }
-                    ToolbarAction(
-                        icon = Icons.Filled.Stop,
-                        description = "Stop recording",
-                        tint = RecordRed,
-                        progress = progress,
-                        onClick = onStop
-                    )
                 }
-            }
             }
         }
     } else {

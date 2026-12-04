@@ -92,7 +92,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Settings
@@ -561,18 +560,38 @@ class MainActivity : ComponentActivity() {
                 .apply()
             floatingControlsEnabled.value = canDrawOverlays
             if (canDrawOverlays) {
-                if (captureActive.value) {
-                    hideIdleFloatingControls()
-                    startService(
-                        Intent(this, ScreenCaptureService::class.java)
-                            .setAction(ScreenCaptureService.ACTION_ENABLE_OVERLAY)
-                    )
-                } else if (
-                    !captureStopping.value &&
-                    !startCaptureRequested.value &&
-                    overlayRouteRequest.value == null
-                ) {
-                    showIdleFloatingControls()
+                // Wait for this Activity's window to be resumed before reattaching the overlay.
+                window.decorView.post {
+                    val currentPreferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
+                    if (
+                        isFinishing || isDestroyed ||
+                        !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
+                        !Settings.canDrawOverlays(this) ||
+                        !currentPreferences.getBoolean("floating_controls_enabled", false) ||
+                        currentPreferences.getBoolean("floating_controls_hidden_for_session", false)
+                    ) return@post
+
+                    if (captureActive.value && !captureStopping.value) {
+                        hideIdleFloatingControls()
+                        runCatching {
+                            startService(
+                                Intent(this, ScreenCaptureService::class.java)
+                                    .setAction(ScreenCaptureService.ACTION_ENABLE_OVERLAY)
+                            )
+                        }.onFailure { error ->
+                            Toast.makeText(
+                                this,
+                                error.message ?: "Recording controls could not be restored.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    } else if (
+                        !captureStopping.value &&
+                        !startCaptureRequested.value &&
+                        overlayRouteRequest.value == null
+                    ) {
+                        showIdleFloatingControls()
+                    }
                 }
             } else {
                 Toast.makeText(
@@ -2180,8 +2199,6 @@ private fun RecorderHome(
                                             onClick = { exportVideoRecording = item },
                                             enabled = !exportInProgress
                                         ) {
-                                            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp))
                                             Text("Export")
                                         }
                                         Box {
@@ -2211,7 +2228,6 @@ private fun RecorderHome(
                                             )
                                             DropdownMenuItem(
                                                 text = { Text("Export MP4") },
-                                                leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
                                                 onClick = { menuExpanded = false; exportVideoRecording = item }
                                             )
                                             DropdownMenuItem(
