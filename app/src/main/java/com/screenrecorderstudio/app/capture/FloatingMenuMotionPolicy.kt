@@ -2,8 +2,8 @@ package com.screenrecorderstudio.app.capture
 
 /**
  * Shared timing and visual interpolation for the idle floating action fan.
- * Actions travel back to the launcher, shrink slightly, and fade before the
- * overlay host returns to its compact bounds.
+ * Actions travel back to the launcher, shrink and fade while the transparent
+ * overlay host contracts around the launcher's pinned screen position.
  */
 internal object FloatingMenuMotionPolicy {
     data class ActionVisuals(
@@ -13,7 +13,6 @@ internal object FloatingMenuMotionPolicy {
     )
 
     const val COLLAPSE_DURATION_MS = 260L
-    const val COLLAPSE_FRAME_ALLOWANCE_MS = 40L
 
     fun actionVisuals(progress: Float): ActionVisuals {
         val fraction = progress.coerceIn(0f, 1f)
