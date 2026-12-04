@@ -79,8 +79,21 @@ fun FloatingRadialMenu(
     val inward = if (dockLeft) 1 else -1
     val progress by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
-        animationSpec = tween(170, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        animationSpec = tween(
+            FloatingMenuMotionPolicy.COLLAPSE_DURATION_MS.toInt(),
+            easing = androidx.compose.animation.core.FastOutSlowInEasing
+        ),
         label = "floatingMenuProgress"
+    )
+    val launcherScale by animateFloatAsState(
+        targetValue = if (expanded) 1f else 0.94f,
+        animationSpec = tween(FloatingMenuMotionPolicy.COLLAPSE_DURATION_MS.toInt()),
+        label = "floatingLauncherScale"
+    )
+    val launcherAlpha by animateFloatAsState(
+        targetValue = if (expanded) 1f else 0.68f,
+        animationSpec = tween(FloatingMenuMotionPolicy.COLLAPSE_DURATION_MS.toInt()),
+        label = "floatingLauncherAlpha"
     )
     val dragModifier = Modifier.pointerInput(Unit) {
         var remainderX = 0f
@@ -134,11 +147,16 @@ fun FloatingRadialMenu(
             modifier = Modifier.align(edgeAlignment)
                 .offset { IntOffset(0, launcherOffsetY) }
                 .size(40.dp)
+                .graphicsLayer {
+                    scaleX = launcherScale
+                    scaleY = launcherScale
+                    alpha = launcherAlpha
+                }
                 .then(dragModifier)
                 .clickable { onExpandedChange(!expanded) }
                 .semantics { contentDescription = if (expanded) "Collapse floating controls" else "Expand floating controls" },
             shape = CircleShape,
-            color = RecordRed.copy(alpha = 0.88f),
+            color = RecordRed,
             shadowElevation = 0.dp,
             tonalElevation = 0.dp
         ) {
@@ -161,10 +179,18 @@ private fun BoxScope.RadialAction(
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
+    val visuals = FloatingMenuMotionPolicy.actionVisuals(progress)
     Surface(
         modifier = Modifier.align(alignment)
-            .offset(x = offsetX * progress, y = offsetY * progress)
-            .graphicsLayer { alpha = progress; scaleX = progress; scaleY = progress }
+            .offset(
+                x = offsetX * visuals.offsetFraction,
+                y = offsetY * visuals.offsetFraction
+            )
+            .graphicsLayer {
+                alpha = visuals.alpha
+                scaleX = visuals.scale
+                scaleY = visuals.scale
+            }
             .size(38.dp)
             .clickable(enabled = enabled && progress > 0.92f, onClick = onClick)
             .semantics { contentDescription = description },
