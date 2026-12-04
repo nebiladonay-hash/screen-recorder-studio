@@ -177,7 +177,7 @@ class MainActivity : ComponentActivity() {
     private var lastBroadcastCaptureActive = false
     private val startCaptureRequested = mutableStateOf(false)
     private lateinit var rewardManager: RewardManager
-    private val darkTheme = mutableStateOf(false)
+    private val darkTheme = mutableStateOf(true)
     private val capturePaused = mutableStateOf(false)
     private val captureStopping = mutableStateOf(false)
     private val captureError = mutableStateOf<String?>(null)
@@ -633,7 +633,7 @@ class MainActivity : ComponentActivity() {
             captureCountdownOverride.value = it.coerceIn(0, 5)
         }
         overlayRouteRequest.value = intent?.getStringExtra(EXTRA_OPEN_OVERLAY_ROUTE)
-        darkTheme.value = getSharedPreferences("recorder_settings", MODE_PRIVATE).getBoolean("dark_theme", false)
+        darkTheme.value = getSharedPreferences("recorder_settings", MODE_PRIVATE).getBoolean("dark_theme", true)
         val privacyPreferences = getSharedPreferences("privacy", MODE_PRIVATE)
         recordingNoticeAccepted.value = privacyPreferences.getInt(
             "recording_notice_version",
@@ -1569,11 +1569,11 @@ private fun RecorderHome(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Choose output quality. The original recording stays unchanged.", color = colors.onSurfaceVariant)
                     listOf(
-                        VideoExportQualityPolicy.P720 to "720p",
-                        VideoExportQualityPolicy.P1080 to "1080p",
-                        VideoExportQualityPolicy.P2K to "2K",
-                        VideoExportQualityPolicy.P4K to "4K"
-                    ).forEach { (preset, label) ->
+                        Triple(VideoExportQualityPolicy.P720, "720p", "Included"),
+                        Triple(VideoExportQualityPolicy.P1080, "1080p", "Rewarded"),
+                        Triple(VideoExportQualityPolicy.P2K, "2K", "Rewarded"),
+                        Triple(VideoExportQualityPolicy.P4K, "4K", "Rewarded")
+                    ).forEach { (preset, label, access) ->
                         Row(
                             modifier = Modifier.fillMaxWidth().clickable { exportVideoPreset = preset }.padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -1582,16 +1582,24 @@ private fun RecorderHome(
                             Spacer(Modifier.width(8.dp))
                             Text(label, color = colors.onSurface)
                             Spacer(Modifier.weight(1f))
-                            Text(
-                                when (preset) {
-                                    VideoExportQualityPolicy.P720 -> "6 Mbps"
-                                    VideoExportQualityPolicy.P1080 -> "12 Mbps"
-                                    VideoExportQualityPolicy.P2K -> "24 Mbps"
-                                    else -> "40 Mbps"
-                                },
-                                color = colors.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall
-                            )
+                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    access,
+                                    color = if (access == "Rewarded") colors.primary else colors.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (access == "Rewarded") FontWeight.SemiBold else FontWeight.Normal
+                                )
+                                Text(
+                                    when (preset) {
+                                        VideoExportQualityPolicy.P720 -> "6 Mbps"
+                                        VideoExportQualityPolicy.P1080 -> "12 Mbps"
+                                        VideoExportQualityPolicy.P2K -> "24 Mbps"
+                                        else -> "40 Mbps"
+                                    },
+                                    color = colors.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                         }
                     }
                     Text(
@@ -1600,7 +1608,7 @@ private fun RecorderHome(
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        "A standard export with a Screen Recorder Studio watermark is always free. Removing the watermark requires a completed rewarded video. If an ad is unavailable, dismissed or fails, export with the watermark instead.",
+                        "720p export includes the Screen Recorder Studio watermark. 1080p, 2K and 4K require one completed rewarded video; that same reward also removes the watermark. If a video is unavailable or skipped, you can still export at 720p with the watermark.",
                         color = colors.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -1611,17 +1619,17 @@ private fun RecorderHome(
                     TextButton(
                         enabled = !exportInProgress,
                         onClick = {
-                            onShareRecording(selected.uri, exportVideoPreset, true)
+                            onShareRecording(selected.uri, VideoExportQualityPolicy.P720, true)
                             exportVideoRecording = null
                         }
-                    ) { Text("Export free") }
+                    ) { Text("Export 720p with watermark") }
                     TextButton(
                         enabled = !exportInProgress && BuildConfig.ADMOB_ENABLED,
                         onClick = {
                             val sourceUri = selected.uri
                             val preset = exportVideoPreset
                             pendingWatermarkedExportFallback = {
-                                onShareRecording(sourceUri, preset, true)
+                                onShareRecording(sourceUri, VideoExportQualityPolicy.P720, true)
                             }
                             requestFeatureUnlock(RewardFeature.CLEAN_EXPORT) {
                                 pendingWatermarkedExportFallback = null
@@ -1629,7 +1637,20 @@ private fun RecorderHome(
                             }
                             exportVideoRecording = null
                         }
-                    ) { Text("Remove watermark · Ad") }
+                    ) {
+                        Text(
+                            if (exportVideoPreset == VideoExportQualityPolicy.P720) {
+                                "Watch ad · Remove watermark"
+                            } else {
+                                val qualityLabel = when (exportVideoPreset) {
+                                    VideoExportQualityPolicy.P1080 -> "1080p"
+                                    VideoExportQualityPolicy.P2K -> "2K"
+                                    else -> "4K"
+                                }
+                                "Watch ad · Export $qualityLabel clean"
+                            }
+                        )
+                    }
                 }
             },
             dismissButton = {
