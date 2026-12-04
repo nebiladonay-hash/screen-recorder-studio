@@ -203,7 +203,7 @@ class FloatingControlsController(
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
+            gravity = Gravity.TOP or Gravity.LEFT
             dimAmount = 0f
             flags = flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND.inv()
             x = origin.first
