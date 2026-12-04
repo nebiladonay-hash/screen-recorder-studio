@@ -33,7 +33,7 @@ enum class RewardFeature(
     ),
     CLEAN_EXPORT(
         "Unlock Pro Export",
-        "One completed rewarded video unlocks the selected export quality above 720p and removes the watermark for that export.",
+        "One completed rewarded video removes the watermark from this export and also unlocks the selected quality when it is above 720p.",
         false
     )
 }
