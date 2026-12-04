@@ -308,10 +308,16 @@ class FloatingControlsController(
     private fun startDrag() {
         snapAnimator?.cancel()
         snapAnimator = null
+        val wasCollapsing = frameAnimator != null
         frameAnimator?.cancel()
         frameAnimator = null
         window?.animate()?.cancel()
         window?.alpha = 1f
+        if (wasCollapsing && !menuExpandedState) {
+            val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
+            applyFrame(compactX, compactY, compactSize, compactSize)
+            launcherOffsetYState = 0
+        }
         if (menuExpandedState) {
             // Keep the finger's screen coordinate fixed as the larger host collapses.
             window?.removeCallbacks(collapseFinalizer)
