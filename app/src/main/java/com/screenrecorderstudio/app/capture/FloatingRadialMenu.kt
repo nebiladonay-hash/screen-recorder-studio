@@ -223,7 +223,7 @@ fun FloatingRadialMenu(
             Surface(
                 modifier = Modifier
                     .align(edgeAlignment)
-                    .width(recordingToolbarWidth)
+                    .size(width = recordingToolbarWidth, height = 44.dp)
                     .then(dragModifier)
                     .semantics { contentDescription = "Recording controls" },
                 shape = RoundedCornerShape(24.dp),
