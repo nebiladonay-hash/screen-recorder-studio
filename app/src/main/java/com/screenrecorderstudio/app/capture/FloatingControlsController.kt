@@ -274,7 +274,7 @@ class FloatingControlsController(
             hide()
             return
         }
-        hideAfterCollapse?.let(current::removeCallbacks)
+        hideAfterCollapse?.let { current.removeCallbacks(it) }
         setMenuExpanded(false)
         val finish = Runnable {
             hideAfterCollapse = null
