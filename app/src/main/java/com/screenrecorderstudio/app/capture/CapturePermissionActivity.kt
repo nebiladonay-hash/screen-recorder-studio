@@ -99,6 +99,52 @@ class CapturePermissionActivity : Activity() {
             preferences.getInt(KEY_COUNTDOWN_SECONDS, 3).coerceIn(0, 5)
         }
 
+        requestAudioPermissionIfNeeded()
+    }
+
+    private fun requestAudioPermissionIfNeeded() {
+        val preferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+        val audioRequested = preferences.getBoolean(KEY_MICROPHONE_ENABLED, false) ||
+            preferences.getBoolean(KEY_INTERNAL_AUDIO_ENABLED, false)
+        if (audioRequested &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+        ) {
+            // Request audio permission from this transparent trampoline rather than
+            // foregrounding MainActivity. Keep the system permission UI touchable.
+            window?.clearFlags(
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            )
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO_PERMISSION)
+        } else {
+            continueCaptureFlow()
+        }
+    }
+
+    @Deprecated("Uses the platform runtime permission callback for the microphone permission.")
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_AUDIO_PERMISSION) return
+        window?.addFlags(
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+        )
+        if (grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(
+                this,
+                "Audio permission was denied. Recording will continue without microphone or app audio.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+        continueCaptureFlow()
+    }
+
+    private fun continueCaptureFlow() {
         if (countdownRemaining > 0) handler.post(countdownTick)
         else requestProjectionPermission()
     }
@@ -114,12 +160,6 @@ class CapturePermissionActivity : Activity() {
         if (preferences.getBoolean(LiveStreamService.KEY_ACTIVE_PREFERENCE, false)) return false
         if (!Settings.canDrawOverlays(this)) return false
         if (!ScreenCaptureService.canShowPersistentNotification(this)) return false
-
-        val microphoneEnabled = preferences.getBoolean(KEY_MICROPHONE_ENABLED, false)
-        val internalAudioEnabled = preferences.getBoolean(KEY_INTERNAL_AUDIO_ENABLED, false)
-        if ((microphoneEnabled || internalAudioEnabled) &&
-            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
-        ) return false
 
         val qualityMode = preferences.getString(KEY_QUALITY_MODE, "720") ?: "720"
         val frameRate = preferences.getInt(KEY_FRAME_RATE, 30)
@@ -160,8 +200,10 @@ class CapturePermissionActivity : Activity() {
         }
 
         val preferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
-        val microphoneEnabled = preferences.getBoolean(KEY_MICROPHONE_ENABLED, false)
-        val internalAudioEnabled = preferences.getBoolean(KEY_INTERNAL_AUDIO_ENABLED, false)
+        val audioPermissionGranted =
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val microphoneEnabled = preferences.getBoolean(KEY_MICROPHONE_ENABLED, false) && audioPermissionGranted
+        val internalAudioEnabled = preferences.getBoolean(KEY_INTERNAL_AUDIO_ENABLED, false) && audioPermissionGranted
         val showFloatingControls =
             !preferences.getBoolean(KEY_HIDDEN_FOR_SESSION, false) &&
                 Settings.canDrawOverlays(this)
@@ -269,5 +311,6 @@ class CapturePermissionActivity : Activity() {
         private const val EXTRA_START_CAPTURE_FROM_OVERLAY = "start_capture_from_overlay"
         private const val EXTRA_CAPTURE_COUNTDOWN_OVERRIDE = "capture_countdown_override"
         private const val REQUEST_PROJECTION = 7101
+        private const val REQUEST_AUDIO_PERMISSION = 7102
     }
 }
