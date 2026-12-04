@@ -141,7 +141,8 @@ fun FloatingRadialMenu(
     if (recording) {
         val toolbarWidth = 40.dp + 184.dp * progress
         val toolbarHeight = 40.dp + 16.dp * progress
-        Surface(
+        Box(Modifier.fillMaxSize()) {
+            Surface(
             modifier = Modifier.align(edgeAlignment)
                 .offset { IntOffset(0, launcherOffsetY) }
                 .width(toolbarWidth)
@@ -229,6 +230,7 @@ fun FloatingRadialMenu(
                         onClick = onStop
                     )
                 }
+            }
             }
         }
     } else {
