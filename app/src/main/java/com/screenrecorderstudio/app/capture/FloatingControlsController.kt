@@ -375,7 +375,13 @@ class FloatingControlsController(
     }
 
     private fun restorePositionAndClamp() {
-        val width = dp(if (recording) RECORDING_TOOLBAR_WIDTH_DP else COMPACT_WINDOW_SIZE_DP)
+        val width = dp(
+            when {
+                !recording -> COMPACT_WINDOW_SIZE_DP
+                internalAudioAvailable -> RECORDING_TOOLBAR_WITH_AUDIO_WIDTH_DP
+                else -> RECORDING_TOOLBAR_WIDTH_DP
+            }
+        )
         val height = dp(if (recording) RECORDING_TOOLBAR_HEIGHT_DP else COMPACT_WINDOW_SIZE_DP)
         val origin = restingOrigin(width, height)
         compactX = origin.first
