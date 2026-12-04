@@ -41,6 +41,9 @@ internal object VideoExportQualityPolicy {
         return Output(width, height, bitrate, label)
     }
 
+    /** 720p is the included baseline; every larger export preset requires one reward. */
+    fun requiresReward(preset: String): Boolean = preset != P720
+
     fun isStrictlyIncreasing(outputs: List<Output>): Boolean =
         outputs.zipWithNext().all { (a, b) ->
             b.width.toLong() * b.height > a.width.toLong() * a.height &&
