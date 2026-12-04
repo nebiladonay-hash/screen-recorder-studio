@@ -76,6 +76,10 @@ class ScreenCaptureEngine(
 
     fun outputUri(): Uri? = outputUri
 
+    fun outputWidth(): Int = captureWidth
+    fun outputHeight(): Int = captureHeight
+    fun outputFrameRate(): Int = frameRate
+
     /**
      * Stop well before writable storage is exhausted. The service invokes this
      * from its periodic ticker; stop() drains the encoder before MediaStore publish.
@@ -575,14 +579,12 @@ class ScreenCaptureEngine(
         )?.let { error(it) }
         val maxShortSide = CaptureQualityPolicy.maxShortSide(qualityMode)
         val maxLongSide = CaptureQualityPolicy.maxLongSide(qualityMode)
+        // Never manufacture 2K/4K by upscaling a lower-resolution physical display.
+        // Hardware encoder selection below may reduce this size further when needed.
         val dimensions = CaptureSizePolicy.fit(
             metrics.widthPixels, metrics.heightPixels, maxShortSide, maxLongSide,
-            allowUpscale = qualityMode == "2k" || qualityMode == "4k"
+            allowUpscale = false
         )
-        CaptureQualityPolicy.nativeResolutionUnavailableReason(
-            qualityMode,
-            minOf(dimensions.width, dimensions.height)
-        )?.let { error(it) }
         return dimensions.width to dimensions.height
     }
 
@@ -599,10 +601,9 @@ class ScreenCaptureEngine(
         height: Int,
         requestedFrameRate: Int
     ): List<EncoderConfig> {
-        val hardwareEncoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.mapNotNull { info ->
+        val availableEncoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.mapNotNull { info ->
             if (!info.isEncoder ||
-                !info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, true) } ||
-                (Build.VERSION.SDK_INT >= 29 && !info.isHardwareAccelerated)
+                !info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, true) }
             ) {
                 null
             } else {
@@ -620,21 +621,27 @@ class ScreenCaptureEngine(
         }
 
         val candidates = mutableListOf<EncoderConfig>()
-        for (encoder in hardwareEncoders) {
-            val aligned = EncoderSizePolicy.alignedRequestedSize(
-                width,
-                height,
-                encoder.capabilities.widthAlignment,
-                encoder.capabilities.heightAlignment
-            ) ?: continue
-            val supported = runCatching {
-                encoder.capabilities.areSizeAndRateSupported(aligned.first, aligned.second, requestedFrameRate.toDouble())
-            }.getOrDefault(false)
-            if (supported) {
-                candidates += EncoderConfig(encoder.info.name, aligned.first, aligned.second, requestedFrameRate)
+        val frameRates = EncoderSizePolicy.fallbackFrameRates(requestedFrameRate)
+        for (encoder in availableEncoders.sortedByDescending { it.info.isHardwareAccelerated }) {
+            val sizes = EncoderSizePolicy.fallbackSizes(
+                width, height, encoder.capabilities.widthAlignment, encoder.capabilities.heightAlignment
+            )
+            for (fps in frameRates) {
+                for ((candidateWidth, candidateHeight) in sizes) {
+                    val supported = runCatching {
+                        encoder.capabilities.areSizeAndRateSupported(candidateWidth, candidateHeight, fps.toDouble())
+                    }.getOrDefault(false)
+                    if (supported) candidates += EncoderConfig(encoder.info.name, candidateWidth, candidateHeight, fps)
+                }
             }
         }
-        return candidates.distinctBy { "${it.codecName}:${it.width}x${it.height}@${it.frameRate}" }
+        // Prefer the requested FPS, then the largest supported aspect-preserving frame.
+        return candidates.distinctBy {
+            "${it.codecName}:${it.width}x${it.height}@${it.frameRate}"
+        }.sortedWith(
+            compareBy<EncoderConfig> { frameRates.indexOf(it.frameRate) }
+                .thenByDescending { it.width.toLong() * it.height.toLong() }
+        )
     }
 
     private fun bitrate(width: Int, height: Int): Int =

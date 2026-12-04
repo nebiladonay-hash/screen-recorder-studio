@@ -85,6 +85,7 @@ class ScreenCaptureService : Service() {
                     return
                 }
                 if (floatingControls?.isVisible() != true) showFloatingControlsIfAllowed()
+                floatingControls?.setElapsedMs(activeElapsedMs())
                 sendCaptureState(true, paused)
                 mainHandler.postDelayed(this, 1_000L)
             }
@@ -517,6 +518,8 @@ class ScreenCaptureService : Service() {
         val controller = FloatingControlsController(
             this,
             microphoneAvailable = microphoneAvailable,
+            recording = true,
+            initialElapsedMs = activeElapsedMs(),
             facecamEnabled = currentFacecamEnabled,
             facecamShape = currentFacecamShape,
             onPause = { startService(Intent(this, ScreenCaptureService::class.java).setAction(ACTION_PAUSE)) },
@@ -676,6 +679,9 @@ class ScreenCaptureService : Service() {
                 .putExtra(EXTRA_PAUSED, isPaused)
                 .putExtra(EXTRA_STOPPING, isStopping)
                 .putExtra(EXTRA_ELAPSED_MS, activeElapsedMs())
+                .putExtra(EXTRA_OUTPUT_WIDTH, engine?.outputWidth() ?: 0)
+                .putExtra(EXTRA_OUTPUT_HEIGHT, engine?.outputHeight() ?: 0)
+                .putExtra(EXTRA_OUTPUT_FRAME_RATE, engine?.outputFrameRate() ?: 0)
         )
     }
 
@@ -852,6 +858,9 @@ class ScreenCaptureService : Service() {
         const val EXTRA_PAUSED = "capture_paused"
         const val EXTRA_STOPPING = "capture_stopping"
         const val EXTRA_ELAPSED_MS = "capture_elapsed_ms"
+        const val EXTRA_OUTPUT_WIDTH = "capture_output_width"
+        const val EXTRA_OUTPUT_HEIGHT = "capture_output_height"
+        const val EXTRA_OUTPUT_FRAME_RATE = "capture_output_frame_rate"
         const val EXTRA_ERROR = "capture_error"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"

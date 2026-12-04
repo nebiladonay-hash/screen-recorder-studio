@@ -182,6 +182,7 @@ class MainActivity : ComponentActivity() {
     private val captureStopping = mutableStateOf(false)
     private val captureError = mutableStateOf<String?>(null)
     private val recordingElapsedMs = mutableStateOf(0L)
+    private val actualCaptureProfile = mutableStateOf("")
     private val floatingControlsEnabled = mutableStateOf(false)
     private val overlayPermissionDisclosure = mutableStateOf(false)
     private val microphoneEnabled = mutableStateOf(false)
@@ -299,6 +300,14 @@ class MainActivity : ComponentActivity() {
             capturePaused.value = intent?.getBooleanExtra(ScreenCaptureService.EXTRA_PAUSED, false) ?: false
             captureStopping.value = nextStopping
             recordingElapsedMs.value = intent?.getLongExtra(ScreenCaptureService.EXTRA_ELAPSED_MS, 0L) ?: 0L
+            val outputWidth = intent?.getIntExtra(ScreenCaptureService.EXTRA_OUTPUT_WIDTH, 0) ?: 0
+            val outputHeight = intent?.getIntExtra(ScreenCaptureService.EXTRA_OUTPUT_HEIGHT, 0) ?: 0
+            val outputFps = intent?.getIntExtra(ScreenCaptureService.EXTRA_OUTPUT_FRAME_RATE, 0) ?: 0
+            actualCaptureProfile.value = if (nextRecording && outputWidth > 0 && outputHeight > 0 && outputFps > 0) {
+                "${outputWidth}×${outputHeight} · ${outputFps} fps"
+            } else {
+                ""
+            }
 
             if (!wasRecording && nextRecording) {
                 rewardManager.beginRecordingSession()
@@ -336,12 +345,22 @@ class MainActivity : ComponentActivity() {
         val overlayPreferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
         if (overlayPreferences.getBoolean("floating_controls_enabled", false) &&
             !overlayPreferences.getBoolean("floating_controls_hidden_for_session", false) &&
+            !overlayPreferences.getBoolean("floating_controls_pending_enable", false) &&
             Settings.canDrawOverlays(this)
         ) {
-            startService(
-                Intent(this, IdleFloatingControlsService::class.java)
-                    .setAction(IdleFloatingControlsService.ACTION_ACTIVITY_VISIBLE)
-            )
+            runCatching {
+                ContextCompat.startForegroundService(
+                    this,
+                    Intent(this, IdleFloatingControlsService::class.java)
+                        .setAction(IdleFloatingControlsService.ACTION_ACTIVITY_VISIBLE)
+                )
+            }.onFailure { error ->
+                Toast.makeText(
+                    this,
+                    "Floating controls could not start: ${error.message ?: error.javaClass.simpleName}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
         ContextCompat.registerReceiver(
             this,
@@ -382,17 +401,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         val overlayPreferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
+        // The idle overlay service is already promoted while the Activity is visible.
+        // Starting another service from onStop can violate Android 12+ background-start
+        // restrictions, including return from system permission Settings.
+        // The existing service owns the overlay; onStart/onResume reactivate it.
         overlayPreferences.edit().putBoolean("floating_controls_activity_visible", false).apply()
-        val capturePermissionPending = overlayPreferences.getBoolean("capture_permission_pending", false)
-        val overlayEnabled = overlayPreferences.getBoolean("floating_controls_enabled", false) &&
-            !overlayPreferences.getBoolean("floating_controls_hidden_for_session", false) &&
-            Settings.canDrawOverlays(this)
-        if (overlayEnabled && !capturePermissionPending && !captureActive.value && !captureStopping.value) {
-            startService(
-                Intent(this, IdleFloatingControlsService::class.java)
-                    .setAction(IdleFloatingControlsService.ACTION_ACTIVITY_HIDDEN)
-            )
-        }
         runCatching { unregisterReceiver(captureStateReceiver) }
         runCatching { unregisterReceiver(exportStateReceiver) }
         runCatching { unregisterReceiver(liveStreamStateReceiver) }
@@ -407,7 +420,7 @@ class MainActivity : ComponentActivity() {
             thermalStatus < PowerManager.THERMAL_STATUS_SEVERE
     }
 
-    private fun startMp4Export(uri: Uri, preset: String) {
+    private fun startMp4Export(uri: Uri, preset: String, watermarkEnabled: Boolean) {
         if (exportInProgress.value) return
         exportInProgress.value = true
         exportProgress.value = 0
@@ -416,6 +429,7 @@ class MainActivity : ComponentActivity() {
             action = VerticalExportService.ACTION_EXPORT_MP4
             putExtra(VerticalExportService.EXTRA_SOURCE_URI, uri.toString())
             putExtra(VerticalExportService.EXTRA_QUALITY_PRESET, preset)
+            putExtra(VerticalExportService.EXTRA_WATERMARK_ENABLED, watermarkEnabled)
         }
         try {
             ContextCompat.startForegroundService(this, intent)
@@ -499,10 +513,19 @@ class MainActivity : ComponentActivity() {
                 .getBoolean("floating_controls_hidden_for_session", false) ||
             !Settings.canDrawOverlays(this@MainActivity)
         ) return
-        startService(
-            Intent(this, IdleFloatingControlsService::class.java)
-                .setAction(IdleFloatingControlsService.ACTION_SHOW)
-        )
+        runCatching {
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, IdleFloatingControlsService::class.java)
+                    .setAction(IdleFloatingControlsService.ACTION_SHOW)
+            )
+        }.onFailure { error ->
+            Toast.makeText(
+                this,
+                "Floating controls could not start: ${error.message ?: error.javaClass.simpleName}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun hideIdleFloatingControls() {
@@ -526,32 +549,45 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
         val permissionPrompted = preferences.getBoolean("floating_controls_permission_prompted", false)
-        if (preferences.getBoolean("floating_controls_pending_enable", false)) {
-            val granted = Settings.canDrawOverlays(this)
+        val canDrawOverlays = Settings.canDrawOverlays(this)
+        val pendingFloatingEnable = preferences.getBoolean("floating_controls_pending_enable", false)
+        if (pendingFloatingEnable) {
+            // Activity-result delivery can be interrupted when Android recreates the
+            // Activity while Settings is open. Resolve the permission here as a safe fallback.
             preferences.edit()
                 .putBoolean("floating_controls_pending_enable", false)
-                .putBoolean("floating_controls_enabled", granted)
+                .putBoolean("floating_controls_enabled", canDrawOverlays)
                 .putBoolean("floating_controls_hidden_for_session", false)
                 .apply()
-            floatingControlsEnabled.value = granted
-            if (!granted) {
-                Toast.makeText(this, "Display over other apps permission was not granted. Floating controls remain off.", Toast.LENGTH_LONG).show()
+            floatingControlsEnabled.value = canDrawOverlays
+            if (canDrawOverlays) {
+                if (captureActive.value) {
+                    hideIdleFloatingControls()
+                    startService(
+                        Intent(this, ScreenCaptureService::class.java)
+                            .setAction(ScreenCaptureService.ACTION_ENABLE_OVERLAY)
+                    )
+                } else if (
+                    !captureStopping.value &&
+                    !startCaptureRequested.value &&
+                    overlayRouteRequest.value == null
+                ) {
+                    showIdleFloatingControls()
+                }
+            } else {
+                Toast.makeText(
+                    this,
+                    "Display over other apps permission was not granted. Floating controls remain off.",
+                    Toast.LENGTH_LONG
+                ).show()
             }
         }
-        if (!Settings.canDrawOverlays(this)) {
+        if (!canDrawOverlays) {
             hideIdleFloatingControls()
             if (floatingControlsEnabled.value && permissionPrompted) {
                 preferences.edit().putBoolean("floating_controls_enabled", false).apply()
                 floatingControlsEnabled.value = false
             }
-        } else if (
-            floatingControlsEnabled.value &&
-            !captureActive.value &&
-            !captureStopping.value &&
-            !startCaptureRequested.value &&
-            overlayRouteRequest.value == null
-        ) {
-            showIdleFloatingControls()
         }
         if (pendingTouchIndicatorsPermission || pendingOrientationLockPermission) {
             val enableTouches = pendingTouchIndicatorsPermission
@@ -666,36 +702,23 @@ class MainActivity : ComponentActivity() {
                     recordingPaused = capturePaused.value,
                     recordingStopping = captureStopping.value,
                     recordingElapsedMs = recordingElapsedMs.value,
+                    actualCaptureProfile = actualCaptureProfile.value,
                     captureError = captureError.value,
                     onDismissCaptureError = { captureError.value = null },
                     floatingControlsEnabled = floatingControlsEnabled.value,
                     showOverlayPermissionDisclosure = overlayPermissionDisclosure.value,
                     onEnableOverlayPermission = {
-                        val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
-                        preferences.edit()
+                        getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
                             .putBoolean("floating_controls_permission_prompted", true)
                             .putBoolean("floating_controls_pending_enable", true)
                             .apply()
                         overlayPermissionDisclosure.value = false
-                        runCatching {
-                            startActivity(
-                                Intent(                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    Uri.parse("package:$packageName")                                )
-                            )
-                        }.onFailure {
-                            preferences.edit().putBoolean("floating_controls_enabled", false).apply()
-                            floatingControlsEnabled.value = false
-                            Toast.makeText(
-                                this,
-                                "Enable Display over other apps from Settings to show the floating record button.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
                     },
                     onDismissOverlayPermissionDisclosure = {
                         val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
                         preferences.edit()
                             .putBoolean("floating_controls_permission_prompted", true)
+                            .putBoolean("floating_controls_pending_enable", false)
                             .putBoolean("floating_controls_enabled", false)
                             .apply()
                         overlayPermissionDisclosure.value = false
@@ -775,20 +798,13 @@ class MainActivity : ComponentActivity() {
                         if (!Settings.canDrawOverlays(this)) {
                             preferences.edit()
                                 .putBoolean("floating_controls_enabled", false)
-                                .putBoolean("floating_controls_permission_prompted", true)
-                                .putBoolean("floating_controls_pending_enable", true)
+                                .putBoolean("floating_controls_pending_enable", false)
                                 .apply()
-                            runCatching {
-                                startActivity(
-                                    Intent(
-                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                        Uri.parse("package:$packageName")
-                                    )
-                                )
-                            }.onFailure {
-                                preferences.edit().putBoolean("floating_controls_pending_enable", false).apply()
-                                Toast.makeText(this, "Enable Display over other apps in Android Settings to use the floating bubble.", Toast.LENGTH_LONG).show()
-                            }
+                            Toast.makeText(
+                                this,
+                                "Allow Display over other apps, then switch Floating controls on again.",
+                                Toast.LENGTH_LONG
+                            ).show()
                         } else {
                             preferences.edit()
                                 .putBoolean("floating_controls_enabled", true)
@@ -923,7 +939,7 @@ class MainActivity : ComponentActivity() {
                     onOpenRecording = { uri ->
                         startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                     },
-                    onShareRecording = { uri, preset -> startMp4Export(uri, preset) },
+                    onShareRecording = { uri, preset, watermark -> startMp4Export(uri, preset, watermark) },
                     onDeleteRecording = { uri ->
                         RecordingRepository(this).deleteRecording(uri)
                         refreshRecordings()
@@ -1043,6 +1059,7 @@ private fun RecorderHome(
     recordingPaused: Boolean,
     recordingStopping: Boolean,
     recordingElapsedMs: Long,
+    actualCaptureProfile: String,
     captureError: String?,
     onDismissCaptureError: () -> Unit,
     floatingControlsEnabled: Boolean,
@@ -1094,7 +1111,7 @@ private fun RecorderHome(
     onStopLiveStream: () -> Unit,
     onExportGif: (Uri, Long, Long) -> Unit,
     onOpenRecording: (Uri) -> Unit,
-    onShareRecording: (Uri, String) -> Unit,
+    onShareRecording: (Uri, String, Boolean) -> Unit,
     onDeleteRecording: (Uri) -> Unit,
     onRenameRecording: (Uri, String) -> Boolean,
     onRecordingChanged: (Boolean) -> Unit,
@@ -1117,6 +1134,7 @@ private fun RecorderHome(
     val colors = MaterialTheme.colorScheme
     var showQualityMenu by remember { mutableStateOf(false) }
     var showPowerTools by remember { mutableStateOf(false) }
+    var showFacecamOptions by remember { mutableStateOf(false) }
     LaunchedEffect(liveStreamActive) { if (liveStreamActive) showPowerTools = true }
     var showLegal by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -1148,10 +1166,11 @@ private fun RecorderHome(
     var rewardFeature by remember { mutableStateOf<RewardFeature?>(null) }
     var rewardWallStatus by remember { mutableStateOf(RewardWallStatus.IDLE) }
     var pendingRewardAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pendingWatermarkedExportFallback by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     fun requestFeatureUnlock(feature: RewardFeature, onUnlocked: () -> Unit) {
-        // Keep local MP4/GIF export usable while production ads are disabled
-        // until real publisher IDs and UMP consent are configured.
+        // GIF export can bypass ads in builds without configured publisher IDs.
+        // CLEAN_EXPORT never bypasses its earned-reward requirement.
         if (RewardFallbackPolicy.canBypassWhenAdsDisabled(feature, BuildConfig.ADMOB_ENABLED)) {
             onUnlocked()
             return
@@ -1204,15 +1223,22 @@ private fun RecorderHome(
     val overlayPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
-        if (Settings.canDrawOverlays(context)) {
-            onEnableFloatingControls()
-        } else {
-            onDismissOverlayPermissionDisclosure()
-            Toast.makeText(
-                context,
-                "Floating controls stay off. You can still record from this app.",
-                Toast.LENGTH_LONG
-            ).show()
+        val overlayPreferences = context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE)
+        // onResume is also a recovery path after process recreation. Only the first path
+        // that consumes the pending flag may handle the permission result.
+        val wasPending = overlayPreferences.getBoolean("floating_controls_pending_enable", false)
+        if (wasPending) {
+            overlayPreferences.edit().putBoolean("floating_controls_pending_enable", false).apply()
+            if (Settings.canDrawOverlays(context)) {
+                onEnableFloatingControls()
+            } else {
+                onDismissOverlayPermissionDisclosure()
+                Toast.makeText(
+                    context,
+                    "Floating controls stay off. You can still record from this app.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
     val captureLauncher = rememberLauncherForActivityResult(
@@ -1249,6 +1275,20 @@ private fun RecorderHome(
     val facecamOverlayPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (Settings.canDrawOverlays(context)) facecamCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
         else Toast.makeText(context, "Allow display over other apps to show the facecam bubble.", Toast.LENGTH_LONG).show()
+    }
+    fun enableFacecamAfterShapeSelection() {
+        when {
+            !Settings.canDrawOverlays(context) -> facecamOverlayPermissionLauncher.launch(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+            )
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ->
+                facecamCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            else -> onFacecamEnabledChanged(true)
+        }
+    }
+    fun selectFacecamShape(shape: String) {
+        onFacecamShapeChanged(shape)
+        if (!facecamEnabled) enableFacecamAfterShapeSelection()
     }
     val liveCaptionMicrophoneLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) onLiveCaptionsEnabledChanged(true)
@@ -1560,28 +1600,37 @@ private fun RecorderHome(
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        if (BuildConfig.ADMOB_ENABLED) {
-                            "A short rewarded video unlocks this export. If no video is available, you can continue without an ad."
-                        } else {
-                            "Rewarded ads are not configured in this build. This export will continue without an ad."
-                        },
+                        "A standard export with a Screen Recorder Studio watermark is always free. Removing the watermark requires a completed rewarded video. If an ad is unavailable, dismissed or fails, export with the watermark instead.",
                         color = colors.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
             },
             confirmButton = {
-                TextButton(
-                    enabled = !exportInProgress,
-                    onClick = {
-                        val sourceUri = selected.uri
-                        val preset = exportVideoPreset
-                        requestFeatureUnlock(RewardFeature.VIDEO_EXPORT) {
-                            onShareRecording(sourceUri, preset)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        enabled = !exportInProgress,
+                        onClick = {
+                            onShareRecording(selected.uri, exportVideoPreset, true)
+                            exportVideoRecording = null
                         }
-                        exportVideoRecording = null
-                    }
-                ) { Text(if (BuildConfig.ADMOB_ENABLED) "Watch ad · Export" else "Export") }
+                    ) { Text("Export free") }
+                    TextButton(
+                        enabled = !exportInProgress && BuildConfig.ADMOB_ENABLED,
+                        onClick = {
+                            val sourceUri = selected.uri
+                            val preset = exportVideoPreset
+                            pendingWatermarkedExportFallback = {
+                                onShareRecording(sourceUri, preset, true)
+                            }
+                            requestFeatureUnlock(RewardFeature.CLEAN_EXPORT) {
+                                pendingWatermarkedExportFallback = null
+                                onShareRecording(sourceUri, preset, false)
+                            }
+                            exportVideoRecording = null
+                        }
+                    ) { Text("Remove watermark · Ad") }
+                }
             },
             dismissButton = {
                 TextButton(onClick = { exportVideoRecording = null }) { Text("Cancel") }
@@ -1800,7 +1849,21 @@ private fun RecorderHome(
                             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                             Uri.parse("package:${context.packageName}")
                         )
-                        overlayPermissionLauncher.launch(overlayIntent)
+                        context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE).edit()
+                            .putBoolean("floating_controls_pending_enable", true)
+                            .apply()
+                        runCatching {
+                            overlayPermissionLauncher.launch(overlayIntent)
+                        }.onFailure {
+                            context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE).edit()
+                                .putBoolean("floating_controls_pending_enable", false)
+                                .apply()
+                            Toast.makeText(
+                                context,
+                                "Android overlay settings could not be opened.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                     }
                 } else {
                     onDisableFloatingControls()
@@ -1880,6 +1943,7 @@ private fun RecorderHome(
                                         when {
                                             recordingStopping -> "Finalizing your recording"
                                             recordingPaused -> "Recording paused · ${formatDuration(recordingElapsedMs)}"
+                                            recording && actualCaptureProfile.isNotBlank() -> "Recording · $actualCaptureProfile"
                                             recording -> "Recording · ${formatDuration(recordingElapsedMs)}"
                                             else -> "Ready when you are"
                                         },
@@ -1934,22 +1998,49 @@ private fun RecorderHome(
                                         modifier = Modifier.size(24.dp)
                                     )
                                 }
-                                IconButton(
-                                    onClick = {
-                                        if (facecamEnabled) onFacecamEnabledChanged(false)
-                                        else if (!Settings.canDrawOverlays(context)) facecamOverlayPermissionLauncher.launch(
-                                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
-                                        ) else facecamCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                                    },
-                                    enabled = !recordingStopping && !exportInProgress,
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Videocam,
-                                        contentDescription = if (facecamEnabled) "Facecam on — tap to turn off" else "Facecam off — tap to turn on",
-                                        tint = if (facecamEnabled) Accent else colors.onSurfaceVariant,
-                                        modifier = Modifier.size(24.dp)
-                                    )
+                                Box {
+                                    IconButton(
+                                        onClick = {
+                                            if (facecamEnabled) {
+                                                showFacecamOptions = false
+                                                onFacecamEnabledChanged(false)
+                                            } else {
+                                                showFacecamOptions = true
+                                            }
+                                        },
+                                        enabled = !recordingStopping && !exportInProgress,
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Videocam,
+                                            contentDescription = if (facecamEnabled) "Turn facecam off" else "Choose facecam shape",
+                                            tint = if (facecamEnabled) Accent else colors.onSurfaceVariant,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = showFacecamOptions && !facecamEnabled,
+                                        onDismissRequest = { showFacecamOptions = false },
+                                        containerColor = colors.surface,
+                                        shadowElevation = 8.dp
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("Circle") },
+                                            leadingIcon = { RadioButton(selected = facecamShape == FacecamOptionsPolicy.CIRCLE, onClick = null) },
+                                            onClick = {
+                                                showFacecamOptions = false
+                                                selectFacecamShape(FacecamOptionsPolicy.CIRCLE)
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Rectangle · 4:3") },
+                                            leadingIcon = { RadioButton(selected = facecamShape == FacecamOptionsPolicy.RECTANGLE, onClick = null) },
+                                            onClick = {
+                                                showFacecamOptions = false
+                                                selectFacecamShape(FacecamOptionsPolicy.RECTANGLE)
+                                            }
+                                        )
+                                    }
                                 }
                                 Box {
                                     IconButton(
@@ -1993,7 +2084,7 @@ private fun RecorderHome(
                             ) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text("Live & Assist", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-                                    Text("Streaming, captions and camera tools", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                    Text("Streaming and live captions", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                                 }
                                 Icon(
                                     if (showPowerTools) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
@@ -2046,39 +2137,6 @@ private fun RecorderHome(
                                     Spacer(Modifier.width(8.dp))
                                     Text(if (liveCaptionsEnabled) "Disable live captions" else "Enable live captions")
                                 }
-                                TextButton(
-                                    onClick = {
-                                        if (facecamEnabled) onFacecamEnabledChanged(false)
-                                        else if (!Settings.canDrawOverlays(context)) facecamOverlayPermissionLauncher.launch(
-                                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
-                                        ) else facecamCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                                    },
-                                    enabled = !recordingStopping && !exportInProgress
-                                ) {
-                                    Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(if (facecamEnabled) "Turn facecam off" else "Enable facecam overlay")
-                                }
-                                Text("Facecam frame", style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FilterChip(
-                                        selected = facecamShape == "circle",
-                                        onClick = { onFacecamShapeChanged("circle") },
-                                        label = { Text("Circle") },
-                                        enabled = !recordingStopping && !exportInProgress
-                                    )
-                                    FilterChip(
-                                        selected = facecamShape == "rectangle",
-                                        onClick = { onFacecamShapeChanged("rectangle") },
-                                        label = { Text("Rectangle · 4:3") },
-                                        enabled = !recordingStopping && !exportInProgress
-                                    )
-                                }
-                                Text(
-                                    "Rectangle shows the full 4:3 camera frame. Circle crops the edges.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant
-                                )
                                 if (liveStreamError != null) {
                                     Text(liveStreamError, color = colors.error, style = MaterialTheme.typography.bodySmall)
                                 }
@@ -2091,7 +2149,7 @@ private fun RecorderHome(
                         Card(colors = CardDefaults.cardColors(containerColor = colors.surface)) {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Creating GIF", modifier = Modifier.weight(1f), color = colors.onSurface)
+                                    Text("Exporting media", modifier = Modifier.weight(1f), color = colors.onSurface)
                                     Text("$exportProgress%", color = colors.primary, fontWeight = FontWeight.SemiBold)
                                     TextButton(onClick = onCancelExport) { Text("Cancel") }
                                 }
@@ -2107,7 +2165,6 @@ private fun RecorderHome(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("Recent recordings", style = MaterialTheme.typography.titleLarge)
-                            Text("MP4 files are already in your Gallery. Export sends the original file to another app or destination.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                         if (recordings.size > 3) {
                             TextButton(onClick = { showAllRecordings = !showAllRecordings }) {
@@ -2223,7 +2280,29 @@ private fun RecorderHome(
                 )
             },
             confirmButton = {
-                TextButton(onClick = onEnableOverlayPermission) {
+                TextButton(
+                    onClick = {
+                        onEnableOverlayPermission()
+                        runCatching {
+                            overlayPermissionLauncher.launch(
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:${context.packageName}")
+                                )
+                            )
+                        }.onFailure {
+                            context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE).edit()
+                                .putBoolean("floating_controls_pending_enable", false)
+                                .apply()
+                            onDismissOverlayPermissionDisclosure()
+                            Toast.makeText(
+                                context,
+                                "Open Android Settings and allow Display over other apps for Screen Recorder Studio.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                ) {
                     Text("Enable floating button")
                 }
             },
@@ -2240,7 +2319,12 @@ private fun RecorderHome(
             status = rewardWallStatus,
             canContinueWithoutAd = RewardFallbackPolicy.canContinueWithoutAd(feature),
             onContinueWithoutAd = {
-                val action = pendingRewardAction
+                val action = if (RewardFallbackPolicy.continuesWithWatermark(feature)) {
+                    pendingWatermarkedExportFallback
+                } else {
+                    pendingRewardAction
+                }
+                pendingWatermarkedExportFallback = null
                 pendingRewardAction = null
                 rewardFeature = null
                 rewardWallStatus = RewardWallStatus.IDLE
@@ -2281,6 +2365,7 @@ private fun RecorderHome(
                 rewardManager.cancelPendingReward()
                 rewardFeature = null
                 pendingRewardAction = null
+                pendingWatermarkedExportFallback = null
                 rewardWallStatus = RewardWallStatus.IDLE
             }
         )
@@ -2575,6 +2660,95 @@ private fun SettingsGroup(
         }
     }
 
+}
+
+@Composable
+private fun CaptureControlTile(
+    modifier: Modifier = Modifier,
+    title: String,
+    value: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    highlighted: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.height(62.dp).clickable(enabled = enabled, onClick = onClick),
+        color = colors.surface,
+        shape = RoundedCornerShape(15.dp),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.7f))
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(30.dp).background(
+                    if (highlighted) Accent.copy(alpha = 0.10f) else colors.surfaceVariant.copy(alpha = 0.7f),
+                    RoundedCornerShape(9.dp)
+                ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = if (highlighted) Accent else colors.onSurfaceVariant,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(title, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1)
+                Text(value, style = MaterialTheme.typography.bodySmall, color = colors.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CreatorToolCard(
+    modifier: Modifier = Modifier,
+    title: String,
+    subtitle: String,
+    access: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.height(112.dp).clickable(enabled = enabled, onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = colors.surface,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.65f))
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Box(
+                    Modifier.size(28.dp).background(Accent.copy(alpha = 0.09f), RoundedCornerShape(9.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
+                }
+                Text(
+                    access,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.2.sp),
+                    color = if (access == "AD OFF") colors.onSurfaceVariant else Accent,
+                    maxLines = 1
+                )
+            }
+            Text(title, style = MaterialTheme.typography.labelLarge, color = colors.onSurface, maxLines = 1)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1)
+        }
+    }
 }
 
 @Composable
