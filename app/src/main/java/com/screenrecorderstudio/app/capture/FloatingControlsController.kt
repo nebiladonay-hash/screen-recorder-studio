@@ -320,8 +320,7 @@ class FloatingControlsController(
         }
         if (menuExpandedState) {
             // Keep the finger's screen coordinate fixed as the larger host collapses.
-            window?.removeCallbacks(collapseFinalizer)
-            menuExpandedState = false
+                menuExpandedState = false
             launcherOffsetYState = 0
             applyFrame(compactX, compactY, dp(COMPACT_WINDOW_SIZE_DP), dp(COMPACT_WINDOW_SIZE_DP))
         }
