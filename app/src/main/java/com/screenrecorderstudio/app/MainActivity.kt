@@ -1569,11 +1569,12 @@ private fun RecorderHome(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Choose output quality. The original recording stays unchanged.", color = colors.onSurfaceVariant)
                     listOf(
-                        Triple(VideoExportQualityPolicy.P720, "720p", "Included"),
-                        Triple(VideoExportQualityPolicy.P1080, "1080p", "Rewarded"),
-                        Triple(VideoExportQualityPolicy.P2K, "2K", "Rewarded"),
-                        Triple(VideoExportQualityPolicy.P4K, "4K", "Rewarded")
-                    ).forEach { (preset, label, access) ->
+                        VideoExportQualityPolicy.P720 to "720p",
+                        VideoExportQualityPolicy.P1080 to "1080p",
+                        VideoExportQualityPolicy.P2K to "2K",
+                        VideoExportQualityPolicy.P4K to "4K"
+                    ).forEach { (preset, label) ->
+                        val access = if (VideoExportQualityPolicy.requiresReward(preset)) "Rewarded" else "Included"
                         Row(
                             modifier = Modifier.fillMaxWidth().clickable { exportVideoPreset = preset }.padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
