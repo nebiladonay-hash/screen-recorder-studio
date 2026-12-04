@@ -657,7 +657,7 @@ class FloatingControlsController(
         private const val COMPACT_WINDOW_SIZE_DP = 48
         private const val LAUNCHER_SIZE_DP = 40
         private const val EXPANDED_WINDOW_WIDTH_DP = 180
-        private const val EXPANDED_WINDOW_HEIGHT_DP = 156
+        private const val EXPANDED_WINDOW_HEIGHT_DP = 196
         private const val RECORDING_TOOLBAR_WIDTH_DP = 230
         private const val RECORDING_TOOLBAR_HEIGHT_DP = 44
         private const val MENU_COLLAPSE_DURATION_MS = 180L

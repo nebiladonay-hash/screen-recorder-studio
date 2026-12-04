@@ -26,6 +26,10 @@ import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.DropdownMenu
@@ -98,6 +102,7 @@ fun FloatingRadialMenu(
     var facecamOptionsExpanded by remember { mutableStateOf(false) }
     val edgeAlignment = if (dockLeft) Alignment.CenterStart else Alignment.CenterEnd
     val inwardOffset = if (dockLeft) 64.dp else (-64).dp
+    val recordingToolbarWidth = if (internalAudioAvailable) 296.dp else 264.dp
     val progress by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = tween(
@@ -123,11 +128,13 @@ fun FloatingRadialMenu(
         contentAlignment = Alignment.Center
     ) {
         if (!recording) {
-            // Keep only the three frequent idle actions: screenshot, record and library.
+            // The idle fan contains only the five launcher actions. Drawing is available
+            // only in the active recording toolbar.
+            val idleActionOffsets = listOf((-76).dp, (-38).dp, 0.dp, 38.dp, 76.dp)
             RadialAction(
                 alignment = edgeAlignment,
                 offsetX = inwardOffset,
-                offsetY = (-48).dp,
+                offsetY = idleActionOffsets[0],
                 progress = progress,
                 description = "Take screenshot",
                 icon = Icons.Filled.CameraAlt,
@@ -139,7 +146,19 @@ fun FloatingRadialMenu(
             RadialAction(
                 alignment = edgeAlignment,
                 offsetX = inwardOffset,
-                offsetY = 0.dp,
+                offsetY = idleActionOffsets[1],
+                progress = progress,
+                description = "Open recorder settings",
+                icon = Icons.Filled.Settings,
+                background = ActionSurface
+            ) {
+                onExpandedChange(false)
+                onOpenSettings()
+            }
+            RadialAction(
+                alignment = edgeAlignment,
+                offsetX = inwardOffset,
+                offsetY = idleActionOffsets[2],
                 progress = progress,
                 description = "Start screen recording",
                 icon = Icons.Filled.Videocam,
@@ -151,7 +170,7 @@ fun FloatingRadialMenu(
             RadialAction(
                 alignment = edgeAlignment,
                 offsetX = inwardOffset,
-                offsetY = 48.dp,
+                offsetY = idleActionOffsets[3],
                 progress = progress,
                 description = "Open recording library",
                 icon = Icons.Filled.VideoLibrary,
@@ -162,15 +181,15 @@ fun FloatingRadialMenu(
             }
             RadialAction(
                 alignment = edgeAlignment,
-                offsetX = 0.dp,
-                offsetY = 52.dp,
+                offsetX = inwardOffset,
+                offsetY = idleActionOffsets[4],
                 progress = progress,
-                description = "Draw on screen",
-                icon = Icons.Filled.Brush,
+                description = "Close floating controls",
+                icon = Icons.Filled.Close,
                 background = ActionSurface
             ) {
                 onExpandedChange(false)
-                onDrawScreen()
+                onDismiss()
             }
             Surface(
                 modifier = Modifier
@@ -204,6 +223,7 @@ fun FloatingRadialMenu(
             Surface(
                 modifier = Modifier
                     .align(edgeAlignment)
+                    .width(recordingToolbarWidth)
                     .then(dragModifier)
                     .semantics { contentDescription = "Recording controls" },
                 shape = RoundedCornerShape(24.dp),
@@ -230,10 +250,25 @@ fun FloatingRadialMenu(
                         onClick = onMicrophoneToggle
                     )
                     Spacer(Modifier.size(5.dp))
+                    if (internalAudioAvailable) {
+                        Spacer(Modifier.size(5.dp))
+                        CompactControl(
+                            description = if (internalAudioMuted) "Enable device audio" else "Mute device audio",
+                            icon = if (internalAudioMuted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+                            onClick = onInternalAudioToggle
+                        )
+                    }
+                    Spacer(Modifier.size(5.dp))
                     CompactControl(
                         description = "Draw on screen",
                         icon = Icons.Filled.Brush,
                         onClick = onDrawScreen
+                    )
+                    Spacer(Modifier.size(5.dp))
+                    CompactControl(
+                        description = "Add recording marker",
+                        icon = Icons.Filled.Flag,
+                        onClick = onMarker
                     )
                     Spacer(Modifier.size(5.dp))
                     Box {
@@ -279,6 +314,15 @@ fun FloatingRadialMenu(
                                     onFacecamShapeChanged(FacecamOptionsPolicy.RECTANGLE)
                                 }
                             )
+                            if (facecamEnabled) {
+                                DropdownMenuItem(
+                                    text = { Text("Turn facecam off", color = Color(0xFF171717)) },
+                                    onClick = {
+                                        facecamOptionsExpanded = false
+                                        onFacecamToggle()
+                                    }
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.size(5.dp))

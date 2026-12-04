@@ -351,14 +351,16 @@ class IdleFloatingControlsService : Service() {
             onStop = {},
             recording = false,
             onStartRecording = { launchRecorder(startCapture = true) },
-            onStartRecordingWithDelay = { seconds -> launchRecorder(startCapture = true, countdown = seconds) },
+            onStartRecordingWithDelay = { seconds ->
+                launchRecorder(startCapture = true, countdown = seconds.takeIf { it > 0 })
+            },
             onStartRecordingWithMicrophone = {
                 setMicrophoneEnabled(true)
                 launchRecorder(startCapture = true)
             },
             onStartRecordingWithMicrophoneAndDelay = { seconds ->
                 setMicrophoneEnabled(true)
-                launchRecorder(startCapture = true, countdown = seconds)
+                launchRecorder(startCapture = true, countdown = seconds.takeIf { it > 0 })
             },
             onScreenshot = { launchRecorder(route = OVERLAY_ROUTE_SCREENSHOT) },
             onOpenSettings = { launchRecorder(route = OVERLAY_ROUTE_SETTINGS) },

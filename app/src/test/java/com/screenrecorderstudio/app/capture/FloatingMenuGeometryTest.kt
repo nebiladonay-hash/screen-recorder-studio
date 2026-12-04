@@ -15,13 +15,13 @@ class FloatingMenuGeometryTest {
             compactSize = 48,
             launcherSize = 40,
             expandedWidth = 180,
-            expandedHeight = 156,
+            expandedHeight = 196,
             dockLeft = false,
             bounds = safeBounds
         )
 
         assertEquals(180, frame.x)
-        assertEquals(346, frame.y)
+        assertEquals(326, frame.y)
         assertEquals(0, frame.launcherOffsetY)
         assertEquals(320, frame.x + frame.width - 40)
         assertEquals(404, frame.y + (156 - 40) / 2 + frame.launcherOffsetY)
@@ -35,7 +35,7 @@ class FloatingMenuGeometryTest {
             compactSize = 48,
             launcherSize = 40,
             expandedWidth = 180,
-            expandedHeight = 156,
+            expandedHeight = 196,
             dockLeft = true,
             bounds = safeBounds
         )
@@ -52,7 +52,7 @@ class FloatingMenuGeometryTest {
             compactSize = 48,
             launcherSize = 40,
             expandedWidth = 180,
-            expandedHeight = 156,
+            expandedHeight = 196,
             dockLeft = true,
             bounds = safeBounds
         )
@@ -69,12 +69,12 @@ class FloatingMenuGeometryTest {
             compactSize = 48,
             launcherSize = 40,
             expandedWidth = 180,
-            expandedHeight = 156,
+            expandedHeight = 196,
             dockLeft = true,
             bounds = safeBounds
         )
 
-        assertEquals(644, frame.y)
+        assertEquals(604, frame.y)
         assertEquals(764, frame.y + (156 - 40) / 2 + frame.launcherOffsetY)
         assertTrue(frame.y + frame.height <= safeBounds.bottom)
     }
