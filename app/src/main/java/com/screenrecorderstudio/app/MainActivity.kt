@@ -517,7 +517,7 @@ class MainActivity : ComponentActivity() {
             ContextCompat.startForegroundService(
                 this,
                 Intent(this, IdleFloatingControlsService::class.java)
-                    .setAction(IdleFloatingControlsService.ACTION_SHOW)
+                    .setAction(IdleFloatingControlsService.ACTION_ACTIVITY_VISIBLE)
             )
         }.onFailure { error ->
             Toast.makeText(
@@ -552,8 +552,8 @@ class MainActivity : ComponentActivity() {
         val canDrawOverlays = Settings.canDrawOverlays(this)
         val pendingFloatingEnable = preferences.getBoolean("floating_controls_pending_enable", false)
         if (pendingFloatingEnable) {
-            // Activity-result delivery can be interrupted when Android recreates the
-            // Activity while Settings is open. Resolve the permission here as a safe fallback.
+            // Android's overlay Settings action has no result payload. Resolve the grant
+            // once when this Activity resumes; the persisted flag survives recreation.
             preferences.edit()
                 .putBoolean("floating_controls_pending_enable", false)
                 .putBoolean("floating_controls_enabled", canDrawOverlays)
@@ -708,11 +708,29 @@ class MainActivity : ComponentActivity() {
                     floatingControlsEnabled = floatingControlsEnabled.value,
                     showOverlayPermissionDisclosure = overlayPermissionDisclosure.value,
                     onEnableOverlayPermission = {
-                        getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
+                        val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
+                        preferences.edit()
                             .putBoolean("floating_controls_permission_prompted", true)
                             .putBoolean("floating_controls_pending_enable", true)
+                            .putBoolean("floating_controls_enabled", false)
                             .apply()
+                        floatingControlsEnabled.value = false
                         overlayPermissionDisclosure.value = false
+                        runCatching {
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:$packageName")
+                                )
+                            )
+                        }.onFailure {
+                            preferences.edit().putBoolean("floating_controls_pending_enable", false).apply()
+                            Toast.makeText(
+                                this,
+                                "Couldn't open Android Settings. Try again in Settings.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                     },
                     onDismissOverlayPermissionDisclosure = {
                         val preferences = getSharedPreferences("recorder_settings", MODE_PRIVATE)
@@ -1220,27 +1238,6 @@ private fun RecorderHome(
             if (!wasSecure) activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
     }
-    val overlayPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) {
-        val overlayPreferences = context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE)
-        // onResume is also a recovery path after process recreation. Only the first path
-        // that consumes the pending flag may handle the permission result.
-        val wasPending = overlayPreferences.getBoolean("floating_controls_pending_enable", false)
-        if (wasPending) {
-            overlayPreferences.edit().putBoolean("floating_controls_pending_enable", false).apply()
-            if (Settings.canDrawOverlays(context)) {
-                onEnableFloatingControls()
-            } else {
-                onDismissOverlayPermissionDisclosure()
-                Toast.makeText(
-                    context,
-                    "Floating controls stay off. You can still record from this app.",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
-    }
     val captureLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -1566,81 +1563,58 @@ private fun RecorderHome(
             onDismissRequest = { exportVideoRecording = null },
             title = { Text("Export video") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Choose output quality. The original recording stays unchanged.", color = colors.onSurfaceVariant)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
                         VideoExportQualityPolicy.P720 to "720p",
                         VideoExportQualityPolicy.P1080 to "1080p",
                         VideoExportQualityPolicy.P2K to "2K",
                         VideoExportQualityPolicy.P4K to "4K"
                     ).forEach { (preset, label) ->
-                        val access = if (VideoExportQualityPolicy.requiresReward(preset)) "Rewarded" else "Included"
+                        val access = if (VideoExportQualityPolicy.requiresReward(preset)) "Watch ad" else "Included"
                         Row(
-                            modifier = Modifier.fillMaxWidth().clickable { exportVideoPreset = preset }.padding(vertical = 4.dp),
+                            modifier = Modifier.fillMaxWidth()
+                                .clickable { exportVideoPreset = preset }
+                                .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RadioButton(selected = exportVideoPreset == preset, onClick = { exportVideoPreset = preset })
+                            RadioButton(
+                                selected = exportVideoPreset == preset,
+                                onClick = { exportVideoPreset = preset }
+                            )
                             Spacer(Modifier.width(8.dp))
                             Text(label, color = colors.onSurface)
                             Spacer(Modifier.weight(1f))
-                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    access,
-                                    color = if (access == "Rewarded") colors.primary else colors.onSurfaceVariant,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (access == "Rewarded") FontWeight.SemiBold else FontWeight.Normal
-                                )
-                                Text(
-                                    when (preset) {
-                                        VideoExportQualityPolicy.P720 -> "6 Mbps"
-                                        VideoExportQualityPolicy.P1080 -> "12 Mbps"
-                                        VideoExportQualityPolicy.P2K -> "24 Mbps"
-                                        else -> "40 Mbps"
-                                    },
-                                    color = colors.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
+                            Text(
+                                access,
+                                color = if (access == "Watch ad") colors.primary else colors.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (access == "Watch ad") FontWeight.SemiBold else FontWeight.Normal
+                            )
                         }
                     }
-                    Text(
-                        "Higher output sizes cannot restore detail missing from the original recording. Export is saved under Screen Recorder Studio/Exports in your selected video folder.",
-                        color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        "720p export includes the Screen Recorder Studio watermark. 1080p, 2K and 4K require one completed rewarded video; that same reward also removes the watermark. If a video is unavailable or skipped, you can still export at 720p with the watermark.",
-                        color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
                 }
             },
             confirmButton = {
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Button(
-                        enabled = !exportInProgress,
-                        onClick = {
-                            val sourceUri = selected.uri
-                            val preset = exportVideoPreset
-                            if (VideoExportQualityPolicy.requiresReward(preset)) {
-                                pendingWatermarkedExportFallback = {
-                                    onShareRecording(sourceUri, VideoExportQualityPolicy.P720, true)
-                                }
-                                requestFeatureUnlock(RewardFeature.CLEAN_EXPORT) {
-                                    pendingWatermarkedExportFallback = null
-                                    onShareRecording(sourceUri, preset, false)
-                                }
-                            } else {
-                                onShareRecording(sourceUri, preset, true)
+                Button(
+                    enabled = !exportInProgress,
+                    onClick = {
+                        val sourceUri = selected.uri
+                        val preset = exportVideoPreset
+                        if (VideoExportQualityPolicy.requiresReward(preset)) {
+                            pendingWatermarkedExportFallback = {
+                                onShareRecording(sourceUri, VideoExportQualityPolicy.P720, true)
                             }
-                            exportVideoRecording = null
+                            requestFeatureUnlock(RewardFeature.CLEAN_EXPORT) {
+                                pendingWatermarkedExportFallback = null
+                                onShareRecording(sourceUri, preset, false)
+                            }
+                        } else {
+                            onShareRecording(sourceUri, preset, true)
                         }
-                    ) {
-                        Text("Export video")
+                        exportVideoRecording = null
                     }
+                ) {
+                    Text("Export video")
                 }
             },
             dismissButton = {
@@ -1856,25 +1830,7 @@ private fun RecorderHome(
                     if (Settings.canDrawOverlays(context)) {
                         onEnableFloatingControls()
                     } else {
-                        val overlayIntent = Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:${context.packageName}")
-                        )
-                        context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE).edit()
-                            .putBoolean("floating_controls_pending_enable", true)
-                            .apply()
-                        runCatching {
-                            overlayPermissionLauncher.launch(overlayIntent)
-                        }.onFailure {
-                            context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE).edit()
-                                .putBoolean("floating_controls_pending_enable", false)
-                                .apply()
-                            Toast.makeText(
-                                context,
-                                "Android overlay settings could not be opened.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
+                        onEnableOverlayPermission()
                     }
                 } else {
                     onDisableFloatingControls()
@@ -2292,27 +2248,7 @@ private fun RecorderHome(
             },
             confirmButton = {
                 TextButton(
-                    onClick = {
-                        onEnableOverlayPermission()
-                        runCatching {
-                            overlayPermissionLauncher.launch(
-                                Intent(
-                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    Uri.parse("package:${context.packageName}")
-                                )
-                            )
-                        }.onFailure {
-                            context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE).edit()
-                                .putBoolean("floating_controls_pending_enable", false)
-                                .apply()
-                            onDismissOverlayPermissionDisclosure()
-                            Toast.makeText(
-                                context,
-                                "Open Android Settings and allow Display over other apps for Screen Recorder Studio.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    }
+                    onClick = onEnableOverlayPermission
                 ) {
                     Text("Enable floating button")
                 }

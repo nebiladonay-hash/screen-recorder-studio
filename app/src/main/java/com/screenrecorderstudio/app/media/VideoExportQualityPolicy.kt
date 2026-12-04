@@ -27,7 +27,7 @@ internal object VideoExportQualityPolicy {
         val width = even((sourceWidth * scale).toInt())
         val height = even((sourceHeight * scale).toInt())
         val bitrate = when (preset) {
-            P720 -> 6_000_000
+            P720 -> 8_000_000
             P1080 -> 12_000_000
             P2K -> 24_000_000
             else -> 40_000_000

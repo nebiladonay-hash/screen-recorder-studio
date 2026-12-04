@@ -62,6 +62,42 @@ class FloatingMenuGeometryTest {
     }
 
     @Test
+    fun rightDockedRecordingToolbarKeepsTheLauncherAnchor() {
+        val frame = FloatingMenuGeometry.expandedFrame(
+            compactX = 352,
+            compactY = 400,
+            compactSize = 48,
+            launcherSize = 40,
+            expandedWidth = 224,
+            expandedHeight = 64,
+            dockLeft = false,
+            bounds = safeBounds
+        )
+
+        assertEquals(176, frame.x)
+        assertEquals(380, frame.x + frame.width - 20)
+        assertEquals(424, frame.y + 32 + frame.launcherOffsetY)
+    }
+
+    @Test
+    fun leftDockedRecordingToolbarKeepsTheLauncherAnchor() {
+        val frame = FloatingMenuGeometry.expandedFrame(
+            compactX = 0,
+            compactY = 400,
+            compactSize = 48,
+            launcherSize = 40,
+            expandedWidth = 224,
+            expandedHeight = 64,
+            dockLeft = true,
+            bounds = safeBounds
+        )
+
+        assertEquals(0, frame.x)
+        assertEquals(20, frame.x + 20)
+        assertEquals(424, frame.y + 32 + frame.launcherOffsetY)
+    }
+
+    @Test
     fun bottomClampingDoesNotMoveTheLauncher() {
         val frame = FloatingMenuGeometry.expandedFrame(
             compactX = 0,

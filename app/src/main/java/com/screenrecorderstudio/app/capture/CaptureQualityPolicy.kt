@@ -67,9 +67,9 @@ internal object CaptureQualityPolicy {
             "8" -> 8_000_000L
             "12" -> 12_000_000L
             "16" -> 16_000_000L
-            // Preserve detail in text-heavy screen recordings. The previous
-            // pixels-per-second / 8 rate was too conservative for 720p capture.
-            else -> width.toLong() * height.toLong() * normalizeFrameRate(frameRate) / 5L
+            // Screen recordings contain fine text and UI edges; use less aggressive
+            // compression in automatic mode.
+            else -> width.toLong() * height.toLong() * normalizeFrameRate(frameRate) / 4L
         }
         return manual.coerceIn(750_000L, 50_000_000L).toInt()
     }

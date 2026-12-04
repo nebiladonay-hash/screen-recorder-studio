@@ -103,7 +103,8 @@ class CaptureQualityPolicyTest {
         assertEquals(60, CaptureQualityPolicy.normalizeFrameRate(60))
         assertEquals(30, CaptureQualityPolicy.normalizeFrameRate(59))
         assertEquals(8_000_000, CaptureQualityPolicy.bitrate(1920, 1080, 30, "8"))
-        assertEquals(5_529_600, CaptureQualityPolicy.bitrate(1280, 720, 30, "auto"))
+        assertEquals(6_912_000, CaptureQualityPolicy.bitrate(1280, 720, 30, "auto"))
+        assertEquals(8_640_000, CaptureQualityPolicy.bitrate(720, 1600, 30, "auto"))
         assertEquals(750_000, CaptureQualityPolicy.bitrate(2, 2, 24, "auto"))
     }
 }

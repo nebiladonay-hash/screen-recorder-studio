@@ -401,13 +401,11 @@ class ScreenCaptureService : Service() {
             totalPausedMs += (monotonicMs() - pausedAtMs).coerceAtLeast(0L)
             paused = false
         }
-        floatingControls?.collapseThenHide()
+
+        val controlsToHide = floatingControls
         floatingControls = null
         drawingOverlay?.hide()
         drawingOverlay = null
-        // Facecam is a recording companion, not a background camera session.
-        // Stop it with the capture so the camera indicator and foreground service
-        // do not remain active after the user stops or discards a recording.
         startService(Intent(this, FacecamOverlayService::class.java).setAction(FacecamOverlayService.ACTION_STOP))
         restoreTouchIndicatorsForSession()
         restoreOrientationLockForSession()
@@ -415,6 +413,44 @@ class ScreenCaptureService : Service() {
         val activeProjection = projection
         engine = null
         projection = null
+
+        val completionLock = Any()
+        var encoderFinished = false
+        var controlsRemoved = controlsToHide == null
+        var completionPosted = false
+
+        fun finishWhenReady() {
+            val ready = synchronized(completionLock) {
+                if (encoderFinished && controlsRemoved && !completionPosted) {
+                    completionPosted = true
+                    true
+                } else {
+                    false
+                }
+            }
+            if (ready) {
+                mainHandler.post {
+                    sendCaptureState(false, false)
+                    captureInitializing = false
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
+            }
+        }
+
+        controlsToHide?.let { controls ->
+            runCatching {
+                controls.collapseThenHide {
+                    synchronized(completionLock) { controlsRemoved = true }
+                    finishWhenReady()
+                }
+            }.onFailure { error ->
+                Log.w(TAG, "Floating toolbar could not collapse cleanly", error)
+                synchronized(completionLock) { controlsRemoved = true }
+                finishWhenReady()
+            }
+        }
+
         Thread({
             try {
                 val output = activeEngine?.outputUri()
@@ -431,20 +467,18 @@ class ScreenCaptureService : Service() {
                     throw error
                 }
             } catch (error: Exception) {
-                Log.e(TAG, "Capture shutdown failed (${error.javaClass.simpleName})")
+                Log.e(TAG, "Capture shutdown failed (${error.javaClass.simpleName})", error)
                 sendCaptureError(error.message ?: "The recording could not be finalized")
             }
             if (!fromProjectionCallback) {
                 try {
                     activeProjection?.stop()
                 } catch (error: Exception) {
-                    Log.w(TAG, "Projection stop failed (${error.javaClass.simpleName})")
+                    Log.w(TAG, "Projection stop failed (${error.javaClass.simpleName})", error)
                 }
             }
-            sendCaptureState(false, false)
-            captureInitializing = false
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            synchronized(completionLock) { encoderFinished = true }
+            finishWhenReady()
         }, "ScreenRecorder-Shutdown").start()
     }
 

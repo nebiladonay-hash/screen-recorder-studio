@@ -17,7 +17,6 @@ import android.view.Gravity
 import android.view.Choreographer
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
-import android.view.animation.PathInterpolator
 import android.widget.TextView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -110,8 +109,8 @@ class FloatingControlsController(
     private var pendingDragY = 0
     private var dragFrameScheduled = false
     private var snapAnimator: ValueAnimator? = null
-    private var frameAnimator: ValueAnimator? = null
     private var hideAfterCollapse: Runnable? = null
+    private val collapseFinalizer = Runnable { finalizeCollapse() }
     private var compactX = 0
     private var compactY = 0
     private var menuExpandedState by mutableStateOf(false)
@@ -137,8 +136,6 @@ class FloatingControlsController(
             .getBoolean(KEY_SNAP_LEFT, false)
         menuExpandedState = false
         launcherOffsetYState = 0
-        frameAnimator?.cancel()
-        frameAnimator = null
         val initialWidth = dp(COMPACT_WINDOW_SIZE_DP)
         val initialHeight = dp(COMPACT_WINDOW_SIZE_DP)
         val origin = restingOrigin(initialWidth, initialHeight)
@@ -268,29 +265,29 @@ class FloatingControlsController(
         facecamShapeState = FacecamOptionsPolicy.normalizeShape(value)
     }
 
-    fun collapseThenHide() {
+    fun collapseThenHide(onHidden: (() -> Unit)? = null) {
         val current = window
         if (current == null || !current.isAttachedToWindow || !menuExpandedState) {
-            hide()
+            hide(onHidden)
             return
         }
         hideAfterCollapse?.let { current.removeCallbacks(it) }
         setMenuExpanded(false)
         val finish = Runnable {
             hideAfterCollapse = null
-            hide()
+            hide(onHidden)
         }
         hideAfterCollapse = finish
-        current.postDelayed(finish, MENU_COLLAPSE_DURATION_MS + 24L)
+        current.postDelayed(finish, MENU_COLLAPSE_DURATION_MS + COLLAPSE_FRAME_ALLOWANCE_MS)
     }
 
-    fun hide() {
-        hideAfterCollapse?.let { window?.removeCallbacks(it) }
+    fun hide(onRemoved: (() -> Unit)? = null) {
+        val current = window
+        current?.removeCallbacks(collapseFinalizer)
+        hideAfterCollapse?.let { current?.removeCallbacks(it) }
         hideAfterCollapse = null
         snapAnimator?.cancel()
         snapAnimator = null
-        frameAnimator?.cancel()
-        frameAnimator = null
         Choreographer.getInstance().removeFrameCallback(dragFrameCallback)
         dragFrameScheduled = false
         pendingDragX = 0
@@ -302,7 +299,6 @@ class FloatingControlsController(
             runCatching { appContext.unregisterComponentCallbacks(configurationCallbacks) }
             configurationCallbacksRegistered = false
         }
-        val current = window
         val owner = lifecycleOwner
         window = null
         params = null
@@ -313,33 +309,30 @@ class FloatingControlsController(
             current.animate().cancel()
             current.animate()
                 .alpha(0f)
-                .setDuration(150L)
+                .setDuration(140L)
                 .withEndAction {
                     owner?.destroy()
                     runCatching { if (current.isAttachedToWindow) windowManager.removeView(current) }
+                    onRemoved?.invoke()
                 }
                 .start()
         } else {
             owner?.destroy()
+            onRemoved?.invoke()
         }
     }
 
     private fun startDrag() {
         snapAnimator?.cancel()
         snapAnimator = null
-        val wasCollapsing = frameAnimator != null
-        frameAnimator?.cancel()
-        frameAnimator = null
-        window?.animate()?.cancel()
-        window?.alpha = 1f
-        if (wasCollapsing && !menuExpandedState) {
-            val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
-            applyFrame(compactX, compactY, compactSize, compactSize)
-            launcherOffsetYState = 0
-        }
-        if (menuExpandedState) {
-            // Reframe first, then clear the Compose offset so the launcher stays pinned.
-            val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
+        val current = window
+        current?.removeCallbacks(collapseFinalizer)
+        current?.animate()?.cancel()
+        current?.alpha = 1f
+
+        val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
+        if (menuExpandedState || overlayWidthPx > compactSize || overlayHeightPx > compactSize) {
+            // Collapse the content, then reframe once before following the finger.
             applyFrame(compactX, compactY, compactSize, compactSize)
             launcherOffsetYState = 0
             menuExpandedState = false
@@ -353,62 +346,44 @@ class FloatingControlsController(
         val current = window ?: return
         if (!current.isAttachedToWindow) return
         if (expand && hideAfterCollapse != null) return
-        frameAnimator?.cancel()
-        frameAnimator = null
+
         if (expand) {
+            current.removeCallbacks(collapseFinalizer)
             snapAnimator?.cancel()
             snapAnimator = null
             val safe = safeBounds()
+            val expandedWidth = dp(if (recording) RECORDING_TOOLBAR_WIDTH_DP else EXPANDED_WINDOW_WIDTH_DP)
+            val expandedHeight = dp(if (recording) RECORDING_TOOLBAR_HEIGHT_DP else EXPANDED_WINDOW_HEIGHT_DP)
             val frame = FloatingMenuGeometry.expandedFrame(
                 compactX = compactX,
                 compactY = compactY,
                 compactSize = dp(COMPACT_WINDOW_SIZE_DP),
                 launcherSize = dp(LAUNCHER_SIZE_DP),
-                expandedWidth = dp(EXPANDED_WINDOW_WIDTH_DP),
-                expandedHeight = dp(EXPANDED_WINDOW_HEIGHT_DP),
+                expandedWidth = expandedWidth,
+                expandedHeight = expandedHeight,
                 dockLeft = dockLeftState,
                 bounds = FloatingMenuGeometry.Bounds(safe.left, safe.top, safe.right, safe.bottom)
             )
-            // Apply the WindowManager frame before changing the Compose offset/state.
             applyFrame(frame.x, frame.y, frame.width, frame.height)
             launcherOffsetYState = frame.launcherOffsetY
             menuExpandedState = true
         } else if (menuExpandedState) {
             menuExpandedState = false
-            val layout = params ?: return
-            val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
-            val startX = layout.x
-            val startY = layout.y
-            val startWidth = layout.width
-            val startHeight = layout.height
-            val targetLauncherCenterY = compactY + compactSize / 2
-            val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = MENU_COLLAPSE_DURATION_MS
-                interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
-                addUpdateListener { value ->
-                    if (window !== current || !current.isAttachedToWindow) return@addUpdateListener
-                    val fraction = value.animatedValue as Float
-                    val x = (startX + (compactX - startX) * fraction).roundToInt()
-                    val y = (startY + (compactY - startY) * fraction).roundToInt()
-                    val width = (startWidth + (compactSize - startWidth) * fraction).roundToInt()
-                    val height = (startHeight + (compactSize - startHeight) * fraction).roundToInt()
-                    // Keep the launcher center pinned to its saved screen coordinate while
-                    // the transparent host window contracts around it.
-                    launcherOffsetYState = targetLauncherCenterY - (y + height / 2)
-                    applyFrame(x, y, width, height)
-                }
-                addListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) {
-                        if (frameAnimator !== animation || window !== current) return
-                        applyFrame(compactX, compactY, compactSize, compactSize)
-                        launcherOffsetYState = 0
-                        frameAnimator = null
-                    }
-                })
-            }
-            frameAnimator = animator
-            animator.start()
+            current.removeCallbacks(collapseFinalizer)
+            current.postDelayed(
+                collapseFinalizer,
+                MENU_COLLAPSE_DURATION_MS + COLLAPSE_FRAME_ALLOWANCE_MS
+            )
         }
+    }
+
+    private fun finalizeCollapse() {
+        if (menuExpandedState || window?.isAttachedToWindow != true) return
+        val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
+        // One WindowManager update after Compose animates the actions back avoids
+        // resizing the host on every frame and moving the launcher vertically.
+        applyFrame(compactX, compactY, compactSize, compactSize)
+        launcherOffsetYState = 0
     }
 
     private fun applyFrame(x: Int, y: Int, width: Int, height: Int) {
@@ -450,8 +425,8 @@ class FloatingControlsController(
                 compactY = compactY,
                 compactSize = dp(COMPACT_WINDOW_SIZE_DP),
                 launcherSize = dp(LAUNCHER_SIZE_DP),
-                expandedWidth = dp(EXPANDED_WINDOW_WIDTH_DP),
-                expandedHeight = dp(EXPANDED_WINDOW_HEIGHT_DP),
+                expandedWidth = dp(if (recording) RECORDING_TOOLBAR_WIDTH_DP else EXPANDED_WINDOW_WIDTH_DP),
+                expandedHeight = dp(if (recording) RECORDING_TOOLBAR_HEIGHT_DP else EXPANDED_WINDOW_HEIGHT_DP),
                 dockLeft = dockLeftState,
                 bounds = FloatingMenuGeometry.Bounds(safe.left, safe.top, safe.right, safe.bottom)
             )
@@ -582,6 +557,11 @@ class FloatingControlsController(
                         .apply()
                     dockLeftState = snapLeft
                     snapAnimator = null
+                    if (recording && hideAfterCollapse == null) {
+                        current.post {
+                            if (window === current && current.isAttachedToWindow) setMenuExpanded(true)
+                        }
+                    }
                 }
             })
         }
@@ -698,7 +678,10 @@ class FloatingControlsController(
         private const val LAUNCHER_SIZE_DP = 40
         private const val EXPANDED_WINDOW_WIDTH_DP = 180
         private const val EXPANDED_WINDOW_HEIGHT_DP = 196
+        private const val RECORDING_TOOLBAR_WIDTH_DP = 224
+        private const val RECORDING_TOOLBAR_HEIGHT_DP = 64
         private const val MENU_COLLAPSE_DURATION_MS = FloatingMenuMotionPolicy.COLLAPSE_DURATION_MS
+        private const val COLLAPSE_FRAME_ALLOWANCE_MS = 40L
         private const val COLOR_REMOVE_IDLE = 0xFF343438.toInt()
         private const val COLOR_REMOVE_ACTIVE = 0xFFE53935.toInt()
     }
