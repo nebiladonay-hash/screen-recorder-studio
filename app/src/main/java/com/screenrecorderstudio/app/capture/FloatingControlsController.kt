@@ -292,6 +292,7 @@ class FloatingControlsController(
         dragFrameScheduled = false
         pendingDragX = 0
         pendingDragY = 0
+        setBackgroundDimmed(false)
         menuExpandedState = false
         launcherOffsetYState = 0
         hideDismissTarget()
@@ -332,7 +333,8 @@ class FloatingControlsController(
 
         val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
         if (menuExpandedState || overlayWidthPx > compactSize || overlayHeightPx > compactSize) {
-            // Collapse the content, then reframe once before following the finger.
+            // Remove the menu dim and collapse before following the finger.
+            setBackgroundDimmed(false, updateWindow = false)
             applyFrame(compactX, compactY, compactSize, compactSize)
             launcherOffsetYState = 0
             menuExpandedState = false
@@ -351,6 +353,7 @@ class FloatingControlsController(
             current.removeCallbacks(collapseFinalizer)
             snapAnimator?.cancel()
             snapAnimator = null
+            if (!recording) setBackgroundDimmed(true, updateWindow = false)
             val safe = safeBounds()
             val expandedWidth = dp(if (recording) RECORDING_TOOLBAR_WIDTH_DP else EXPANDED_WINDOW_WIDTH_DP)
             val expandedHeight = dp(if (recording) RECORDING_TOOLBAR_HEIGHT_DP else EXPANDED_WINDOW_HEIGHT_DP)
@@ -380,10 +383,27 @@ class FloatingControlsController(
     private fun finalizeCollapse() {
         if (menuExpandedState || window?.isAttachedToWindow != true) return
         val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
-        // One WindowManager update after Compose animates the actions back avoids
-        // resizing the host on every frame and moving the launcher vertically.
+        // Keep the scrim while the menu animates closed, then clear it with the
+        // single compact-frame update to avoid flicker or per-frame window resizing.
+        setBackgroundDimmed(false, updateWindow = false)
         applyFrame(compactX, compactY, compactSize, compactSize)
         launcherOffsetYState = 0
+    }
+
+    private fun setBackgroundDimmed(dimmed: Boolean, updateWindow: Boolean = true) {
+        val layout = params ?: return
+        val current = window
+        val dimFlag = WindowManager.LayoutParams.FLAG_DIM_BEHIND
+        val nextFlags = if (dimmed) layout.flags or dimFlag else layout.flags and dimFlag.inv()
+        val nextAmount = if (dimmed) MENU_DIM_AMOUNT else 0f
+        if (layout.flags == nextFlags && layout.dimAmount == nextAmount) return
+
+        layout.flags = nextFlags
+        layout.dimAmount = nextAmount
+        if (updateWindow && current?.isAttachedToWindow == true) {
+            runCatching { windowManager.updateViewLayout(current, layout) }
+                .onFailure { Log.w(TAG, "Unable to update floating-menu background dim", it) }
+        }
     }
 
     private fun applyFrame(x: Int, y: Int, width: Int, height: Int) {
@@ -682,6 +702,7 @@ class FloatingControlsController(
         private const val RECORDING_TOOLBAR_HEIGHT_DP = 64
         private const val MENU_COLLAPSE_DURATION_MS = FloatingMenuMotionPolicy.COLLAPSE_DURATION_MS
         private const val COLLAPSE_FRAME_ALLOWANCE_MS = 40L
+        private const val MENU_DIM_AMOUNT = 0.42f
         private const val COLOR_REMOVE_IDLE = 0xFF343438.toInt()
         private const val COLOR_REMOVE_ACTIVE = 0xFFE53935.toInt()
     }

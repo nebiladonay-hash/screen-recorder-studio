@@ -1603,6 +1603,7 @@ private fun RecorderHome(
                             Spacer(Modifier.width(8.dp))
                             Text(label, color = colors.onSurface)
                             Spacer(Modifier.weight(1f))
+                            if (VideoExportQualityPolicy.requiresReward(preset)) PremiumBadge()
                             Text(
                                 access,
                                 color = if (access == "Watch ad") colors.primary else colors.onSurfaceVariant,
@@ -1649,7 +1650,15 @@ private fun RecorderHome(
         val minEnd = (trimStartMs + minGap).coerceAtMost(duration)
         AlertDialog(
             onDismissRequest = { trimRecording = null },
-            title = { Text("Create GIF") },
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Create GIF", modifier = Modifier.weight(1f))
+                    if (BuildConfig.ADMOB_ENABLED) PremiumBadge()
+                }
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val previewView = remember(selected.uri) { VideoView(context) }
@@ -2216,7 +2225,16 @@ private fun RecorderHome(
                                                 enabled = !exportInProgress
                                             )
                                             DropdownMenuItem(
-                                                text = { Text("Create GIF") },
+                                                text = {
+                                                 Row(
+                                                     verticalAlignment = Alignment.CenterVertically,
+                                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                 ) {
+                                                     Text("Create GIF")
+                                                     Spacer(Modifier.weight(1f))
+                                                     if (BuildConfig.ADMOB_ENABLED) PremiumBadge()
+                                                 }
+                                             },
                                                 leadingIcon = { Icon(Icons.Filled.Movie, contentDescription = null) },
                                                 onClick = {
                                                     menuExpanded = false
@@ -2425,11 +2443,31 @@ private fun RecorderSettingsScreen(
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Frame rate", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         Box {
-                            TextButton(onClick = { frameRateMenu = true }, enabled = !recording) { Text("$captureFrameRate FPS") }
+                            TextButton(onClick = { frameRateMenu = true }, enabled = !recording) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text("$captureFrameRate FPS")
+                                    if (captureFrameRate == 60) PremiumBadge()
+                                }
+                            }
                             DropdownMenu(expanded = frameRateMenu, onDismissRequest = { frameRateMenu = false }) {
                                 listOf(24, 30, 60).forEach { fps ->
                                     DropdownMenuItem(
-                                        text = { Text(if (fps == 60) "60 FPS · Reward" else "$fps FPS") },
+                                        text = {
+                                            if (fps == 60) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Text("60 FPS")
+                                                    PremiumBadge()
+                                                }
+                                            } else {
+                                                Text("$fps FPS")
+                                            }
+                                        },
                                         onClick = { chooseFrameRate(fps); frameRateMenu = false }
                                     )
                                 }
