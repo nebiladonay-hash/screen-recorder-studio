@@ -2342,7 +2342,7 @@ private fun RecorderHome(
                                     if (grantedFeature != null) {
                                         rewardManager.grant(grantedFeature)
                                         if (grantedFeature == RewardFeature.HIGH_QUALITY_CAPTURE) {
-                                            getSharedPreferences("recorder_settings", MODE_PRIVATE).edit()
+                                            context.getSharedPreferences("recorder_settings", Context.MODE_PRIVATE).edit()
                                                 .putBoolean(CaptureQualityPolicy.KEY_HIGH_QUALITY_REWARD_PENDING, true)
                                                 .apply()
                                         }
