@@ -338,10 +338,11 @@ class FloatingControlsController(
             launcherOffsetYState = 0
         }
         if (menuExpandedState) {
-            // Collapse the fan before tracking the finger on the compact launcher.
-            menuExpandedState = false
+            // Reframe first, then clear the Compose offset so the launcher stays pinned.
+            val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
+            applyFrame(compactX, compactY, compactSize, compactSize)
             launcherOffsetYState = 0
-            applyFrame(compactX, compactY, dp(COMPACT_WINDOW_SIZE_DP), dp(COMPACT_WINDOW_SIZE_DP))
+            menuExpandedState = false
         }
         pendingDragX = 0
         pendingDragY = 0
@@ -368,10 +369,9 @@ class FloatingControlsController(
                 dockLeft = dockLeftState,
                 bounds = FloatingMenuGeometry.Bounds(safe.left, safe.top, safe.right, safe.bottom)
             )
-            launcherOffsetYState = frame.launcherOffsetY
-            // Apply the WindowManager frame before the fan state changes; both updates run
-            // on the main thread in one turn so the launcher does not jump on its first frame.
+            // Apply the WindowManager frame before changing the Compose offset/state.
             applyFrame(frame.x, frame.y, frame.width, frame.height)
+            launcherOffsetYState = frame.launcherOffsetY
             menuExpandedState = true
         } else if (menuExpandedState) {
             menuExpandedState = false
