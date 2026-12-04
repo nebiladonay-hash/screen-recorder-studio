@@ -154,9 +154,9 @@ class CapturePermissionActivity : Activity() {
         val preferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
         val microphoneEnabled = preferences.getBoolean(KEY_MICROPHONE_ENABLED, false)
         val internalAudioEnabled = preferences.getBoolean(KEY_INTERNAL_AUDIO_ENABLED, false)
-        val showFloatingControls = preferences.getBoolean(KEY_FLOATING_CONTROLS, true) &&
+        val showFloatingControls =
             !preferences.getBoolean(KEY_HIDDEN_FOR_SESSION, false) &&
-            Settings.canDrawOverlays(this)
+                Settings.canDrawOverlays(this)
 
         val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
             action = ScreenCaptureService.ACTION_START
@@ -257,7 +257,6 @@ class CapturePermissionActivity : Activity() {
         private const val KEY_FRAME_RATE = "capture_frame_rate"
         private const val KEY_BITRATE_MODE = "capture_bitrate_mode"
         private const val KEY_COUNTDOWN_SECONDS = "capture_countdown_seconds"
-        private const val KEY_FLOATING_CONTROLS = "floating_controls_enabled"
         private const val KEY_HIDDEN_FOR_SESSION = "floating_controls_hidden_for_session"
         private const val EXTRA_START_CAPTURE_FROM_OVERLAY = "start_capture_from_overlay"
         private const val EXTRA_CAPTURE_COUNTDOWN_OVERRIDE = "capture_countdown_override"
