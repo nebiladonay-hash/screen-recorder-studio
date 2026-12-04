@@ -466,12 +466,12 @@ class IdleFloatingControlsService : Service() {
             // Keep the idle service alive but suppress its watchdog while the
             // transparent consent/countdown activity owns this one capture request.
             preferences.edit().putBoolean(KEY_CAPTURE_PERMISSION_PENDING, true).apply()
-            hideControls()
             val launch = Intent(this, CapturePermissionActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
                 countdown?.let { putExtra(EXTRA_CAPTURE_COUNTDOWN_OVERRIDE, it.coerceIn(0, 5)) }
             }
             runCatching { startActivity(launch) }
+                .onSuccess { hideControls() }
                 .onFailure {
                     preferences.edit().putBoolean(KEY_CAPTURE_PERMISSION_PENDING, false).apply()
                     Log.e(TAG, "Unable to open the screen-capture consent flow", it)
