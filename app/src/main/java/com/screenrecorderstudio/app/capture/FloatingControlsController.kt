@@ -319,8 +319,8 @@ class FloatingControlsController(
             launcherOffsetYState = 0
         }
         if (menuExpandedState) {
-            // Keep the finger's screen coordinate fixed as the larger host collapses.
-                menuExpandedState = false
+            // Collapse the fan before tracking the finger on the compact launcher.
+            menuExpandedState = false
             launcherOffsetYState = 0
             applyFrame(compactX, compactY, dp(COMPACT_WINDOW_SIZE_DP), dp(COMPACT_WINDOW_SIZE_DP))
         }
