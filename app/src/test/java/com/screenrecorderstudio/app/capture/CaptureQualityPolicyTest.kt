@@ -49,7 +49,9 @@ class CaptureQualityPolicyTest {
         val bitrate4k = CaptureQualityPolicy.bitrate(2160, 4800, 30, "auto")
         assertTrue(bitrate720 < bitrate1080)
         assertTrue(bitrate1080 < bitrate2k)
-        assertTrue(bitrate2k < bitrate4k)
+        // 2K and 4K both reach the configured 50 Mbps encoder ceiling.
+        assertEquals(50_000_000, bitrate2k)
+        assertEquals(50_000_000, bitrate4k)
     }
 
     @Test
