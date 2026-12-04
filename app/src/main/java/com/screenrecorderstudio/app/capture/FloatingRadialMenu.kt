@@ -4,12 +4,19 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Edit
@@ -36,6 +43,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import com.screenrecorderstudio.app.ui.theme.RecorderPalette
 
 private val RecordRed = RecorderPalette.Primary
@@ -128,61 +136,46 @@ fun FloatingRadialMenu(
     }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        RadialAction(edgeAlignment, (inward * 48).dp, (-66).dp, progress,
-            if (recording) if (paused) "Resume recording" else "Pause recording" else "Start screen recording",
-            when { !recording -> Icons.Filled.FiberManualRecord; paused -> Icons.Filled.PlayArrow; else -> Icons.Filled.Pause },
-            RecordRed) {
-            onExpandedChange(false)
-            if (!recording) onStartRecordingWithDelay(0) else if (paused) onResume() else onPause()
-        }
-        RadialAction(edgeAlignment, (inward * 88).dp, (-48).dp, progress,
-            "Stop recording", Icons.Filled.Stop, ActionSurface, enabled = recording) {
-            onStop()
-        }
-        RadialAction(edgeAlignment, (inward * 88).dp, 48.dp, progress,
-            "Open settings", Icons.Filled.Settings, ActionSurface) {
-            onExpandedChange(false)
-            onOpenSettings()
-        }
         if (recording) {
-            RadialAction(edgeAlignment, (inward * 88).dp, 0.dp, progress,
-                "Draw on screen", Icons.Filled.Edit, ActionSurface) {
-                onExpandedChange(false)
-                onDrawScreen()
-            }
-        }
-        RadialAction(edgeAlignment, (inward * 48).dp, 66.dp, progress,
-            "Open home", Icons.Filled.Home, ActionSurface) {
-            onExpandedChange(false)
-            onOpenApp()
-        }
-        Surface(
-            modifier = Modifier.align(edgeAlignment)
-                .offset { IntOffset(0, launcherOffsetY) }
-                .size(40.dp)
-                .graphicsLayer {
-                    scaleX = launcherScale
-                    scaleY = launcherScale
-                    alpha = launcherAlpha
-                }
-                .then(dragModifier)
-                .clickable { onExpandedChange(!expanded) }
-                .semantics {
-                    contentDescription = if (recording) {
-                        "Recording timer $timerLabel. " + if (expanded) "Collapse floating controls" else "Expand floating controls"
-                    } else if (expanded) {
-                        "Collapse floating controls"
-                    } else {
-                        "Expand floating controls"
+            RecordingToolbar(
+                modifier = Modifier.align(edgeAlignment)
+                    .offset { IntOffset(0, launcherOffsetY) }
+                    .width(176.dp)
+                    .height(66.dp)
+                    .graphicsLayer {
+                        alpha = progress
+                        val scale = 0.96f + (0.04f * progress)
+                        scaleX = scale
+                        scaleY = scale
                     }
-                },
-            shape = CircleShape,
-            color = RecordRed,
-            shadowElevation = 0.dp,
-            tonalElevation = 0.dp
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                if (recording) {
+                    .then(if (progress > 0.92f) dragModifier else Modifier),
+                timerLabel = timerLabel,
+                paused = paused,
+                enabled = progress > 0.92f,
+                onPause = onPause,
+                onResume = onResume,
+                onDrawScreen = onDrawScreen,
+                onStop = onStop
+            )
+            Surface(
+                modifier = Modifier.align(edgeAlignment)
+                    .offset { IntOffset(0, launcherOffsetY) }
+                    .size(40.dp)
+                    .graphicsLayer {
+                        alpha = 1f - progress
+                        val scale = 0.90f + (0.10f * (1f - progress))
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                    .then(dragModifier)
+                    .clickable(enabled = progress < 0.08f) { onExpandedChange(true) }
+                    .semantics { contentDescription = "Recording timer $timerLabel. Expand recording controls" },
+                shape = CircleShape,
+                color = RecordRed,
+                shadowElevation = 0.dp,
+                tonalElevation = 0.dp
+            ) {
+                Box(contentAlignment = Alignment.Center) {
                     Text(
                         timerLabel,
                         color = Color.White,
@@ -191,10 +184,144 @@ fun FloatingRadialMenu(
                         letterSpacing = 0.sp,
                         maxLines = 1
                     )
-                } else {
+                }
+            }
+        } else {
+            RadialAction(edgeAlignment, (inward * 48).dp, (-66).dp, progress,
+                "Start screen recording", Icons.Filled.FiberManualRecord, RecordRed) {
+                onStartRecordingWithDelay(0)
+            }
+            RadialAction(edgeAlignment, (inward * 88).dp, (-48).dp, progress,
+                "Stop recording", Icons.Filled.Stop, ActionSurface, enabled = false) {}
+            RadialAction(edgeAlignment, (inward * 88).dp, 48.dp, progress,
+                "Open settings", Icons.Filled.Settings, ActionSurface) {
+                onExpandedChange(false)
+                onOpenSettings()
+            }
+            RadialAction(edgeAlignment, (inward * 48).dp, 66.dp, progress,
+                "Open home", Icons.Filled.Home, ActionSurface) {
+                onExpandedChange(false)
+                onOpenApp()
+            }
+            Surface(
+                modifier = Modifier.align(edgeAlignment)
+                    .offset { IntOffset(0, launcherOffsetY) }
+                    .size(40.dp)
+                    .graphicsLayer {
+                        scaleX = launcherScale
+                        scaleY = launcherScale
+                        alpha = launcherAlpha
+                    }
+                    .then(dragModifier)
+                    .clickable { onExpandedChange(!expanded) }
+                    .semantics {
+                        contentDescription = if (expanded) "Collapse floating controls" else "Expand floating controls"
+                    },
+                shape = CircleShape,
+                color = RecordRed,
+                shadowElevation = 0.dp,
+                tonalElevation = 0.dp
+            ) {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.Videocam, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                 }
             }
+        }
+    }
+
+}
+
+@Composable
+private fun RecordingToolbar(
+    modifier: Modifier,
+    timerLabel: String,
+    paused: Boolean,
+    enabled: Boolean,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onDrawScreen: () -> Unit,
+    onStop: () -> Unit
+) {
+    Surface(
+        modifier = modifier.semantics {
+            contentDescription = "Recording controls. Elapsed time $timerLabel"
+        },
+        shape = RoundedCornerShape(19.dp),
+        color = Color(0xF027272B),
+        shadowElevation = 5.dp,
+        tonalElevation = 0.dp
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            Text(
+                timerLabel,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 3.dp),
+                color = Color.White.copy(alpha = 0.88f),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                maxLines = 1
+            )
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    ToolbarAction(
+                        icon = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                        description = if (paused) "Resume recording" else "Pause recording",
+                        background = ActionSurface,
+                        enabled = enabled,
+                        size = 34.dp
+                    ) {
+                        if (paused) onResume() else onPause()
+                    }
+                }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    ToolbarAction(
+                        icon = Icons.Filled.Edit,
+                        description = "Draw on screen",
+                        background = RecordRed,
+                        enabled = enabled,
+                        size = 38.dp,
+                        onClick = onDrawScreen
+                    )
+                }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    ToolbarAction(
+                        icon = Icons.Filled.Stop,
+                        description = "Stop recording",
+                        background = ActionSurface,
+                        enabled = enabled,
+                        size = 34.dp,
+                        onClick = onStop
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolbarAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    background: Color,
+    enabled: Boolean,
+    size: Dp,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.size(size)
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = description },
+        shape = CircleShape,
+        color = if (enabled) background else background.copy(alpha = 0.65f),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
         }
     }
 }

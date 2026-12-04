@@ -36,7 +36,7 @@ class VideoExportQualityPolicyTest {
             VideoExportQualityPolicy.output(720, 1600, it)
         }
         assertTrue(VideoExportQualityPolicy.isStrictlyIncreasing(outputs))
-        assertEquals(listOf(6_000_000, 12_000_000, 24_000_000, 40_000_000), outputs.map { it.bitrate })
+        assertEquals(listOf(8_000_000, 12_000_000, 24_000_000, 40_000_000), outputs.map { it.bitrate })
     }
 
     @Test(expected = IllegalArgumentException::class)

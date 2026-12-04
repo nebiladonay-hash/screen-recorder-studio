@@ -365,7 +365,9 @@ class FloatingControlsController(
                 compactSize = dp(COMPACT_WINDOW_SIZE_DP),
                 launcherSize = dp(LAUNCHER_SIZE_DP),
                 expandedWidth = dp(EXPANDED_WINDOW_WIDTH_DP),
-                expandedHeight = dp(EXPANDED_WINDOW_HEIGHT_DP),
+                expandedHeight = dp(
+                    if (recording) RECORDING_TOOLBAR_WINDOW_HEIGHT_DP else EXPANDED_WINDOW_HEIGHT_DP
+                ),
                 dockLeft = dockLeftState,
                 bounds = FloatingMenuGeometry.Bounds(safe.left, safe.top, safe.right, safe.bottom)
             )
@@ -374,32 +376,16 @@ class FloatingControlsController(
             launcherOffsetYState = frame.launcherOffsetY
             menuExpandedState = true
         } else if (menuExpandedState) {
+            // Keep the WindowManager host fixed while Compose animates controls into the
+            // launcher. A single resize at the end avoids continuous layout jitter.
             menuExpandedState = false
-            val layout = params ?: return
             val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
-            val startX = layout.x
-            val startY = layout.y
-            val startWidth = layout.width
-            val startHeight = layout.height
-            val targetLauncherCenterY = compactY + compactSize / 2
             val animator = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = MENU_COLLAPSE_DURATION_MS
                 interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
-                addUpdateListener { value ->
-                    if (window !== current || !current.isAttachedToWindow) return@addUpdateListener
-                    val fraction = value.animatedValue as Float
-                    val x = (startX + (compactX - startX) * fraction).roundToInt()
-                    val y = (startY + (compactY - startY) * fraction).roundToInt()
-                    val width = (startWidth + (compactSize - startWidth) * fraction).roundToInt()
-                    val height = (startHeight + (compactSize - startHeight) * fraction).roundToInt()
-                    // Keep the launcher center pinned to its saved screen coordinate while
-                    // the transparent host window contracts around it.
-                    launcherOffsetYState = targetLauncherCenterY - (y + height / 2)
-                    applyFrame(x, y, width, height)
-                }
                 addListener(object : AnimatorListenerAdapter() {
                     override fun onAnimationEnd(animation: Animator) {
-                        if (frameAnimator !== animation || window !== current) return
+                        if (frameAnimator !== animation || window !== current || !current.isAttachedToWindow) return
                         applyFrame(compactX, compactY, compactSize, compactSize)
                         launcherOffsetYState = 0
                         frameAnimator = null
@@ -698,6 +684,7 @@ class FloatingControlsController(
         private const val LAUNCHER_SIZE_DP = 40
         private const val EXPANDED_WINDOW_WIDTH_DP = 180
         private const val EXPANDED_WINDOW_HEIGHT_DP = 196
+        private const val RECORDING_TOOLBAR_WINDOW_HEIGHT_DP = 76
         private const val MENU_COLLAPSE_DURATION_MS = FloatingMenuMotionPolicy.COLLAPSE_DURATION_MS
         private const val COLOR_REMOVE_IDLE = 0xFF343438.toInt()
         private const val COLOR_REMOVE_ACTIVE = 0xFFE53935.toInt()
