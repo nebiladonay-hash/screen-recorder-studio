@@ -50,12 +50,15 @@ class IdleFloatingControlsService : Service() {
     private val overlayWatchdog = object : Runnable {
         override fun run() {
             val preferences = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-            if (preferences.getBoolean(KEY_ENABLED, false) &&
-                !preferences.getBoolean(KEY_HIDDEN_FOR_SESSION, false) &&
-                !preferences.getBoolean(KEY_CAPTURE_PERMISSION_PENDING, false) &&
-                Settings.canDrawOverlays(this@IdleFloatingControlsService)
-            ) {
+            val enabledForSession = preferences.getBoolean(KEY_ENABLED, false) &&
+                !preferences.getBoolean(KEY_HIDDEN_FOR_SESSION, false)
+            val permissionFlowPending = preferences.getBoolean(KEY_CAPTURE_PERMISSION_PENDING, false)
+            if (enabledForSession && !permissionFlowPending && Settings.canDrawOverlays(this@IdleFloatingControlsService)) {
                 if (controls?.isVisible() != true) showControls()
+            }
+            // Keep the watchdog armed while a transient permission flow is active. The
+            // next tick rechecks the gates and restores the launcher as soon as they clear.
+            if (enabledForSession) {
                 mainHandler.postDelayed(this, OVERLAY_WATCHDOG_INTERVAL_MS)
             }
         }
@@ -100,8 +103,7 @@ class IdleFloatingControlsService : Service() {
                 if (isOverlayEnabledAndPermitted() &&
                     !preferences.getBoolean(KEY_CAPTURE_PERMISSION_PENDING, false)
                 ) {
-                    promoteToForeground()
-                    showControls()
+                    if (!activateOverlaySafely(startId)) return START_NOT_STICKY
                 } else {
                     hideControls()
                     if (!isOverlayEnabledAndPermitted()) {
@@ -109,6 +111,7 @@ class IdleFloatingControlsService : Service() {
                         stopSelf(startId)
                         return START_NOT_STICKY
                     }
+                    if (!promoteToForegroundSafely(startId)) return START_NOT_STICKY
                 }
             }
             ACTION_ACTIVITY_HIDDEN -> {
@@ -119,8 +122,7 @@ class IdleFloatingControlsService : Service() {
                     !getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
                         .getBoolean(KEY_CAPTURE_PERMISSION_PENDING, false)
                 ) {
-                    promoteToForeground()
-                    showControls()
+                    if (!activateOverlaySafely(startId)) return START_NOT_STICKY
                 } else {
                     hideControls()
                 }
@@ -140,13 +142,13 @@ class IdleFloatingControlsService : Service() {
                     stopSelf(startId)
                     return START_NOT_STICKY
                 }
-                promoteToForeground()
-                if (getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                if (!getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
                         .getBoolean(KEY_CAPTURE_PERMISSION_PENDING, false)
                 ) {
-                    hideControls()
+                    if (!activateOverlaySafely(startId)) return START_NOT_STICKY
                 } else {
-                    showControls()
+                    if (!promoteToForegroundSafely(startId)) return START_NOT_STICKY
+                    hideControls()
                 }
             }
         }
@@ -158,6 +160,42 @@ class IdleFloatingControlsService : Service() {
         return preferences.getBoolean(KEY_ENABLED, false) &&
             !preferences.getBoolean(KEY_HIDDEN_FOR_SESSION, false) &&
             Settings.canDrawOverlays(this)
+    }
+
+    private fun promoteToForegroundSafely(startId: Int): Boolean {
+        return try {
+            promoteToForeground()
+            true
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to promote idle floating controls to foreground", error)
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            stopSelf(startId)
+            Toast.makeText(
+                this,
+                "Floating controls could not start: ${error.message ?: error.javaClass.simpleName}",
+                Toast.LENGTH_LONG
+            ).show()
+            false
+        }
+    }
+
+    private fun activateOverlaySafely(startId: Int): Boolean {
+        if (!promoteToForegroundSafely(startId)) return false
+        return try {
+            showControls()
+            true
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to activate idle floating controls (${error.javaClass.simpleName})", error)
+            hideControls()
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            stopSelf(startId)
+            Toast.makeText(
+                this,
+                "Floating controls could not start: ${error.message ?: error.javaClass.simpleName}",
+                Toast.LENGTH_LONG
+            ).show()
+            false
+        }
     }
 
     private fun promoteToForeground() {
@@ -313,14 +351,16 @@ class IdleFloatingControlsService : Service() {
             onStop = {},
             recording = false,
             onStartRecording = { launchRecorder(startCapture = true) },
-            onStartRecordingWithDelay = { seconds -> launchRecorder(startCapture = true, countdown = seconds) },
+            onStartRecordingWithDelay = { seconds ->
+                launchRecorder(startCapture = true, countdown = seconds.takeIf { it > 0 })
+            },
             onStartRecordingWithMicrophone = {
                 setMicrophoneEnabled(true)
                 launchRecorder(startCapture = true)
             },
             onStartRecordingWithMicrophoneAndDelay = { seconds ->
                 setMicrophoneEnabled(true)
-                launchRecorder(startCapture = true, countdown = seconds)
+                launchRecorder(startCapture = true, countdown = seconds.takeIf { it > 0 })
             },
             onScreenshot = { launchRecorder(route = OVERLAY_ROUTE_SCREENSHOT) },
             onOpenSettings = { launchRecorder(route = OVERLAY_ROUTE_SETTINGS) },
@@ -335,6 +375,7 @@ class IdleFloatingControlsService : Service() {
             },
             onError = { message, error ->
                 Log.e(TAG, message, error)
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             }
         )
         controller.setMicrophoneMuted(!microphoneEnabled)

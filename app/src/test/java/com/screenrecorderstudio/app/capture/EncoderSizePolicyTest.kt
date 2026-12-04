@@ -25,8 +25,29 @@ class EncoderSizePolicyTest {
     }
 
     @Test
-    fun rejectsInvalidAlignmentInsteadOfFallingBackToLowerResolution() {
-        assertEquals(null, EncoderSizePolicy.alignedRequestedSize(720, 1600, 1024, 1024))
+    fun keepsExactAlignedSizeFirstThenEnumeratesSmallerAspectPreservingFallbacks() {
+        val candidates = EncoderSizePolicy.fallbackSizes(720, 1600, 16, 16)
+        assertTrue(candidates.isNotEmpty())
+        assertEquals(720 to 1600, candidates.first())
+        assertTrue(candidates.any { it.first < 720 && it.second < 1584 })
+        assertTrue(candidates.all {
+            EncoderSizePolicy.preservesAspectRatio(720, 1600, it.first, it.second, 0.02)
+        })
+        assertTrue(candidates.zipWithNext().all { (a, b) ->
+            a.first.toLong() * a.second >= b.first.toLong() * b.second
+        })
+    }
+
+    @Test
+    fun fallsBackToSupportedFrameRatesWithoutPreferringLowerFps() {
+        assertEquals(listOf(60, 30, 24), EncoderSizePolicy.fallbackFrameRates(60))
+        assertEquals(listOf(30, 24), EncoderSizePolicy.fallbackFrameRates(30))
+        assertEquals(listOf(24), EncoderSizePolicy.fallbackFrameRates(24))
+    }
+
+    @Test
+    fun rejectsCandidatesThatCannotFitEncoderAlignment() {
+        assertTrue(EncoderSizePolicy.fallbackSizes(720, 1600, 1024, 1024).isEmpty())
     }
 
     @Test

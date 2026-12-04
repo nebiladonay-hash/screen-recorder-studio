@@ -1,10 +1,19 @@
 package com.screenrecorderstudio.app.media
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VideoExportQualityPolicyTest {
+    @Test
+    fun only720pIsIncludedAndHigherExportQualitiesRequireOneReward() {
+        assertFalse(VideoExportQualityPolicy.requiresReward(VideoExportQualityPolicy.P720))
+        assertTrue(VideoExportQualityPolicy.requiresReward(VideoExportQualityPolicy.P1080))
+        assertTrue(VideoExportQualityPolicy.requiresReward(VideoExportQualityPolicy.P2K))
+        assertTrue(VideoExportQualityPolicy.requiresReward(VideoExportQualityPolicy.P4K))
+    }
+
     @Test
     fun preservesPortraitAspectRatioAndEvenDimensions() {
         val output = VideoExportQualityPolicy.output(720, 1600, VideoExportQualityPolicy.P1080)

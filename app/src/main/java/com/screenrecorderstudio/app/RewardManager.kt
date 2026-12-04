@@ -31,19 +31,22 @@ enum class RewardFeature(
         "Watch a short video to unlock one GIF export from the selected recording.",
         false
     ),
-    VIDEO_EXPORT(
-        "Export a video",
-        "Watch a short video to unlock one MP4 export at your selected quality.",
+    CLEAN_EXPORT(
+        "Unlock Pro Export",
+        "One completed rewarded video removes the watermark from this export and also unlocks the selected quality when it is above 720p.",
         false
     )
 }
 
 internal object RewardFallbackPolicy {
     fun canBypassWhenAdsDisabled(feature: RewardFeature, adsEnabled: Boolean): Boolean =
-        !adsEnabled && canContinueWithoutAd(feature)
+        !adsEnabled && feature == RewardFeature.GIF_EXPORT
 
     fun canContinueWithoutAd(feature: RewardFeature): Boolean =
-        feature == RewardFeature.VIDEO_EXPORT || feature == RewardFeature.GIF_EXPORT
+        feature == RewardFeature.GIF_EXPORT || feature == RewardFeature.CLEAN_EXPORT
+
+    fun continuesWithWatermark(feature: RewardFeature): Boolean =
+        feature == RewardFeature.CLEAN_EXPORT
 }
 
 enum class RewardWallStatus {

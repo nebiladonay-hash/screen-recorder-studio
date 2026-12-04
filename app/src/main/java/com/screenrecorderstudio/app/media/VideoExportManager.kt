@@ -13,6 +13,7 @@ import android.util.Size
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultAssetLoaderFactory
@@ -59,7 +60,7 @@ internal class VideoExportManager(
         }
     }
 
-    fun export(sourceUri: Uri, preset: String): Boolean {
+    fun export(sourceUri: Uri, preset: String, watermarkEnabled: Boolean): Boolean {
         if (transformer != null) return false
         cancelled = false
         publicationStarted.set(false)
@@ -73,18 +74,20 @@ internal class VideoExportManager(
             val dimensions = readVideoDimensions(sourceUri)
             val output = VideoExportQualityPolicy.output(dimensions.first, dimensions.second, preset)
             val input = MediaItem.fromUri(sourceUri)
+            val videoEffects = mutableListOf<androidx.media3.common.Effect>()
+            videoEffects += Presentation.createForWidthAndHeight(
+                output.width,
+                output.height,
+                Presentation.LAYOUT_SCALE_TO_FIT
+            )
+            if (watermarkEnabled) {
+                videoEffects += OverlayEffect(
+                    listOf<androidx.media3.effect.TextureOverlay>(BrandWatermarkOverlay())
+                )
+            }
             val edited = EditedMediaItem.Builder(input)
                 .setEffects(
-                    androidx.media3.transformer.Effects(
-                        emptyList(),
-                        listOf(
-                            Presentation.createForWidthAndHeight(
-                                output.width,
-                                output.height,
-                                Presentation.LAYOUT_SCALE_TO_FIT
-                            )
-                        )
-                    )
+                    androidx.media3.transformer.Effects(emptyList(), videoEffects)
                 )
                 .build()
             val sequence = EditedMediaItemSequence.Builder(listOf(edited)).build()

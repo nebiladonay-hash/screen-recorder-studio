@@ -17,6 +17,8 @@ import androidx.media3.common.util.Clock
 import androidx.media3.transformer.Effects
 import androidx.media3.common.MimeTypes
 import androidx.media3.effect.OverlaySettings
+import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.TextureOverlay
 import androidx.media3.common.MediaItem
 import androidx.media3.effect.VideoCompositorSettings
 import androidx.media3.common.util.UnstableApi
@@ -212,12 +214,15 @@ class VerticalExportManager(
                     )
                     .build()
                 val croppedSequence = EditedMediaItemSequence.Builder(listOf(croppedItem)).build()
-                Composition.Builder(croppedSequence).build()
+                Composition.Builder(croppedSequence)
+                    .setEffects(brandWatermarkEffects())
+                    .build()
             } else {
                 // The first sequence is the top overlay layer. Keep the sharp foreground
                 // above the blurred background to avoid a dark/blank export.
                 Composition.Builder(foregroundSequence, backgroundSequence)
                     .setVideoCompositorSettings(compositorSettings)
+                    .setEffects(brandWatermarkEffects())
                     .build()
             }
             // If the two-layer compositor cannot initialize both decoders on a device, retry
@@ -237,7 +242,9 @@ class VerticalExportManager(
                     )
                     .build()
                 val fallbackSequence = EditedMediaItemSequence.Builder(listOf(fallbackItem)).build()
-                Composition.Builder(fallbackSequence).build()
+                Composition.Builder(fallbackSequence)
+                    .setEffects(brandWatermarkEffects())
+                    .build()
             }
             var fallbackAttempted = false
             val temp = File(appContext.cacheDir, "vertical_export_${System.currentTimeMillis()}.mp4")
@@ -354,6 +361,18 @@ class VerticalExportManager(
             false
         }
     }
+
+    /**
+     * Composition-level effects run after all video layers are combined. This keeps the
+     * watermark anchored to the finished portrait canvas rather than the source frame.
+     */
+    private fun brandWatermarkEffects(): Effects =
+        Effects(
+            emptyList(),
+            listOf<androidx.media3.common.Effect>(
+                OverlayEffect(listOf<TextureOverlay>(BrandWatermarkOverlay()))
+            )
+        )
 
     private fun createTransformer(listener: Transformer.Listener, outputVideoBitrate: Int): Transformer {
         // Some vendor decoders fail while configuring an otherwise valid source stream.

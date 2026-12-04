@@ -49,8 +49,9 @@ internal fun RewardWallBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val snackbarHostState = remember { SnackbarHostState() }
     val isQualityUnlock = feature == RewardFeature.HIGH_QUALITY_CAPTURE
+    val isCleanExport = feature == RewardFeature.CLEAN_EXPORT
     LaunchedEffect(status) {
-        if (status == RewardWallStatus.SKIPPED) {
+        if (status == RewardWallStatus.SKIPPED && !isCleanExport) {
             snackbarHostState.showSnackbar("Ad skipped. Feature remains locked.")
         }
     }
@@ -97,23 +98,28 @@ internal fun RewardWallBottomSheet(
             }
             when (status) {
                 RewardWallStatus.UNAVAILABLE -> Text(
-                    if (canContinueWithoutAd) {
-                        "A rewarded video is unavailable. You can continue with this export without an ad."
-                    } else {
-                        "A rewarded video is unavailable right now. Your feature remains locked; please try again later."
+                    when {
+                        isCleanExport -> "A rewarded video is unavailable. You can still export at 720p with the watermark."
+                        canContinueWithoutAd -> "A rewarded video is unavailable. You can continue creating this GIF without an ad."
+                        else -> "A rewarded video is unavailable right now. Your feature remains locked; please try again later."
                     },
                     color = if (canContinueWithoutAd) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                RewardWallStatus.SKIPPED -> if (isCleanExport) Text(
+                    "The ad was skipped. Pro export remains locked, but you can still export at 720p with the watermark.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium
                 )
                 else -> Unit
             }
             SnackbarHost(hostState = snackbarHostState)
-            if (status == RewardWallStatus.UNAVAILABLE && canContinueWithoutAd) {
+            if ((status == RewardWallStatus.UNAVAILABLE || (status == RewardWallStatus.SKIPPED && isCleanExport)) && canContinueWithoutAd) {
                 androidx.compose.material3.TextButton(
                     onClick = onContinueWithoutAd,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Continue without ad")
+                    Text(if (isCleanExport) "Export at 720p with watermark" else "Continue without ad")
                 }
             }
             Button(

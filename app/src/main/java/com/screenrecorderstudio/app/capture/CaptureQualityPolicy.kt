@@ -1,8 +1,8 @@
 package com.screenrecorderstudio.app.capture
 
 /**
- * Centralized capture constraints. Explicit presets retain their requested dimensions;
- * device-memory, thermal and encoder limits reject unsupported tiers instead of downgrading.
+ * Centralized capture preset constraints. A preset defines the desired maximum dimensions;
+ * the encoder selection stage adapts those dimensions and frame rate to the device's capabilities.
  */
 /**
  * Minimum physical RAM required before offering the explicit 4K capture preset.
@@ -47,18 +47,6 @@ internal object CaptureQualityPolicy {
                 "4K recording is temporarily unavailable because the device is too hot. Let it cool or choose 1080p."
             else -> null
         }
-    }
-
-    fun nativeResolutionUnavailableReason(mode: String, actualShortSide: Int): String? {
-        val requestedShortSide = when (mode) {
-            "480" -> 480
-            "720" -> 720
-            "1080" -> 1080
-            "2k" -> 1440
-            else -> return null
-        }
-        if (actualShortSide >= requestedShortSide) return null
-        return "This display cannot provide the selected ${requestedShortSide}p capture resolution. Choose a lower preset or Auto."
     }
 
     fun normalizeFrameRate(value: Int): Int = when (value) {
