@@ -24,7 +24,7 @@ class FloatingMenuGeometryTest {
         assertEquals(326, frame.y)
         assertEquals(0, frame.launcherOffsetY)
         assertEquals(320, frame.x + frame.width - 40)
-        assertEquals(404, frame.y + (156 - 40) / 2 + frame.launcherOffsetY)
+        assertEquals(404, frame.y + (196 - 40) / 2 + frame.launcherOffsetY)
     }
 
     @Test
@@ -41,7 +41,7 @@ class FloatingMenuGeometryTest {
         )
 
         assertEquals(0, frame.x)
-        assertEquals(404, frame.y + (156 - 40) / 2 + frame.launcherOffsetY)
+        assertEquals(404, frame.y + (196 - 40) / 2 + frame.launcherOffsetY)
     }
 
     @Test
@@ -58,7 +58,7 @@ class FloatingMenuGeometryTest {
         )
 
         assertEquals(24, frame.y)
-        assertEquals(34, frame.y + (156 - 40) / 2 + frame.launcherOffsetY)
+        assertEquals(34, frame.y + (196 - 40) / 2 + frame.launcherOffsetY)
     }
 
     @Test
@@ -75,7 +75,7 @@ class FloatingMenuGeometryTest {
         )
 
         assertEquals(604, frame.y)
-        assertEquals(764, frame.y + (156 - 40) / 2 + frame.launcherOffsetY)
+        assertEquals(764, frame.y + (196 - 40) / 2 + frame.launcherOffsetY)
         assertTrue(frame.y + frame.height <= safeBounds.bottom)
     }
 }
