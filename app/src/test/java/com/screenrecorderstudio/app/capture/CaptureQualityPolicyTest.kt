@@ -85,11 +85,14 @@ class CaptureQualityPolicyTest {
     }
 
     @Test
-    fun standard1080p30IsFreeBut4kAnd60FpsRequireAnUnlock() {
+    fun standard1080p30IsFreeBut2k4kAnd60FpsRequireAnUnlock() {
         assertFalse(CaptureQualityPolicy.requiresHighQualityReward("1080", 30))
         assertTrue(CaptureQualityPolicy.requiresHighQualityReward("1080", 60))
         assertTrue(CaptureQualityPolicy.requiresHighQualityReward("720", 60))
+        assertTrue(CaptureQualityPolicy.requiresHighQualityReward("2k", 30))
+        assertTrue(CaptureQualityPolicy.requiresHighQualityReward("2k", 60))
         assertTrue(CaptureQualityPolicy.requiresHighQualityReward("4k", 30))
+        assertTrue(CaptureQualityPolicy.requiresHighQualityReward("4k", 60))
         assertFalse(CaptureQualityPolicy.requiresHighQualityReward("720", 30))
     }
 
