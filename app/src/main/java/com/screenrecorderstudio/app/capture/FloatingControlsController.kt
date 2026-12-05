@@ -109,7 +109,7 @@ class FloatingControlsController(
     private var pendingDragY = 0
     private var dragFrameScheduled = false
     private var snapAnimator: ValueAnimator? = null
-    private var frameAnimator: ValueAnimator? = null
+    private var collapseResize: Runnable? = null
     private var hideAfterCollapse: Runnable? = null
     private var compactX = 0
     private var compactY = 0
@@ -283,10 +283,8 @@ class FloatingControlsController(
 
     fun hide(onRemoved: (() -> Unit)? = null) {
         val current = window
-        frameAnimator?.let {
-            frameAnimator = null
-            it.cancel()
-        }
+        collapseResize?.let { current?.removeCallbacks(it) }
+        collapseResize = null
         hideAfterCollapse?.let { current?.removeCallbacks(it) }
         hideAfterCollapse = null
         cancelPendingSnapAtCurrentPosition()
@@ -329,12 +327,10 @@ class FloatingControlsController(
         // Stop both edge docking and a partially completed collapse before the
         // finger takes ownership of the window.
         cancelPendingSnapAtCurrentPosition()
-        val wasCollapsing = frameAnimator != null
-        frameAnimator?.let {
-            frameAnimator = null
-            it.cancel()
-        }
         val current = window
+        val wasCollapsing = collapseResize != null
+        collapseResize?.let { current?.removeCallbacks(it) }
+        collapseResize = null
         current?.animate()?.cancel()
         current?.alpha = 1f
 
@@ -356,10 +352,8 @@ class FloatingControlsController(
         if (expand && hideAfterCollapse != null) return
 
         if (expand) {
-            frameAnimator?.let {
-                frameAnimator = null
-                it.cancel()
-            }
+            collapseResize?.let { current.removeCallbacks(it) }
+            collapseResize = null
             // If the user taps during edge docking, preserve the current position
             // instead of forcing a jump to the snap endpoint before expanding.
             cancelPendingSnapAtCurrentPosition()
@@ -382,43 +376,21 @@ class FloatingControlsController(
             menuExpandedState = true
         } else if (menuExpandedState) {
             menuExpandedState = false
-            frameAnimator?.let {
-                frameAnimator = null
-                it.cancel()
-            }
-            val layout = params ?: return
+            // Keep the expanded WindowManager host stationary while Compose fades
+            // and contracts the toolbar. Resize the host only after that animation.
+            collapseResize?.let { current.removeCallbacks(it) }
             val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
-            val startX = layout.x
-            val startY = layout.y
-            val startWidth = layout.width
-            val startHeight = layout.height
-            val targetLauncherCenterY = compactY + compactSize / 2
-            val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = MENU_COLLAPSE_DURATION_MS
-                interpolator = DecelerateInterpolator()
-                addUpdateListener { value ->
-                    if (window !== current || !current.isAttachedToWindow) return@addUpdateListener
-                    val fraction = value.animatedValue as Float
-                    val x = (startX + (compactX - startX) * fraction).roundToInt()
-                    val y = (startY + (compactY - startY) * fraction).roundToInt()
-                    val width = (startWidth + (compactSize - startWidth) * fraction).roundToInt()
-                    val height = (startHeight + (compactSize - startHeight) * fraction).roundToInt()
-                    // Pin the launcher to its resting screen coordinate while the
-                    // transparent WindowManager host contracts around it.
-                    launcherOffsetYState = targetLauncherCenterY - (y + height / 2)
-                    applyFrame(x, y, width, height)
+            val finishCollapse = Runnable {
+                if (window !== current || !current.isAttachedToWindow || menuExpandedState) {
+                    collapseResize = null
+                    return@Runnable
                 }
-                addListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) {
-                        if (frameAnimator !== animation || window !== current || !current.isAttachedToWindow) return
-                        applyFrame(compactX, compactY, compactSize, compactSize)
-                        launcherOffsetYState = 0
-                        frameAnimator = null
-                    }
-                })
+                applyFrame(compactX, compactY, compactSize, compactSize)
+                launcherOffsetYState = 0
+                collapseResize = null
             }
-            frameAnimator = animator
-            animator.start()
+            collapseResize = finishCollapse
+            current.postDelayed(finishCollapse, MENU_COLLAPSE_DURATION_MS)
         }
     }
 
@@ -498,10 +470,8 @@ class FloatingControlsController(
     }
 
     private fun restorePositionAndClamp() {
-        frameAnimator?.let {
-            frameAnimator = null
-            it.cancel()
-        }
+        collapseResize?.let { pending -> window?.removeCallbacks(pending) }
+        collapseResize = null
         val width = dp(COMPACT_WINDOW_SIZE_DP)
         val height = dp(COMPACT_WINDOW_SIZE_DP)
         val origin = restingOrigin(width, height)
