@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -98,6 +99,10 @@ fun FloatingRadialMenu(
     onWindowSizeChanged: (width: Int, height: Int) -> Unit = { _, _ -> }
 ) {
     val actionOffsets = FloatingMenuGeometry.radialActionOffsets(72f, dockLeft)
+    val launcherAlignment = if (dockLeft) Alignment.CenterStart else Alignment.CenterEnd
+    val launcherOffsetX = if (dockLeft) 3.dp else (-3).dp
+    // Controller geometry is calculated in physical pixels; convert it once here.
+    val launcherOffsetYDp = with(LocalDensity.current) { launcherOffsetY.toDp() }
     val elapsedSeconds = elapsedMs.coerceAtLeast(0L) / 1_000L
     val timerLabel = "%02d:%02d".format(elapsedSeconds / 60L, elapsedSeconds % 60L)
     val progress by animateFloatAsState(
@@ -190,27 +195,28 @@ fun FloatingRadialMenu(
                 }
             }
         } else {
-            RadialAction(actionOffsets[0].x.dp, actionOffsets[0].y.dp, progress,
+            RadialAction(actionOffsets[0].x.dp, actionOffsets[0].y.dp, progress, launcherAlignment, launcherOffsetX, launcherOffsetYDp,
                 "Start screen recording", Icons.Filled.Circle, RecordRed, bubbleAlpha = bubbleAlpha) {
                 onExpandedChange(false); onStartRecordingWithDelay(0)
             }
-            RadialAction(actionOffsets[1].x.dp, actionOffsets[1].y.dp, progress,
+            RadialAction(actionOffsets[1].x.dp, actionOffsets[1].y.dp, progress, launcherAlignment, launcherOffsetX, launcherOffsetYDp,
                 if (microphoneMuted) "Turn microphone on" else "Turn microphone off",
                 if (microphoneMuted) Icons.Filled.MicOff else Icons.Filled.Mic, ActionSurface, bubbleAlpha = bubbleAlpha) {
                 onExpandedChange(false); onMicrophoneToggle()
             }
-            RadialAction(actionOffsets[2].x.dp, actionOffsets[2].y.dp, progress,
+            RadialAction(actionOffsets[2].x.dp, actionOffsets[2].y.dp, progress, launcherAlignment, launcherOffsetX, launcherOffsetYDp,
                 if (facecamEnabled) "Turn facecam off" else "Choose facecam shape",
                 Icons.Filled.Videocam, ActionSurface, bubbleAlpha = bubbleAlpha) {
                 onExpandedChange(false); onFacecamToggle()
             }
-            RadialAction(actionOffsets[3].x.dp, actionOffsets[3].y.dp, progress,
+            RadialAction(actionOffsets[3].x.dp, actionOffsets[3].y.dp, progress, launcherAlignment, launcherOffsetX, launcherOffsetYDp,
                 "Open settings", Icons.Filled.Settings, ActionSurface, bubbleAlpha = bubbleAlpha) {
                 onExpandedChange(false); onOpenSettings()
             }
         }
         if (!recording || (!expanded && progress <= 0f)) Surface(
-            modifier = Modifier.size(42.dp)
+            modifier = Modifier.align(launcherAlignment).offset(x = launcherOffsetX, y = launcherOffsetYDp)
+                .size(42.dp)
                 .then(dragModifier)
                 .clickable { onExpandedChange(!expanded) }
                 .semantics { contentDescription = if (expanded) "Close floating controls" else "Open floating controls" },
@@ -260,6 +266,9 @@ private fun BoxScope.RadialAction(
     offsetX: Dp,
     offsetY: Dp,
     progress: Float,
+    launcherAlignment: Alignment,
+    launcherOffsetX: Dp,
+    launcherOffsetY: Dp,
     description: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     background: Color,
@@ -269,8 +278,11 @@ private fun BoxScope.RadialAction(
 ) {
     val visual = FloatingMenuMotionPolicy.actionVisuals(progress)
     Surface(
-        modifier = Modifier.align(Alignment.Center)
-            .offset(x = offsetX * visual.offsetFraction, y = offsetY * visual.offsetFraction)
+        modifier = Modifier.align(launcherAlignment)
+            .offset(
+                x = launcherOffsetX + offsetX * visual.offsetFraction,
+                y = launcherOffsetY + offsetY * visual.offsetFraction
+            )
             .graphicsLayer { alpha = visual.alpha * bubbleAlpha; scaleX = visual.scale; scaleY = visual.scale }
             .size(36.dp)
             .clickable(enabled = enabled && progress > 0.92f, onClick = onClick)
