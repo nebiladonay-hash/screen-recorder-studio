@@ -30,7 +30,7 @@ The manifest placeholder is populated from the matching application ID. The rele
 
 Rewarded features currently wired:
 
-- All 60 fps capture modes and 4K capture: one recording-session unlock after the rewarded-ad SDK confirms completion. 1080p30 and 2K30 are free; Auto mode remains capped at 720p. At 60 fps, the selected resolution is ad-gated by the shared capture-quality policy.
+- 2K and 4K capture, plus all 60 fps capture modes: one recording-session unlock after the rewarded-ad SDK confirms completion. 1080p30 and lower standard presets remain free; Auto mode remains capped at 720p. The shared capture-quality policy enforces these reward gates.
 - GIF export: one export credit per completed reward.
 
 Microphone capture, supported app/internal audio capture, live captions, facecam, screenshots, pause/resume, stop, and standard screen recording remain free. Standard vertical video and animated WebP exports also remain free.
