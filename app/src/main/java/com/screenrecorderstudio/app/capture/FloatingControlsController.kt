@@ -1,23 +1,27 @@
 package com.screenrecorderstudio.app.capture
 
-import android.content.Context
 import android.content.ComponentCallbacks
+import android.content.Context
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Rect
-import android.os.Build
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.util.Log
-import android.view.Gravity
-import android.view.MotionEvent
 import android.view.Choreographer
+import android.view.Gravity
 import android.view.WindowManager
-import android.animation.ValueAnimator
 import android.view.animation.DecelerateInterpolator
+import android.animation.ValueAnimator
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.widget.TextView
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
@@ -33,31 +37,35 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-private class OverlayLifecycleOwner : LifecycleOwner, SavedStateRegistryOwner {
-    private val registry = LifecycleRegistry(this)
+private class FloatingOverlayLifecycleOwner : LifecycleOwner, SavedStateRegistryOwner {
+    private val lifecycleRegistry = LifecycleRegistry(this)
     private val savedStateController = SavedStateRegistryController.create(this)
 
-    override val lifecycle: Lifecycle
-        get() = registry
-
-    override val savedStateRegistry: SavedStateRegistry
-        get() = savedStateController.savedStateRegistry
+    override val lifecycle: Lifecycle get() = lifecycleRegistry
+    override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
 
     fun start() {
         savedStateController.performAttach()
         savedStateController.performRestore(null)
-        registry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
-        registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
-        registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
     }
 
     fun destroy() {
-        registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
-        registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-        registry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
     }
 }
 
+/**
+ * Owns the one application-overlay window used by both idle and recording controls.
+ *
+ * The compact launcher origin is the source of truth. Expanded frames are calculated
+ * from that origin before Compose changes size, so resizing never moves the launcher.
+ * Normal collapse restores the exact compact frame; docking happens only after drag.
+ */
 class FloatingControlsController(
     context: Context,
     private val microphoneAvailable: Boolean,
@@ -90,63 +98,78 @@ class FloatingControlsController(
 ) {
     private val appContext = context.applicationContext
     private val windowManager = appContext.getSystemService(WindowManager::class.java)
-    private var window: ComposeView? = null
-    private var params: WindowManager.LayoutParams? = null
-    private var lifecycleOwner: OverlayLifecycleOwner? = null
-    private var dismissTarget: TextView? = null
-    private var dismissTargetBackground: GradientDrawable? = null
-    private var pausedState by mutableStateOf(false)
-    private var elapsedMsState by mutableStateOf(initialElapsedMs.coerceAtLeast(0L))
-    private var microphoneMutedState by mutableStateOf(false)
-    private var internalAudioMutedState by mutableStateOf(false)
-    private var facecamEnabledState by mutableStateOf(facecamEnabled)
-    private var facecamShapeState by mutableStateOf(FacecamOptionsPolicy.normalizeShape(facecamShape))
-    private var overlayWidthPx = 0
-    private var overlayHeightPx = 0
-    private var configurationCallbacksRegistered = false
-    private var pendingDragX = 0
-    private var pendingDragY = 0
-    private var dragFrameScheduled = false
-    private var collapseResize: Runnable? = null
-    private var hideAfterCollapse: Runnable? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private var overlay: ComposeView? = null
+    private var layoutParams: WindowManager.LayoutParams? = null
+    private var lifecycleOwner: FloatingOverlayLifecycleOwner? = null
+    private var configurationRegistered = false
+
     private var compactX = 0
     private var compactY = 0
-    private var menuExpandedState by mutableStateOf(false)
-    private var bubbleDimmedState by mutableStateOf(false)
-    private var bubbleDimRunnable: Runnable? = null
+    private var frameWidth = 0
+    private var frameHeight = 0
+    private var launcherOffsetY by mutableIntStateOf(0)
+    private var dockLeft by mutableStateOf(false)
+    private var expanded by mutableStateOf(false)
+    private var collapsing = false
+    private var snapAfterCollapse = false
+    private var dragging = false
+
+    private var paused by mutableStateOf(false)
+    private var elapsedMs by mutableStateOf(initialElapsedMs.coerceAtLeast(0L))
+    private var microphoneMuted by mutableStateOf(false)
+    private var internalAudioMuted by mutableStateOf(false)
+    private var facecamActive by mutableStateOf(facecamEnabled)
+    private var facecamShapeState by mutableStateOf(FacecamOptionsPolicy.normalizeShape(facecamShape))
+    private var bubbleDimmed by mutableStateOf(false)
+
+    private var dimRunnable: Runnable? = null
+    private var hideRunnable: Runnable? = null
+    private var dragFramePending = false
+    private var pendingDragX = 0
+    private var pendingDragY = 0
     private var snapAnimator: ValueAnimator? = null
-    private var dockLeftState by mutableStateOf(false)
-    private val dragFrameCallback = Choreographer.FrameCallback { applyPendingDrag() }
-    private val configurationCallbacks = object : ComponentCallbacks {
+    private var dismissTarget: TextView? = null
+    private var dismissBackground: GradientDrawable? = null
+
+    private val dragFrameCallback = Choreographer.FrameCallback {
+        dragFramePending = false
+        applyPendingDrag()
+    }
+
+    private val componentCallbacks = object : ComponentCallbacks {
         override fun onConfigurationChanged(newConfig: Configuration) {
-            window?.post { restorePositionAndClamp() }
+            overlay?.post { restoreWithinCurrentBounds() }
         }
         override fun onLowMemory() = Unit
     }
 
     fun show(): Boolean {
-        if (window?.isAttachedToWindow == true) return true
-        if (window != null) hide()
+        if (overlay?.isAttachedToWindow == true) return true
+        if (overlay != null) hide()
+
         if (!Settings.canDrawOverlays(appContext)) {
             onError("Allow Screen Recorder Studio to display over other apps to show the floating controls.", null)
             return false
         }
 
-        dockLeftState = appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_SNAP_LEFT, false)
-        menuExpandedState = false
-        bubbleDimmedState = false
-        bubbleDimRunnable = null
-        val initialWidth = dp(COMPACT_WINDOW_SIZE_DP)
-        val initialHeight = dp(COMPACT_WINDOW_SIZE_DP)
-        val origin = restingOrigin(initialWidth, initialHeight)
+        dockLeft = appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_DOCK_LEFT, false)
+        val compactSize = dp(COMPACT_SIZE_DP)
+        val origin = readRestingOrigin(compactSize)
         compactX = origin.first
         compactY = origin.second
-        overlayWidthPx = initialWidth
-        overlayHeightPx = initialHeight
+        frameWidth = compactSize
+        frameHeight = compactSize
+        launcherOffsetY = 0
+        expanded = false
+        collapsing = false
+        snapAfterCollapse = false
+        bubbleDimmed = false
 
-        val owner = OverlayLifecycleOwner()
-        val overlay = ComposeView(appContext).apply {
+        val owner = FloatingOverlayLifecycleOwner()
+        val view = ComposeView(appContext).apply {
             background = ColorDrawable(android.graphics.Color.TRANSPARENT)
             clipToOutline = false
             clipChildren = false
@@ -157,16 +180,17 @@ class FloatingControlsController(
             setContent {
                 FloatingRadialMenu(
                     recording = recording,
-                    dockLeft = dockLeftState,
-                    paused = pausedState,
-                    elapsedMs = elapsedMsState,
+                    dockLeft = dockLeft,
+                    paused = paused,
+                    elapsedMs = elapsedMs,
                     microphoneAvailable = microphoneAvailable,
-                    microphoneMuted = microphoneMutedState,
+                    microphoneMuted = microphoneMuted,
                     internalAudioAvailable = internalAudioAvailable,
-                    internalAudioMuted = internalAudioMutedState,
-                    expanded = menuExpandedState,
-                    bubbleDimmed = bubbleDimmedState,
-                    onExpandedChange = ::setMenuExpanded,
+                    internalAudioMuted = internalAudioMuted,
+                    expanded = expanded,
+                    bubbleDimmed = bubbleDimmed,
+                    launcherOffsetY = launcherOffsetY,
+                    onExpandedChange = ::setExpanded,
                     onPause = onPause,
                     onResume = onResume,
                     onStop = onStop,
@@ -175,7 +199,7 @@ class FloatingControlsController(
                     onInternalAudioToggle = onInternalAudioToggle,
                     onDrawScreen = onDrawScreen,
                     onFacecamToggle = onFacecamToggle,
-                    facecamEnabled = facecamEnabledState,
+                    facecamEnabled = facecamActive,
                     facecamShape = facecamShapeState,
                     onFacecamShapeChanged = onFacecamShapeChanged,
                     onMarker = onMark,
@@ -192,21 +216,15 @@ class FloatingControlsController(
                     onDragWindow = ::moveWindow,
                     onDragStart = ::startDrag,
                     onDragEnd = ::finishDrag,
-                    onCollapseAnimationFinished = ::finishCollapseAnimation,
-                    onWindowSizeChanged = ::resizeAroundCenter
+                    onCollapseAnimationFinished = ::finishCollapse,
+                    onWindowSizeChanged = { _, _ -> }
                 )
             }
-            setOnTouchListener { _, event ->
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> revealRecordingBubble()
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> scheduleRecordingBubbleDim()
-                }
-                false
-            }
         }
-        val layout = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+
+        val params = WindowManager.LayoutParams(
+            compactSize,
+            compactSize,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -214,253 +232,363 @@ class FloatingControlsController(
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.LEFT
+            x = compactX
+            y = compactY
             dimAmount = 0f
-            flags = flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND.inv()
-            x = origin.first
-            y = origin.second
         }
 
         return try {
             owner.start()
-            windowManager.addView(overlay, layout)
-            appContext.registerComponentCallbacks(configurationCallbacks)
-            configurationCallbacksRegistered = true
-            window = overlay
-            overlay.alpha = 0f
-            params = layout
+            windowManager.addView(view, params)
+            overlay = view
+            layoutParams = params
             lifecycleOwner = owner
-            overlay.animate().alpha(1f).setDuration(160L).start()
-            overlay.post {
-                if (window === overlay && overlay.isAttachedToWindow) {
-                    if (recording) setMenuExpanded(true) else scheduleRecordingBubbleDim()
+            appContext.registerComponentCallbacks(componentCallbacks)
+            configurationRegistered = true
+            view.alpha = 0f
+            view.animate().alpha(1f).setDuration(180L).start()
+            view.post {
+                if (overlay === view && view.isAttachedToWindow) {
+                    if (recording) setExpanded(true) else scheduleIdleDim()
                 }
             }
             true
         } catch (error: Exception) {
             owner.destroy()
-            Log.e(TAG, "Unable to attach floating recording controls (" + error.javaClass.simpleName + ")", error)
-            window = null
-            params = null
+            Log.e(TAG, "Unable to attach floating controls", error)
+            overlay = null
+            layoutParams = null
             lifecycleOwner = null
-            overlayWidthPx = 0
-            overlayHeightPx = 0
-            onError("Android could not display the floating controls: " + (error.message ?: error.javaClass.simpleName), error)
+            frameWidth = 0
+            frameHeight = 0
+            onError("Android could not display the floating controls: ${error.message ?: error.javaClass.simpleName}", error)
             false
         }
     }
 
-    fun isVisible(): Boolean = window?.isAttachedToWindow == true
-
-    fun setPaused(value: Boolean) {
-        pausedState = value
-    }
-
-    fun setElapsedMs(value: Long) {
-        elapsedMsState = value.coerceAtLeast(0L)
-    }
-
-    fun setMicrophoneMuted(value: Boolean) {
-        microphoneMutedState = value
-    }
-
-    fun setInternalAudioMuted(value: Boolean) {
-        internalAudioMutedState = value
-    }
-
-    fun setFacecamEnabled(value: Boolean) {
-        facecamEnabledState = value
-    }
-
-    fun setFacecamShape(value: String) {
-        facecamShapeState = FacecamOptionsPolicy.normalizeShape(value)
-    }
+    fun isVisible(): Boolean = overlay?.isAttachedToWindow == true
+    fun setPaused(value: Boolean) { paused = value }
+    fun setElapsedMs(value: Long) { elapsedMs = value.coerceAtLeast(0L) }
+    fun setMicrophoneMuted(value: Boolean) { microphoneMuted = value }
+    fun setInternalAudioMuted(value: Boolean) { internalAudioMuted = value }
+    fun setFacecamEnabled(value: Boolean) { facecamActive = value }
+    fun setFacecamShape(value: String) { facecamShapeState = FacecamOptionsPolicy.normalizeShape(value) }
 
     fun collapseThenHide(onHidden: (() -> Unit)? = null) {
-        val current = window
-        if (current == null || !current.isAttachedToWindow || !menuExpandedState) {
+        val view = overlay
+        if (view == null || !view.isAttachedToWindow || !expanded) {
             hide(onHidden)
             return
         }
-        hideAfterCollapse?.let { current.removeCallbacks(it) }
-        setMenuExpanded(false)
+        hideRunnable?.let { view.removeCallbacks(it) }
+        setExpanded(false)
         val finish = Runnable {
-            hideAfterCollapse = null
+            hideRunnable = null
             hide(onHidden)
         }
-        hideAfterCollapse = finish
-        current.postDelayed(finish, MENU_COLLAPSE_DURATION_MS + COLLAPSE_FRAME_ALLOWANCE_MS)
+        hideRunnable = finish
+        view.postDelayed(finish, FloatingMenuMotionPolicy.COLLAPSE_DURATION_MS + COLLAPSE_FRAME_ALLOWANCE_MS)
     }
 
     fun hide(onRemoved: (() -> Unit)? = null) {
-        val current = window
-        collapseResize?.let { current?.removeCallbacks(it) }
-        collapseResize = null
-        bubbleDimRunnable?.let { current?.removeCallbacks(it) }
-        bubbleDimRunnable = null
-        bubbleDimmedState = false
-        hideAfterCollapse?.let { current?.removeCallbacks(it) }
-        hideAfterCollapse = null
-        Choreographer.getInstance().removeFrameCallback(dragFrameCallback)
-        dragFrameScheduled = false
-        pendingDragX = 0
-        pendingDragY = 0
-        setBackgroundDimmed(false)
-        menuExpandedState = false
+        val view = overlay
+        cancelPendingWork()
         hideDismissTarget()
-        if (configurationCallbacksRegistered) {
-            runCatching { appContext.unregisterComponentCallbacks(configurationCallbacks) }
-            configurationCallbacksRegistered = false
+        if (configurationRegistered) {
+            runCatching { appContext.unregisterComponentCallbacks(componentCallbacks) }
+            configurationRegistered = false
         }
         val owner = lifecycleOwner
-        window = null
-        params = null
+        overlay = null
+        layoutParams = null
         lifecycleOwner = null
-        overlayWidthPx = 0
-        overlayHeightPx = 0
-        if (current != null && current.isAttachedToWindow) {
-            current.animate().cancel()
-            current.animate()
-                .alpha(0f)
-                .setDuration(140L)
-                .withEndAction {
-                    owner?.destroy()
-                    runCatching { if (current.isAttachedToWindow) windowManager.removeView(current) }
-                    onRemoved?.invoke()
-                }
-                .start()
+        frameWidth = 0
+        frameHeight = 0
+        expanded = false
+        collapsing = false
+
+        if (view != null && view.isAttachedToWindow) {
+            view.animate().cancel()
+            view.animate().alpha(0f).setDuration(150L).withEndAction {
+                owner?.destroy()
+                runCatching { if (view.isAttachedToWindow) windowManager.removeView(view) }
+                onRemoved?.invoke()
+            }.start()
         } else {
             owner?.destroy()
             onRemoved?.invoke()
         }
     }
 
-    private fun revealRecordingBubble() {
-        bubbleDimRunnable?.let { window?.removeCallbacks(it) }
-        bubbleDimRunnable = null
-        bubbleDimmedState = false
-    }
+    private fun setExpanded(value: Boolean) {
+        val view = overlay ?: return
+        if (!view.isAttachedToWindow || (value && hideRunnable != null)) return
+        if (value == expanded) return
 
-    private fun scheduleRecordingBubbleDim() {
-        bubbleDimRunnable?.let { window?.removeCallbacks(it) }
-        bubbleDimRunnable = null
-        if (recording) {
-            bubbleDimmedState = false
-            return
-        }
-        bubbleDimRunnable = null
-        val current = window ?: return
-        val dim = Runnable {
-            bubbleDimRunnable = null
-            if (window === current && current.isAttachedToWindow) bubbleDimmedState = true
-        }
-        bubbleDimRunnable = dim
-        current.postDelayed(dim, FloatingMenuMotionPolicy.BUBBLE_IDLE_DIM_DELAY_MS)
-    }
-
-    private fun startDrag() {
-        // Keep the finger on the centered launcher when the action fan closes.
-        revealRecordingBubble()
-        val current = window
-        collapseResize?.let { current?.removeCallbacks(it) }
-        collapseResize = null
-        snapAnimator?.cancel()
-        snapAnimator = null
-        current?.animate()?.cancel()
-        current?.alpha = 1f
-        menuExpandedState = false
-        pendingDragX = 0
-        pendingDragY = 0
-        showDismissTarget()
-    }
-
-    private fun setMenuExpanded(expand: Boolean) {
-        val current = window ?: return
-        if (!current.isAttachedToWindow || (expand && hideAfterCollapse != null)) return
-        if (expand) {
-            revealRecordingBubble()
-            setBackgroundDimmed(false, updateWindow = false)
-            menuExpandedState = true
-            scheduleRecordingBubbleDim()
-        } else if (menuExpandedState) {
-            bubbleDimRunnable?.let { current.removeCallbacks(it) }
-            bubbleDimRunnable = null
-            bubbleDimmedState = false
-            menuExpandedState = false
-            scheduleRecordingBubbleDim()
+        if (value) {
+            revealBubble()
+            snapAnimator?.cancel()
+            snapAnimator = null
+            val frame = calculateExpandedFrame()
+            launcherOffsetY = frame.launcherOffsetY
+            applyFrame(frame.x, frame.y, frame.width, frame.height)
+            collapsing = false
+            expanded = true
+        } else {
+            dimRunnable?.let { view.removeCallbacks(it) }
+            dimRunnable = null
+            bubbleDimmed = false
+            collapsing = true
+            expanded = false
         }
     }
 
-    private fun finishCollapseAnimation() {
-        // Closing the toolbar must not reposition the launcher. Its screen
-        // anchor is preserved by resizeAroundCenter(); edge docking is reserved
-        // exclusively for an intentional drag release.
+    private fun calculateExpandedFrame(): FloatingMenuGeometry.Frame {
+        val compact = dp(COMPACT_SIZE_DP)
+        val launcher = dp(LAUNCHER_SIZE_DP)
+        val width = dp(if (recording) RECORDING_WIDTH_DP else RADIAL_FRAME_DP)
+        val height = dp(if (recording) RECORDING_HEIGHT_DP else RADIAL_FRAME_DP)
+        val bounds = safeBounds()
+        return FloatingMenuGeometry.expandedFrame(
+            compactX = compactX,
+            compactY = compactY,
+            compactSize = compact,
+            launcherSize = launcher,
+            expandedWidth = width,
+            expandedHeight = height,
+            dockLeft = dockLeft,
+            bounds = FloatingMenuGeometry.Bounds(bounds.left, bounds.top, bounds.right, bounds.bottom)
+        )
     }
 
-    private fun setBackgroundDimmed(@Suppress("UNUSED_PARAMETER") dimmed: Boolean, updateWindow: Boolean = true) {
-        // Do not dim the apps or Android System UI behind this application overlay.
-        val layout = params ?: return
-        val current = window
-        val nextFlags = layout.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND.inv()
-        if (layout.flags == nextFlags && layout.dimAmount == 0f) return
-
-        layout.flags = nextFlags
-        layout.dimAmount = 0f
-        if (updateWindow && current?.isAttachedToWindow == true) {
-            runCatching { windowManager.updateViewLayout(current, layout) }
-                .onFailure { Log.w(TAG, "Unable to clear floating-menu background dim", it) }
+    private fun finishCollapse() {
+        if (!collapsing || expanded) return
+        collapsing = false
+        launcherOffsetY = 0
+        val compact = dp(COMPACT_SIZE_DP)
+        applyFrame(compactX, compactY, compact, compact)
+        if (snapAfterCollapse) {
+            snapAfterCollapse = false
+            snapToNearestEdge()
+        } else {
+            scheduleIdleDim()
         }
     }
 
     private fun applyFrame(x: Int, y: Int, width: Int, height: Int) {
-        val layout = params ?: return
-        val current = window ?: return
+        val params = layoutParams ?: return
+        val view = overlay ?: return
         if (width <= 0 || height <= 0) return
-        layout.x = x
-        layout.y = y
-        layout.width = width
-        layout.height = height
-        overlayWidthPx = width
-        overlayHeightPx = height
-        runCatching { windowManager.updateViewLayout(current, layout) }
-            .onFailure { Log.e(TAG, "Unable to update floating controls window frame", it) }
+        params.x = x
+        params.y = y
+        params.width = width
+        params.height = height
+        frameWidth = width
+        frameHeight = height
+        runCatching { windowManager.updateViewLayout(view, params) }
+            .onFailure { Log.e(TAG, "Unable to update floating overlay frame", it) }
     }
 
-    private fun restingOrigin(width: Int, height: Int): Pair<Int, Int> {
+    private fun updateCompactAnchorFromFrame() {
+        val params = layoutParams ?: return
+        val compact = dp(COMPACT_SIZE_DP)
+        compactX = if (dockLeft) params.x else params.x + frameWidth - compact
+        val launcherCenterY = params.y + frameHeight / 2 + launcherOffsetY
+        compactY = launcherCenterY - compact / 2
+    }
+
+    private fun startDrag() {
+        revealBubble()
+        dragging = true
+        snapAnimator?.cancel()
+        snapAnimator = null
+        overlay?.animate()?.cancel()
+        overlay?.alpha = 1f
+        if (expanded) setExpanded(false)
+        showDismissTarget()
+    }
+
+    private fun finishDrag() {
+        dragging = false
+        applyPendingDrag()
+        val compact = dp(COMPACT_SIZE_DP)
+        val centerX = compactX + compact / 2
+        val centerY = compactY + compact / 2
+        val targetCenterX = appContext.resources.displayMetrics.widthPixels / 2
+        val targetCenterY = appContext.resources.displayMetrics.heightPixels - dp(74)
+        val distance = hypot((centerX - targetCenterX).toDouble(), (centerY - targetCenterY).toDouble())
+        val remove = dismissTarget != null && distance <= dp(76).toDouble()
+        hideDismissTarget()
+        if (remove) {
+            hide()
+            onDismiss()
+            return
+        }
+        if (collapsing) snapAfterCollapse = true else snapToNearestEdge()
+    }
+
+    private fun moveWindow(deltaX: Int, deltaY: Int) {
+        if (overlay == null || (deltaX == 0 && deltaY == 0)) return
+        pendingDragX += deltaX
+        pendingDragY += deltaY
+        if (!dragFramePending) {
+            dragFramePending = true
+            Choreographer.getInstance().postFrameCallback(dragFrameCallback)
+        }
+    }
+
+    private fun applyPendingDrag() {
+        val view = overlay ?: return
+        val params = layoutParams ?: return
+        val dx = pendingDragX
+        val dy = pendingDragY
+        pendingDragX = 0
+        pendingDragY = 0
+        if (dx == 0 && dy == 0) return
+
         val bounds = safeBounds()
-        val preferences = appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE)
-        val dockLeft = preferences.getBoolean(KEY_SNAP_LEFT, false)
-        val horizontalFraction = preferences.getFloat(
-            KEY_HORIZONTAL_FRACTION,
-            if (dockLeft) 0f else 1f
-        ).coerceIn(0f, 1f)
-        val verticalFraction = preferences.getFloat(KEY_VERTICAL_FRACTION, 0.38f).coerceIn(0f, 1f)
-        val maxX = (bounds.right - width).coerceAtLeast(bounds.left)
-        val maxY = (bounds.bottom - height).coerceAtLeast(bounds.top)
-        val x = bounds.left + ((maxX - bounds.left).coerceAtLeast(0) * horizontalFraction).roundToInt()
-        val y = bounds.top + ((maxY - bounds.top).coerceAtLeast(0) * verticalFraction).roundToInt()
+        val maxX = (bounds.right - frameWidth).coerceAtLeast(bounds.left)
+        val maxY = (bounds.bottom - frameHeight).coerceAtLeast(bounds.top)
+        params.x = (params.x + dx).coerceIn(bounds.left, maxX)
+        params.y = (params.y + dy).coerceIn(bounds.top, maxY)
+        runCatching { windowManager.updateViewLayout(view, params) }
+            .onFailure { Log.w(TAG, "Unable to move floating controls", it) }
+
+        if (expanded || collapsing) updateCompactAnchorFromFrame()
+        else {
+            compactX = params.x
+            compactY = params.y
+        }
+        updateDismissTarget()
+    }
+
+    private fun snapToNearestEdge() {
+        val view = overlay ?: return
+        val params = layoutParams ?: return
+        if (!view.isAttachedToWindow || expanded || collapsing) {
+            snapAfterCollapse = true
+            return
+        }
+
+        val compact = dp(COMPACT_SIZE_DP)
+        val bounds = safeBounds()
+        val target = FloatingDockPolicy.target(
+            currentX = compactX,
+            currentY = compactY,
+            width = compact,
+            height = compact,
+            boundsLeft = bounds.left,
+            boundsTop = bounds.top,
+            boundsRight = bounds.right,
+            boundsBottom = bounds.bottom
+        )
+        dockLeft = target.dockLeft
+        snapAnimator?.cancel()
+        val startX = params.x
+        val startY = params.y
+        val dx = target.x - startX
+        val dy = target.y - startY
+        if (dx == 0 && dy == 0) {
+            compactX = target.x
+            compactY = target.y
+            persistPosition(bounds)
+            return
+        }
+
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = DOCK_DURATION_MS
+            interpolator = DecelerateInterpolator(1.6f)
+            addUpdateListener { animation ->
+                if (overlay !== view || !view.isAttachedToWindow) {
+                    cancel()
+                    return@addUpdateListener
+                }
+                val fraction = animation.animatedValue as Float
+                params.x = startX + (dx * fraction).roundToInt()
+                params.y = startY + (dy * fraction).roundToInt()
+                compactX = params.x
+                compactY = params.y
+                runCatching { windowManager.updateViewLayout(view, params) }
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (snapAnimator !== this@apply || overlay !== view) return
+                    params.x = target.x
+                    params.y = target.y
+                    compactX = target.x
+                    compactY = target.y
+                    runCatching { windowManager.updateViewLayout(view, params) }
+                    persistPosition(bounds)
+                    snapAnimator = null
+                }
+            })
+        }
+        snapAnimator = animator
+        animator.start()
+    }
+
+    private fun persistPosition(bounds: Rect) {
+        val compact = dp(COMPACT_SIZE_DP)
+        val horizontalRange = (bounds.width() - compact).coerceAtLeast(1)
+        val verticalRange = (bounds.height() - compact).coerceAtLeast(1)
+        appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_DOCK_LEFT, dockLeft)
+            .putFloat(KEY_X_FRACTION, ((compactX - bounds.left).toFloat() / horizontalRange).coerceIn(0f, 1f))
+            .putFloat(KEY_Y_FRACTION, ((compactY - bounds.top).toFloat() / verticalRange).coerceIn(0f, 1f))
+            .apply()
+    }
+
+    private fun readRestingOrigin(size: Int): Pair<Int, Int> {
+        val bounds = safeBounds()
+        val prefs = appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE)
+        val defaultX = if (dockLeft) 0f else 1f
+        val fx = prefs.getFloat(KEY_X_FRACTION, defaultX).coerceIn(0f, 1f)
+        val fy = prefs.getFloat(KEY_Y_FRACTION, 0.38f).coerceIn(0f, 1f)
+        val maxX = (bounds.right - size).coerceAtLeast(bounds.left)
+        val maxY = (bounds.bottom - size).coerceAtLeast(bounds.top)
+        val x = bounds.left + ((maxX - bounds.left).coerceAtLeast(0) * fx).roundToInt()
+        val y = bounds.top + ((maxY - bounds.top).coerceAtLeast(0) * fy).roundToInt()
         return x.coerceIn(bounds.left, maxX) to y.coerceIn(bounds.top, maxY)
     }
 
-    private fun restorePositionAndClamp() {
-        collapseResize?.let { pending -> window?.removeCallbacks(pending) }
-        collapseResize = null
-        val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
-        val origin = restingOrigin(compactSize, compactSize)
-        compactX = origin.first
-        compactY = origin.second
-        val width = overlayWidthPx.takeIf { it > 0 } ?: compactSize
-        val height = overlayHeightPx.takeIf { it > 0 } ?: compactSize
-        val layout = params ?: return
-        val current = window ?: return
+    private fun restoreWithinCurrentBounds() {
+        val compact = dp(COMPACT_SIZE_DP)
         val bounds = safeBounds()
-        layout.x = (compactX - (width - compactSize) / 2)
-            .coerceIn(bounds.left, (bounds.right - width).coerceAtLeast(bounds.left))
-        layout.y = (compactY - (height - compactSize) / 2)
-            .coerceIn(bounds.top, (bounds.bottom - height).coerceAtLeast(bounds.top))
-        runCatching { windowManager.updateViewLayout(current, layout) }
-            .onFailure { Log.w(TAG, "Unable to restore floating controls after configuration change", it) }
-        compactX = layout.x + (width - compactSize) / 2
-        compactY = layout.y + (height - compactSize) / 2
+        val maxX = (bounds.right - compact).coerceAtLeast(bounds.left)
+        val maxY = (bounds.bottom - compact).coerceAtLeast(bounds.top)
+        compactX = compactX.coerceIn(bounds.left, maxX)
+        compactY = compactY.coerceIn(bounds.top, maxY)
+        if (expanded || collapsing) {
+            val frame = calculateExpandedFrame()
+            launcherOffsetY = frame.launcherOffsetY
+            applyFrame(frame.x, frame.y, frame.width, frame.height)
+        } else {
+            applyFrame(compactX, compactY, compact, compact)
+        }
+    }
+
+    private fun scheduleIdleDim() {
+        dimRunnable?.let { overlay?.removeCallbacks(it) }
+        dimRunnable = null
+        if (recording || expanded || collapsing || dragging) {
+            bubbleDimmed = false
+            return
+        }
+        val view = overlay ?: return
+        val task = Runnable {
+            dimRunnable = null
+            if (overlay === view && view.isAttachedToWindow && !expanded && !dragging) {
+                bubbleDimmed = true
+            }
+        }
+        dimRunnable = task
+        view.postDelayed(task, FloatingMenuMotionPolicy.BUBBLE_IDLE_DIM_DELAY_MS)
+    }
+
+    private fun revealBubble() {
+        dimRunnable?.let { overlay?.removeCallbacks(it) }
+        dimRunnable = null
+        bubbleDimmed = false
     }
 
     private fun showDismissTarget() {
@@ -479,7 +607,7 @@ class FloatingControlsController(
             setPadding(dp(22), 0, dp(22), 0)
             alpha = 0.78f
         }
-        val targetLayout = WindowManager.LayoutParams(
+        val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             dp(44),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -492,190 +620,47 @@ class FloatingControlsController(
             y = dp(52)
         }
         runCatching {
-            windowManager.addView(target, targetLayout)
+            windowManager.addView(target, params)
             dismissTarget = target
-            dismissTargetBackground = background
-        }.onFailure {
-            Log.w(TAG, "Unable to show overlay removal target (${it.javaClass.simpleName})")
-        }
+            dismissBackground = background
+        }.onFailure { Log.w(TAG, "Unable to show floating-control removal target", it) }
     }
 
-    private fun updateDismissTarget(centerX: Int, centerY: Int) {
+    private fun updateDismissTarget() {
         val target = dismissTarget ?: return
+        val background = dismissBackground ?: return
+        val compact = dp(COMPACT_SIZE_DP)
+        val centerX = compactX + compact / 2.0
+        val centerY = compactY + compact / 2.0
         val metrics = appContext.resources.displayMetrics
-        val targetCenterX = metrics.widthPixels / 2.0
-        val targetCenterY = (metrics.heightPixels - dp(52) - dp(22)).toDouble()
-        val distance = hypot(centerX.toDouble() - targetCenterX, centerY.toDouble() - targetCenterY)
+        val targetX = metrics.widthPixels / 2.0
+        val targetY = metrics.heightPixels - dp(74).toDouble()
+        val distance = hypot(centerX - targetX, centerY - targetY)
         val proximity = (1.0 - distance / dp(190).toDouble()).toFloat().coerceIn(0f, 1f)
-        dismissTargetBackground?.setColor(blendColor(COLOR_REMOVE_IDLE, COLOR_REMOVE_ACTIVE, proximity))
+        background.setColor(blendColor(COLOR_REMOVE_IDLE, COLOR_REMOVE_ACTIVE, proximity))
         target.alpha = 0.78f + proximity * 0.22f
-    }
-
-    private fun finishDrag() {
-        Choreographer.getInstance().removeFrameCallback(dragFrameCallback)
-        dragFrameScheduled = false
-        applyPendingDrag()
-        if (params == null) return
-        val current = window ?: return
-        val bounds = safeBounds()
-        val width = overlayWidthPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP)
-        val height = overlayHeightPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP)
-        val (centerX, centerY) = launcherCenter(params ?: return, width, height)
-        val screen = appContext.resources.displayMetrics
-        val targetCenterX = screen.widthPixels / 2.0
-        val targetCenterY = (screen.heightPixels - dp(52) - dp(22)).toDouble()
-        val distance = hypot(centerX.toDouble() - targetCenterX, centerY.toDouble() - targetCenterY)
-        val shouldRemove = dismissTarget != null && distance <= dp(76).toDouble()
-        hideDismissTarget()
-        if (shouldRemove) {
-            hide()
-            onDismiss()
-            return
-        }
-
-        snapToNearestEdge()
     }
 
     private fun hideDismissTarget() {
         val target = dismissTarget ?: return
-        runCatching { windowManager.removeView(target) }
+        runCatching { if (target.isAttachedToWindow) windowManager.removeView(target) }
         dismissTarget = null
-        dismissTargetBackground = null
+        dismissBackground = null
     }
 
-    private fun snapToNearestEdge() {
-        val current = window ?: return
-        val layout = params ?: return
-        if (!current.isAttachedToWindow) return
+    private fun cancelPendingWork() {
+        dimRunnable?.let { overlay?.removeCallbacks(it) }
+        hideRunnable?.let { overlay?.removeCallbacks(it) }
+        dimRunnable = null
+        hideRunnable = null
         snapAnimator?.cancel()
-        val bounds = safeBounds()
-        val width = overlayWidthPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP)
-        val height = overlayHeightPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP)
-        val target = FloatingDockPolicy.target(layout.x, layout.y, width, height, bounds.left, bounds.top, bounds.right, bounds.bottom)
-        val startX = layout.x
-        val startY = layout.y
-        val dx = target.x - startX
-        val dy = target.y - startY
-        dockLeftState = target.dockLeft
-        if (dx == 0 && dy == 0) {
-            persistDockPosition(target.x, target.y, width, height, bounds)
-            return
-        }
-        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 220L
-            interpolator = DecelerateInterpolator(1.7f)
-            addUpdateListener { animation ->
-                if (window !== current || !current.isAttachedToWindow) { cancel(); return@addUpdateListener }
-                val fraction = animation.animatedValue as Float
-                layout.x = startX + (dx * fraction).roundToInt()
-                layout.y = startY + (dy * fraction).roundToInt()
-                compactX = layout.x + (width - dp(COMPACT_WINDOW_SIZE_DP)) / 2
-                compactY = layout.y + (height - dp(COMPACT_WINDOW_SIZE_DP)) / 2
-                runCatching { windowManager.updateViewLayout(current, layout) }
-            }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: android.animation.Animator) {
-                    if (snapAnimator === this@apply && window === current) {
-                        layout.x = target.x
-                        layout.y = target.y
-                        compactX = target.x + (width - dp(COMPACT_WINDOW_SIZE_DP)) / 2
-                        compactY = target.y + (height - dp(COMPACT_WINDOW_SIZE_DP)) / 2
-                        runCatching { windowManager.updateViewLayout(current, layout) }
-                        persistDockPosition(target.x, target.y, width, height, bounds)
-                        snapAnimator = null
-                    }
-                }
-            })
-        }
-        snapAnimator = animator
-        animator.start()
-    }
-
-    private fun persistDockPosition(x: Int, y: Int, width: Int, height: Int, bounds: Rect) {
-        val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
-        val horizontalRange = (bounds.width() - compactSize).coerceAtLeast(1)
-        val verticalRange = (bounds.height() - compactSize).coerceAtLeast(1)
-        val compactX = x + (width - compactSize) / 2
-        val compactY = y + (height - compactSize) / 2
-        appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_SNAP_LEFT, dockLeftState)
-            .putFloat(KEY_HORIZONTAL_FRACTION, ((compactX - bounds.left).toFloat() / horizontalRange).coerceIn(0f, 1f))
-            .putFloat(KEY_VERTICAL_FRACTION, ((compactY - bounds.top).toFloat() / verticalRange).coerceIn(0f, 1f))
-            .apply()
-    }
-    private fun moveWindow(deltaX: Int, deltaY: Int) {
-        if (window == null || (deltaX == 0 && deltaY == 0)) return
-        pendingDragX += deltaX
-        pendingDragY += deltaY
-        if (!dragFrameScheduled) {
-            dragFrameScheduled = true
-            Choreographer.getInstance().postFrameCallback(dragFrameCallback)
-        }
-    }
-
-    private fun applyPendingDrag() {
-        dragFrameScheduled = false
-        val current = window ?: return
-        val layout = params ?: return
-        val deltaX = pendingDragX
-        val deltaY = pendingDragY
+        snapAnimator = null
+        if (dragFramePending) Choreographer.getInstance().removeFrameCallback(dragFrameCallback)
+        dragFramePending = false
         pendingDragX = 0
         pendingDragY = 0
-        if (deltaX == 0 && deltaY == 0) return
-        val width = overlayWidthPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP)
-        val height = overlayHeightPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP)
-        val bounds = safeBounds()
-        layout.x = (layout.x + deltaX).coerceIn(
-            bounds.left,
-            (bounds.right - width).coerceAtLeast(bounds.left)
-        )
-        layout.y = (layout.y + deltaY).coerceIn(
-            bounds.top,
-            (bounds.bottom - height).coerceAtLeast(bounds.top)
-        )
-        val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
-        compactX = layout.x + (width - compactSize) / 2
-        compactY = layout.y + (height - compactSize) / 2
-        runCatching { windowManager.updateViewLayout(current, layout) }
-            .onFailure { Log.w(TAG, "Unable to reposition floating controls", it) }
-        if (dismissTarget != null) {
-            val (centerX, centerY) = launcherCenter(layout, width, height)
-            updateDismissTarget(centerX, centerY)
-        }
-    }
-
-    private fun launcherCenter(layout: WindowManager.LayoutParams, width: Int, height: Int): Pair<Int, Int> {
-        return (layout.x + width / 2) to (layout.y + height / 2)
-    }
-
-    private fun resizeAroundCenter(width: Int, height: Int) {
-        if (width <= 0 || height <= 0) return
-        val layout = params
-        val current = window
-        if (layout == null || current == null) {
-            overlayWidthPx = width
-            overlayHeightPx = height
-            return
-        }
-        val oldWidth = overlayWidthPx
-        val oldHeight = overlayHeightPx
-        if (oldWidth > 0 && oldHeight > 0 && (oldWidth != width || oldHeight != height)) {
-            // Keep the launcher center fixed while explicitly resizing the
-            // application-overlay window. WRAP_CONTENT can otherwise leave the
-            // WM frame and Compose's measured frame out of sync for a frame,
-            // producing a visible jump when the fan first opens.
-            layout.x -= (width - oldWidth) / 2
-            layout.y -= (height - oldHeight) / 2
-        }
-        layout.width = width
-        layout.height = height
-        runCatching { windowManager.updateViewLayout(current, layout) }
-            .onFailure { Log.w(TAG, "Unable to resize radial controls around launcher", it) }
-        overlayWidthPx = width
-        overlayHeightPx = height
-        val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
-        compactX = layout.x + (width - compactSize) / 2
-        compactY = layout.y + (height - compactSize) / 2
+        dragging = false
+        snapAfterCollapse = false
     }
 
     private fun safeBounds(): Rect {
@@ -699,43 +684,31 @@ class FloatingControlsController(
         return Rect(0, top, metrics.widthPixels, (metrics.heightPixels - bottom).coerceAtLeast(top + dp(48)))
     }
 
-    private fun clampPosition(layout: WindowManager.LayoutParams, width: Int, height: Int) {
-        val bounds = safeBounds()
-        val maxX = (bounds.right - width).coerceAtLeast(bounds.left)
-        val maxY = (bounds.bottom - height).coerceAtLeast(bounds.top)
-        layout.x = layout.x.coerceIn(bounds.left, maxX)
-        layout.y = layout.y.coerceIn(bounds.top, maxY)
-    }
-
-    private fun dp(value: Int): Int =
-        (value * appContext.resources.displayMetrics.density).roundToInt()
+    private fun dp(value: Int): Int = (value * appContext.resources.displayMetrics.density).roundToInt()
 
     private fun blendColor(from: Int, to: Int, fraction: Float): Int {
         val f = fraction.coerceIn(0f, 1f)
         fun channel(shift: Int): Int {
-            val start = (from shr shift) and 0xFF
-            val end = (to shr shift) and 0xFF
-            return (start + (end - start) * f).roundToInt()
+            val a = (from shr shift) and 0xFF
+            val b = (to shr shift) and 0xFF
+            return (a + (b - a) * f).roundToInt()
         }
-        return android.graphics.Color.argb(
-            channel(24), channel(16), channel(8), channel(0)
-        )
+        return android.graphics.Color.argb(channel(24), channel(16), channel(8), channel(0))
     }
 
     companion object {
         private const val TAG = "FloatingControls"
         private const val POSITION_PREFS = "floating_control_position"
-        private const val KEY_SNAP_LEFT = "snap_left"
-        private const val KEY_VERTICAL_FRACTION = "vertical_fraction"
-        private const val KEY_HORIZONTAL_FRACTION = "horizontal_fraction"
-        private const val COMPACT_WINDOW_SIZE_DP = 48
-        private const val LAUNCHER_SIZE_DP = 40
-        private const val EXPANDED_WINDOW_WIDTH_DP = 180
-        private const val EXPANDED_WINDOW_HEIGHT_DP = 196
-        private const val RECORDING_TOOLBAR_WIDTH_DP = 224
-        private const val RECORDING_TOOLBAR_HEIGHT_DP = 64
-        private const val MENU_COLLAPSE_DURATION_MS = FloatingMenuMotionPolicy.COLLAPSE_DURATION_MS
-        private const val COLLAPSE_FRAME_ALLOWANCE_MS = 40L
+        private const val KEY_DOCK_LEFT = "snap_left"
+        private const val KEY_X_FRACTION = "horizontal_fraction"
+        private const val KEY_Y_FRACTION = "vertical_fraction"
+        private const val COMPACT_SIZE_DP = 48
+        private const val LAUNCHER_SIZE_DP = 42
+        private const val RADIAL_FRAME_DP = 204
+        private const val RECORDING_WIDTH_DP = 210
+        private const val RECORDING_HEIGHT_DP = 48
+        private const val DOCK_DURATION_MS = 220L
+        private const val COLLAPSE_FRAME_ALLOWANCE_MS = 48L
         private const val COLOR_REMOVE_IDLE = 0xFF343438.toInt()
         private const val COLOR_REMOVE_ACTIVE = 0xFFE53935.toInt()
     }

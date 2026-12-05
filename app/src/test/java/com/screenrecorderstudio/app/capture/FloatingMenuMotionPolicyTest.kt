@@ -14,12 +14,12 @@ class FloatingMenuMotionPolicyTest {
 
         val halfway = FloatingMenuMotionPolicy.actionVisuals(0.5f)
         assertEquals(0.5f, halfway.offsetFraction, 0f)
-        assertEquals(0.775f, halfway.scale, 0.001f)
+        assertEquals(0.86f, halfway.scale, 0.001f)
         assertTrue(halfway.alpha < 0.5f)
 
         val closed = FloatingMenuMotionPolicy.actionVisuals(0f)
         assertEquals(0f, closed.offsetFraction, 0f)
-        assertEquals(0.55f, closed.scale, 0f)
+        assertEquals(0.72f, closed.scale, 0f)
         assertEquals(0f, closed.alpha, 0f)
     }
 

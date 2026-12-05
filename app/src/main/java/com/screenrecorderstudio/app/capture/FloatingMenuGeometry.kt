@@ -50,7 +50,7 @@ internal object FloatingMenuGeometry {
         require(bounds.right > bounds.left && bounds.bottom > bounds.top)
 
         // The Compose launcher is aligned to the same screen edge when compact
-        // and expanded. Anchor that actual 40dp surface, not the center of the
+        // and expanded. Anchor that actual 42dp surface, not the center of the
         // transparent 48dp host, or it shifts by 4dp when the host collapses.
         val preferredX = if (dockLeft) {
             compactX
