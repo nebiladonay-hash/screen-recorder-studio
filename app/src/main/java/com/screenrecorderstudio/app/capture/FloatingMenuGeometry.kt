@@ -35,6 +35,28 @@ internal object FloatingMenuGeometry {
         }
     }
 
+    /**
+     * Derives the collapsed host origin from the expanded frame itself.
+     * This keeps the same physical edge and launcher center through collapse,
+     * even when the expanded frame was clamped or its origin was adjusted.
+     */
+    fun collapsedOrigin(
+        expandedX: Int,
+        expandedY: Int,
+        expandedWidth: Int,
+        expandedHeight: Int,
+        compactSize: Int,
+        dockLeft: Boolean,
+        launcherOffsetY: Int
+    ): Pair<Int, Int> {
+        require(expandedWidth >= compactSize && expandedHeight >= compactSize)
+        require(compactSize > 0)
+        val x = if (dockLeft) expandedX else expandedX + expandedWidth - compactSize
+        val launcherCenterY = expandedY + expandedHeight / 2 + launcherOffsetY
+        val y = launcherCenterY - compactSize / 2
+        return x to y
+    }
+
     fun expandedFrame(
         compactX: Int,
         compactY: Int,
