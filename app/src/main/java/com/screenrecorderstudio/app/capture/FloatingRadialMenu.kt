@@ -59,6 +59,7 @@ fun FloatingRadialMenu(
     expanded: Boolean = false,
     launcherOffsetY: Int = 0,
     onExpandedChange: (Boolean) -> Unit = {},
+    onCollapseAnimationFinished: () -> Unit = {},
     paused: Boolean,
     elapsedMs: Long = 0L,
     microphoneAvailable: Boolean,
@@ -101,19 +102,12 @@ fun FloatingRadialMenu(
             FloatingMenuMotionPolicy.COLLAPSE_DURATION_MS.toInt(),
             easing = androidx.compose.animation.core.FastOutSlowInEasing
         ),
-        label = "floatingMenuProgress"
+        label = "floatingMenuProgress",
+        finishedListener = { value ->
+            if (value == 0f) onCollapseAnimationFinished()
+        }
     )
     val actionProgress = ((progress - 0.72f) / 0.28f).coerceIn(0f, 1f)
-    val launcherScale by animateFloatAsState(
-        targetValue = if (expanded) 1.06f else 0.94f,
-        animationSpec = tween(FloatingMenuMotionPolicy.COLLAPSE_DURATION_MS.toInt()),
-        label = "floatingLauncherScale"
-    )
-    val launcherAlpha by animateFloatAsState(
-        targetValue = if (expanded) 1f else 0.76f,
-        animationSpec = tween(FloatingMenuMotionPolicy.COLLAPSE_DURATION_MS.toInt()),
-        label = "floatingLauncherAlpha"
-    )
     val dragModifier = Modifier.pointerInput(Unit) {
         var remainderX = 0f
         var remainderY = 0f
@@ -148,11 +142,6 @@ fun FloatingRadialMenu(
                     .offset { IntOffset(0, launcherOffsetY) }
                     .width(toolbarWidth)
                     .height(toolbarHeight)
-                    .graphicsLayer {
-                        alpha = 0.76f + progress * 0.24f
-                        scaleX = 0.94f + progress * 0.06f
-                        scaleY = 0.94f + progress * 0.06f
-                    }
                     .then(dragModifier)
                     .semantics {
                         contentDescription = if (expanded) "Recording toolbar" else "Recording timer $timerLabel"
@@ -262,11 +251,6 @@ fun FloatingRadialMenu(
                 modifier = Modifier.align(edgeAlignment)
                     .offset { IntOffset(0, launcherOffsetY) }
                     .size(40.dp)
-                    .graphicsLayer {
-                        scaleX = launcherScale
-                        scaleY = launcherScale
-                        alpha = launcherAlpha
-                    }
                     .then(dragModifier)
                     .clickable { onExpandedChange(!expanded) }
                     .semantics {
