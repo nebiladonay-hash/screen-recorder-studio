@@ -145,10 +145,10 @@ fun FloatingRadialMenu(
                 if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, ActionSurface) {
                 onExpandedChange(false); if (paused) onResume() else onPause()
             }
-            RadialAction(56.dp, 0.dp, progress, "Stop and save recording", Icons.Filled.Stop, RecordRed) {
+            RadialAction(56.dp, 0.dp, progress, "Stop and save recording", Icons.Filled.Stop, RecordRed, bubbleAlpha = bubbleAlpha) {
                 onExpandedChange(false); onStop()
             }
-            RadialAction((-56).dp, 0.dp, progress, "Add recording marker", Icons.Filled.Flag, ActionSurface) {
+            RadialAction((-56).dp, 0.dp, progress, "Add recording marker", Icons.Filled.Flag, ActionSurface, bubbleAlpha = bubbleAlpha) {
                 onExpandedChange(false); onMarker()
             }
             if (microphoneAvailable) {
@@ -167,22 +167,22 @@ fun FloatingRadialMenu(
                     onExpandedChange(false); onInternalAudioToggle()
                 }
             }
-            RadialAction((-80).dp, (-80).dp, progress, "Draw on screen", Icons.Filled.Edit, DrawSurface) {
+            RadialAction((-80).dp, (-80).dp, progress, "Draw on screen", Icons.Filled.Edit, DrawSurface, bubbleAlpha = bubbleAlpha) {
                 onExpandedChange(false); onDrawScreen()
             }
-            RadialAction(80.dp, (-80).dp, progress, "Toggle facecam overlay", Icons.Filled.Videocam, ActionSurface) {
+            RadialAction(80.dp, (-80).dp, progress, "Toggle facecam overlay", Icons.Filled.Videocam, ActionSurface, bubbleAlpha = bubbleAlpha) {
                 onExpandedChange(false); onFacecamToggle()
             }
-            RadialAction(56.dp, 56.dp, progress, "Discard recording", Icons.Filled.Delete, RecordRed) {
+            RadialAction(56.dp, 56.dp, progress, "Discard recording", Icons.Filled.Delete, RecordRed, bubbleAlpha = bubbleAlpha) {
                 onExpandedChange(false); onDiscard()
             }
-            RadialAction(0.dp, 82.dp, progress, "Hide floating controls", Icons.Filled.VisibilityOff, ActionSurface) {
+            RadialAction(0.dp, 82.dp, progress, "Hide floating controls", Icons.Filled.VisibilityOff, ActionSurface, bubbleAlpha = bubbleAlpha) {
                 onExpandedChange(false); onDismiss()
             }
-            RadialAction((-56).dp, 56.dp, progress, "Open recording library", Icons.Filled.VideoLibrary, ActionSurface) {
+            RadialAction((-56).dp, 56.dp, progress, "Open recording library", Icons.Filled.VideoLibrary, ActionSurface, bubbleAlpha = bubbleAlpha) {
                 onExpandedChange(false); onOpenLibrary()
             }
-            RadialAction(0.dp, 112.dp, progress, "Take screenshot", Icons.Filled.CameraAlt, ActionSurface) {
+            RadialAction(0.dp, 112.dp, progress, "Take screenshot", Icons.Filled.CameraAlt, ActionSurface, bubbleAlpha = bubbleAlpha) {
                 onExpandedChange(false); onScreenshot()
             }
         } else {
