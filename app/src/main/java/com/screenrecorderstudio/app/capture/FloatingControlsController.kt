@@ -116,7 +116,7 @@ class FloatingControlsController(
     private var snapAfterCollapse = false
     private var dragging = false
 
-    private var paused by mutableStateOf(false)
+    private var pausedState by mutableStateOf(false)
     private var elapsedMsState by mutableStateOf(initialElapsedMs.coerceAtLeast(0L))
     private var microphoneMutedState by mutableStateOf(false)
     private var internalAudioMutedState by mutableStateOf(false)
@@ -181,7 +181,7 @@ class FloatingControlsController(
                 FloatingRadialMenu(
                     recording = recording,
                     dockLeft = dockLeft,
-                    paused = paused,
+                    paused = pausedState,
                     elapsedMs = elapsedMsState,
                     microphoneAvailable = microphoneAvailable,
                     microphoneMuted = microphoneMutedState,
@@ -267,7 +267,7 @@ class FloatingControlsController(
     }
 
     fun isVisible(): Boolean = overlay?.isAttachedToWindow == true
-    fun setPaused(value: Boolean) { paused = value }
+    fun setPaused(value: Boolean) { pausedState = value }
     fun setElapsedMs(value: Long) { elapsedMsState = value.coerceAtLeast(0L) }
     fun setMicrophoneMuted(value: Boolean) { microphoneMutedState = value }
     fun setInternalAudioMuted(value: Boolean) { internalAudioMutedState = value }
