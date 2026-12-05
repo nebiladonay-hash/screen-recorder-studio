@@ -74,7 +74,7 @@ class ScreenDrawingOverlayController(
         addAction("Undo") { drawingView.undo() }
         addEraserAction()
         addAction("Clear") { drawingView.clear() }
-        addAction("Done") { setDrawingEnabled(false) }
+        addAction("Done") { hide() }
     }
 
     fun show(): Boolean {
@@ -111,30 +111,29 @@ class ScreenDrawingOverlayController(
     }
 
     fun toggleDrawingMode() {
-        if (!attached) {
+        if (attached && drawingEnabled) {
+            // Do not leave a full-display, non-touchable application overlay
+            // above the user's apps after drawing is finished.
+            hide()
+        } else if (!attached) {
             show()
-            return
+        } else {
+            setDrawingEnabled(true)
         }
-        setDrawingEnabled(!drawingEnabled)
     }
 
     fun setDrawingEnabled(enabled: Boolean) {
-        if (!attached || drawingEnabled == enabled) return
-        drawingEnabled = enabled
-        toolbar.visibility = if (enabled) View.VISIBLE else View.GONE
-        val params = layoutParams ?: return
-        if (enabled) {
-            params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-            params.alpha = 1f
-        } else {
-            // Android 12 blocks touch pass-through through opaque, non-touchable
-            // application overlays. Keep annotations visible but below its 0.8
-            // obscuring-opacity threshold while the drawing surface is inactive.
-            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-            params.alpha = 0.75f
+        if (!enabled) {
+            hide()
+            return
         }
+        if (!attached || drawingEnabled) return
+        drawingEnabled = true
+        toolbar.visibility = View.VISIBLE
+        val params = layoutParams ?: return
+        params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
         runCatching { windowManager.updateViewLayout(root, params) }
-            .onFailure { onError("Unable to change drawing mode: ${it.message ?: it.javaClass.simpleName}") }
+            .onFailure { onError("Unable to enable drawing: ${it.message ?: it.javaClass.simpleName}") }
     }
 
     fun hide() {
