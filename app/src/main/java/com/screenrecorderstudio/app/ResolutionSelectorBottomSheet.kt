@@ -68,11 +68,11 @@ internal fun ResolutionSelectorBottomSheet(
                     AccessBadge(rewarded = true)
                 }
             }
-            ResolutionOption("Auto", "Adaptive HD · balanced detail and storage use", "auto", selectedMode, false, onSelect)
+            ResolutionOption("Auto", entitlementSubtitle("Adaptive HD · balanced detail and storage use", "auto", frameRate), "auto", selectedMode, CaptureQualityPolicy.requiresHighQualityReward("auto", frameRate), onSelect)
             if (include480p) {
-                ResolutionOption("480p", "Smaller files and lower storage use", "480", selectedMode, false, onSelect)
+                ResolutionOption("480p", entitlementSubtitle("Smaller files and lower storage use", "480", frameRate), "480", selectedMode, CaptureQualityPolicy.requiresHighQualityReward("480", frameRate), onSelect)
             }
-            ResolutionOption("720p", "HD · smaller files and lower storage use", "720", selectedMode, false, onSelect)
+            ResolutionOption("720p", entitlementSubtitle("HD · smaller files and lower storage use", "720", frameRate), "720", selectedMode, CaptureQualityPolicy.requiresHighQualityReward("720", frameRate), onSelect)
             androidx.compose.material3.HorizontalDivider(
                 modifier = Modifier.padding(vertical = 8.dp),
                 color = MaterialTheme.colorScheme.outlineVariant
@@ -124,7 +124,6 @@ private fun ResolutionOption(
                     contentDescription = "Selected",
                     tint = MaterialTheme.colorScheme.primary
                 )
-                premium && enabled -> Spacer(Modifier.size(24.dp))
                 else -> Spacer(Modifier.size(24.dp))
             }
         }
