@@ -343,6 +343,11 @@ class FloatingControlsController(
     private fun scheduleRecordingBubbleDim() {
         bubbleDimRunnable?.let { window?.removeCallbacks(it) }
         bubbleDimRunnable = null
+        if (recording) {
+            bubbleDimmedState = false
+            return
+        }
+        bubbleDimRunnable = null
         val current = window ?: return
         val dim = Runnable {
             bubbleDimRunnable = null
@@ -386,7 +391,48 @@ class FloatingControlsController(
     }
 
     private fun finishCollapseAnimation() {
-        if (!menuExpandedState) snapToNearestEdge()
+        if (!menuExpandedState) settleAfterCollapse()
+    }
+
+    /**
+     * A menu collapse must not run the drag-release docking animation. The
+     * expanded host is larger than the launcher, so docking that host moves
+     * the launcher across the screen before it is resized back to compact.
+     * Keep the launcher where it was and allow only a subtle 10dp settle.
+     */
+    private fun settleAfterCollapse() {
+        val current = window ?: return
+        val layout = params ?: return
+        if (!current.isAttachedToWindow || menuExpandedState) return
+        snapAnimator?.cancel()
+        val target = FloatingDockPolicy.target(
+            layout.x, layout.y,
+            overlayWidthPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP),
+            overlayHeightPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP),
+            safeBounds().left, safeBounds().top, safeBounds().right, safeBounds().bottom
+        )
+        val maxSettle = dp(10)
+        val dx = (target.x - layout.x).coerceIn(-maxSettle, maxSettle)
+        val dy = (target.y - layout.y).coerceIn(-maxSettle, maxSettle)
+        if (dx == 0 && dy == 0) return
+        val startX = layout.x
+        val startY = layout.y
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 180L
+            interpolator = DecelerateInterpolator(1.4f)
+            addUpdateListener { animation ->
+                if (window !== current || !current.isAttachedToWindow || menuExpandedState) {
+                    cancel()
+                    return@addUpdateListener
+                }
+                val fraction = animation.animatedValue as Float
+                layout.x = startX + (dx * fraction).roundToInt()
+                layout.y = startY + (dy * fraction).roundToInt()
+                runCatching { windowManager.updateViewLayout(current, layout) }
+            }
+        }
+        snapAnimator = animator
+        animator.start()
     }
 
     private fun setBackgroundDimmed(@Suppress("UNUSED_PARAMETER") dimmed: Boolean, updateWindow: Boolean = true) {
@@ -653,14 +699,17 @@ class FloatingControlsController(
         val oldWidth = overlayWidthPx
         val oldHeight = overlayHeightPx
         if (oldWidth > 0 && oldHeight > 0 && (oldWidth != width || oldHeight != height)) {
-            // Resize symmetrically around the existing launcher center. Do not
-            // clamp the expanded host: clamping changes the center and makes the
-            // launcher jump toward the middle when the action fan opens or closes.
+            // Keep the launcher center fixed while explicitly resizing the
+            // application-overlay window. WRAP_CONTENT can otherwise leave the
+            // WM frame and Compose's measured frame out of sync for a frame,
+            // producing a visible jump when the fan first opens.
             layout.x -= (width - oldWidth) / 2
             layout.y -= (height - oldHeight) / 2
-            runCatching { windowManager.updateViewLayout(current, layout) }
-                .onFailure { Log.w(TAG, "Unable to resize radial controls around launcher", it) }
         }
+        layout.width = width
+        layout.height = height
+        runCatching { windowManager.updateViewLayout(current, layout) }
+            .onFailure { Log.w(TAG, "Unable to resize radial controls around launcher", it) }
         overlayWidthPx = width
         overlayHeightPx = height
         val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
