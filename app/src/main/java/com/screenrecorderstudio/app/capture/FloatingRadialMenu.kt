@@ -101,6 +101,9 @@ fun FloatingRadialMenu(
     val actionOffsets = FloatingMenuGeometry.radialActionOffsets(72f, dockLeft)
     val launcherAlignment = if (dockLeft) Alignment.CenterStart else Alignment.CenterEnd
     val launcherOffsetX = if (dockLeft) 3.dp else (-3).dp
+    // Action surfaces are 36dp versus the 42dp launcher, so compensate by
+    // half their 6dp size difference to keep every action centered on it.
+    val actionAnchorOffsetX = if (dockLeft) 6.dp else (-6).dp
     // Controller geometry is calculated in physical pixels; convert it once here.
     val launcherOffsetYDp = with(LocalDensity.current) { launcherOffsetY.toDp() }
     val elapsedSeconds = elapsedMs.coerceAtLeast(0L) / 1_000L
@@ -195,21 +198,21 @@ fun FloatingRadialMenu(
                 }
             }
         } else {
-            RadialAction(actionOffsets[0].x.dp, actionOffsets[0].y.dp, progress, launcherAlignment, launcherOffsetX, launcherOffsetYDp,
+            RadialAction(actionOffsets[0].x.dp, actionOffsets[0].y.dp, progress, launcherAlignment, actionAnchorOffsetX, launcherOffsetYDp,
                 "Start screen recording", Icons.Filled.Circle, RecordRed, bubbleAlpha = bubbleAlpha) {
                 onExpandedChange(false); onStartRecordingWithDelay(0)
             }
-            RadialAction(actionOffsets[1].x.dp, actionOffsets[1].y.dp, progress, launcherAlignment, launcherOffsetX, launcherOffsetYDp,
+            RadialAction(actionOffsets[1].x.dp, actionOffsets[1].y.dp, progress, launcherAlignment, actionAnchorOffsetX, launcherOffsetYDp,
                 if (microphoneMuted) "Turn microphone on" else "Turn microphone off",
                 if (microphoneMuted) Icons.Filled.MicOff else Icons.Filled.Mic, ActionSurface, bubbleAlpha = bubbleAlpha) {
                 onExpandedChange(false); onMicrophoneToggle()
             }
-            RadialAction(actionOffsets[2].x.dp, actionOffsets[2].y.dp, progress, launcherAlignment, launcherOffsetX, launcherOffsetYDp,
+            RadialAction(actionOffsets[2].x.dp, actionOffsets[2].y.dp, progress, launcherAlignment, actionAnchorOffsetX, launcherOffsetYDp,
                 if (facecamEnabled) "Turn facecam off" else "Choose facecam shape",
                 Icons.Filled.Videocam, ActionSurface, bubbleAlpha = bubbleAlpha) {
                 onExpandedChange(false); onFacecamToggle()
             }
-            RadialAction(actionOffsets[3].x.dp, actionOffsets[3].y.dp, progress, launcherAlignment, launcherOffsetX, launcherOffsetYDp,
+            RadialAction(actionOffsets[3].x.dp, actionOffsets[3].y.dp, progress, launcherAlignment, actionAnchorOffsetX, launcherOffsetYDp,
                 "Open settings", Icons.Filled.Settings, ActionSurface, bubbleAlpha = bubbleAlpha) {
                 onExpandedChange(false); onOpenSettings()
             }
