@@ -61,7 +61,7 @@ internal object CaptureQualityPolicy {
         else setOf("auto", "480", "720", "1080", "2k")
 
     fun requiresHighQualityReward(qualityMode: String, frameRate: Int): Boolean =
-        qualityMode == "4k" || normalizeFrameRate(frameRate) == 60
+        qualityMode == "2k" || qualityMode == "4k" || normalizeFrameRate(frameRate) == 60
 
     fun canStartFromOverlay(
         qualityMode: String,
