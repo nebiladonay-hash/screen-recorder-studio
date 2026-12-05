@@ -116,9 +116,9 @@ class CapturePermissionActivity : Activity() {
         val dialog = AlertDialog.Builder(this)
             .setTitle("Before you record")
             .setMessage(
-                "Screen recording may capture private information, conversations, and copyrighted material.\\n\\n" +
-                    "Only record people when you have the consent required by applicable law. Some jurisdictions require every participant's consent before recording conversations.\\n\\n" +
-                    "You are responsible for having permission to record, use, and distribute the content you capture. Protected content may not be recordable.\\n\\n" +
+                "Screen recording may capture private information, conversations, and copyrighted material.\n\n" +
+                    "Only record people when you have the consent required by applicable law. Some jurisdictions require every participant's consent before recording conversations.\n\n" +
+                    "You are responsible for having permission to record, use, and distribute the content you capture. Protected content may not be recordable.\n\n" +
                     "By choosing I Agree, you also accept the Terms of Use. Read them before continuing if you need the full conditions."
             )
             .setPositiveButton("I Agree") { _, _ ->
