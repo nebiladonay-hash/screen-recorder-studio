@@ -622,8 +622,6 @@ class FloatingControlsController(
     }
 
     private fun safeBounds(): Rect {
-
-    private fun safeBounds(): Rect {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val metrics = windowManager.maximumWindowMetrics
             val insets = metrics.windowInsets.getInsets(
