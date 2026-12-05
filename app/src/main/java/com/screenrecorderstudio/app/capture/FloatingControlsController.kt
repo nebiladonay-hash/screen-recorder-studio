@@ -196,8 +196,11 @@ class FloatingControlsController(
                 )
             }
             setOnTouchListener { _, event ->
-                if (recording && event.actionMasked == MotionEvent.ACTION_DOWN) {
-                    revealRecordingBubble()
+                if (recording) {
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> revealRecordingBubble()
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> scheduleRecordingBubbleDim()
+                    }
                 }
                 false
             }
@@ -342,7 +345,7 @@ class FloatingControlsController(
     private fun scheduleRecordingBubbleDim() {
         bubbleDimRunnable?.let { window?.removeCallbacks(it) }
         bubbleDimRunnable = null
-        if (!recording || menuExpandedState) return
+        if (!recording) return
         val current = window ?: return
         val dim = Runnable {
             bubbleDimRunnable = null
@@ -402,6 +405,7 @@ class FloatingControlsController(
             applyFrame(frame.x, frame.y, frame.width, frame.height)
             launcherOffsetYState = frame.launcherOffsetY
             menuExpandedState = true
+            scheduleRecordingBubbleDim()
         } else if (menuExpandedState) {
             bubbleDimRunnable?.let { current.removeCallbacks(it) }
             bubbleDimRunnable = null

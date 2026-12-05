@@ -109,8 +109,8 @@ fun FloatingRadialMenu(
         }
     )
     val actionProgress = ((progress - 0.72f) / 0.28f).coerceIn(0f, 1f)
-    val compactBubbleAlpha by animateFloatAsState(
-        targetValue = if (recording && !expanded && bubbleDimmed) {
+    val bubbleSurfaceAlpha by animateFloatAsState(
+        targetValue = if (recording && bubbleDimmed) {
             FloatingMenuMotionPolicy.BUBBLE_IDLE_ALPHA
         } else {
             1f
@@ -152,7 +152,7 @@ fun FloatingRadialMenu(
                     .offset { IntOffset(0, launcherOffsetY) }
                     .width(toolbarWidth)
                     .height(toolbarHeight)
-                    .graphicsLayer { alpha = if (progress < 0.01f) compactBubbleAlpha else 1f }
+                    .graphicsLayer { alpha = bubbleSurfaceAlpha }
                     .then(dragModifier)
                     .semantics {
                         contentDescription = if (expanded) "Recording toolbar" else "Recording timer $timerLabel"
