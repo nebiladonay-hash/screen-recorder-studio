@@ -103,6 +103,7 @@ fun FloatingRadialMenu(
         ),
         label = "floatingMenuProgress"
     )
+    val actionProgress = ((progress - 0.72f) / 0.28f).coerceIn(0f, 1f)
     val launcherScale by animateFloatAsState(
         targetValue = if (expanded) 1.06f else 0.94f,
         animationSpec = tween(FloatingMenuMotionPolicy.COLLAPSE_DURATION_MS.toInt()),
@@ -198,35 +199,40 @@ fun FloatingRadialMenu(
                         textAlign = TextAlign.Center,
                         maxLines = 1
                     )
-                    Row(
-                        modifier = Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        ToolbarAction(
-                            icon = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                            description = if (paused) "Resume recording" else "Pause recording",
-                            tint = Color.White,
-                            progress = progress,
-                            onClick = if (paused) onResume else onPause
-                        )
-                        ToolbarAction(
-                            icon = Icons.Filled.Edit,
-                            description = "Draw on screen",
-                            tint = Color(0xFFFFB4AB),
-                            background = DrawSurface,
-                            progress = progress,
-                            onClick = onDrawScreen
-                        )
-                        ToolbarAction(
-                            icon = Icons.Filled.Close,
-                            description = "Stop recording",
-                            tint = RecordRed,
-                            progress = progress,
-                            onClick = onStop
-                        )
-                    }
                 }
+            }
+            Row(
+                modifier = Modifier.align(edgeAlignment)
+                    .offset(y = 6.dp)
+                    .offset { IntOffset(0, launcherOffsetY) }
+                    .width(160.dp + 64.dp * actionProgress)
+                    .height(48.dp)
+                    .padding(start = 8.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                ToolbarAction(
+                    icon = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                    description = if (paused) "Resume recording" else "Pause recording",
+                    tint = Color.White,
+                    progress = actionProgress,
+                    onClick = if (paused) onResume else onPause
+                )
+                ToolbarAction(
+                    icon = Icons.Filled.Edit,
+                    description = "Draw on screen",
+                    tint = Color(0xFFFFB4AB),
+                    background = DrawSurface,
+                    progress = actionProgress,
+                    onClick = onDrawScreen
+                )
+                ToolbarAction(
+                    icon = Icons.Filled.Close,
+                    description = "Stop recording",
+                    tint = RecordRed,
+                    progress = actionProgress,
+                    onClick = onStop
+                )
             }
         }
     } else {
@@ -290,7 +296,7 @@ private fun ToolbarAction(
     onClick: () -> Unit
 ) {
     Box(
-        modifier = Modifier.width(48.dp * progress).height(48.dp),
+        modifier = Modifier.size(48.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
