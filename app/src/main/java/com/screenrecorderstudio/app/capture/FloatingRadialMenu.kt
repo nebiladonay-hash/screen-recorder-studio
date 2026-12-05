@@ -204,21 +204,20 @@ fun FloatingRadialMenu(
         }
         Surface(
             modifier = Modifier.size(42.dp)
-                .graphicsLayer { alpha = bubbleAlpha }
                 .then(dragModifier)
                 .clickable { onExpandedChange(!expanded) }
                 .semantics { contentDescription = if (expanded) "Close floating controls" else "Open floating controls" },
             shape = CircleShape,
-            color = if (recording) MenuSurface else RecordRed,
-            shadowElevation = if (bubbleDimmed) 2.dp else 10.dp,
+            color = (if (recording) MenuSurface else RecordRed).copy(alpha = bubbleAlpha),
+            shadowElevation = 0.dp,
             tonalElevation = 0.dp
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (recording && !expanded) {
-                    Text(timerLabel, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(timerLabel, color = Color.White.copy(alpha = bubbleAlpha), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 } else {
                     Icon(if (expanded) Icons.Filled.Close else Icons.Filled.Videocam,
-                        contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        contentDescription = null, tint = Color.White.copy(alpha = bubbleAlpha), modifier = Modifier.size(20.dp))
                 }
             }
         }
