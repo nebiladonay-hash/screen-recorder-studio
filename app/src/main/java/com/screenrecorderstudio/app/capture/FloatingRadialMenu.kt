@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
@@ -134,8 +136,8 @@ fun FloatingRadialMenu(
     // Keep the expanded host alive until the fan has fully converged. Shrinking it
     // at the start of collapse moves the launcher while its actions are still animating.
     val fanVisible = expanded || progress > 0f
-    val windowWidth = if (fanVisible) if (recording) 286.dp else 204.dp else 48.dp
-    val windowHeight = if (fanVisible) if (recording) 64.dp else 204.dp else 48.dp
+    val windowWidth = if (fanVisible) if (recording) 236.dp else 204.dp else 48.dp
+    val windowHeight = if (fanVisible) if (recording) 54.dp else 204.dp else 48.dp
     Box(
         modifier = Modifier.size(width = windowWidth, height = windowHeight)
             .onSizeChanged { onWindowSizeChanged(it.width, it.height) },
@@ -145,7 +147,7 @@ fun FloatingRadialMenu(
             if (expanded || progress > 0f) {
                 Surface(
                     modifier = Modifier
-                        .size(width = 278.dp, height = 58.dp)
+                        .size(width = 228.dp, height = 48.dp)
                         .then(dragModifier),
                     shape = RoundedCornerShape(30.dp),
                     color = MenuSurface,
@@ -153,15 +155,16 @@ fun FloatingRadialMenu(
                     tonalElevation = 0.dp
                 ) {
                     Row(
-                        modifier = Modifier,
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             timerLabel,
                             color = Color.White,
-                            fontSize = 10.sp,
+                            fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.width(42.dp)
+                            modifier = Modifier.width(30.dp)
                         )
                         PillAction(Icons.Filled.Pause.takeIf { !paused } ?: Icons.Filled.PlayArrow,
                             if (paused) "Resume recording" else "Pause recording") {
@@ -238,7 +241,7 @@ private fun PillAction(
 ) {
     Surface(
         modifier = Modifier
-            .size(42.dp)
+            .size(34.dp)
             .clickable(onClick = onClick)
             .semantics { contentDescription = description },
         shape = CircleShape,
@@ -247,7 +250,7 @@ private fun PillAction(
         tonalElevation = 0.dp
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
         }
     }
 }
