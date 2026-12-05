@@ -391,48 +391,9 @@ class FloatingControlsController(
     }
 
     private fun finishCollapseAnimation() {
-        if (!menuExpandedState) settleAfterCollapse()
-    }
-
-    /**
-     * A menu collapse must not run the drag-release docking animation. The
-     * expanded host is larger than the launcher, so docking that host moves
-     * the launcher across the screen before it is resized back to compact.
-     * Keep the launcher where it was and allow only a subtle 10dp settle.
-     */
-    private fun settleAfterCollapse() {
-        val current = window ?: return
-        val layout = params ?: return
-        if (!current.isAttachedToWindow || menuExpandedState) return
-        snapAnimator?.cancel()
-        val target = FloatingDockPolicy.target(
-            layout.x, layout.y,
-            overlayWidthPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP),
-            overlayHeightPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP),
-            safeBounds().left, safeBounds().top, safeBounds().right, safeBounds().bottom
-        )
-        val maxSettle = dp(10)
-        val dx = (target.x - layout.x).coerceIn(-maxSettle, maxSettle)
-        val dy = (target.y - layout.y).coerceIn(-maxSettle, maxSettle)
-        if (dx == 0 && dy == 0) return
-        val startX = layout.x
-        val startY = layout.y
-        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 180L
-            interpolator = DecelerateInterpolator(1.4f)
-            addUpdateListener { animation ->
-                if (window !== current || !current.isAttachedToWindow || menuExpandedState) {
-                    cancel()
-                    return@addUpdateListener
-                }
-                val fraction = animation.animatedValue as Float
-                layout.x = startX + (dx * fraction).roundToInt()
-                layout.y = startY + (dy * fraction).roundToInt()
-                runCatching { windowManager.updateViewLayout(current, layout) }
-            }
-        }
-        snapAnimator = animator
-        animator.start()
+        // Closing the toolbar must not reposition the launcher. Its screen
+        // anchor is preserved by resizeAroundCenter(); edge docking is reserved
+        // exclusively for an intentional drag release.
     }
 
     private fun setBackgroundDimmed(@Suppress("UNUSED_PARAMETER") dimmed: Boolean, updateWindow: Boolean = true) {
