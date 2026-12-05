@@ -230,7 +230,6 @@ private fun BoxScope.RadialAction(
     offsetX: Dp,
     offsetY: Dp,
     progress: Float,
-    bubbleAlpha: Float = 1f,
     description: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     background: Color,
