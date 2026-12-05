@@ -140,6 +140,7 @@ fun FloatingRadialMenu(
     ) {
         if (recording) {
             RadialAction(0.dp, (-56).dp, progress,
+                bubbleAlpha = bubbleAlpha,
                 if (paused) "Resume recording" else "Pause recording",
                 if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, ActionSurface) {
                 onExpandedChange(false); if (paused) onResume() else onPause()
@@ -152,6 +153,7 @@ fun FloatingRadialMenu(
             }
             if (microphoneAvailable) {
                 RadialAction((-56).dp, (-56).dp, progress,
+                bubbleAlpha = bubbleAlpha,
                     if (microphoneMuted) "Unmute microphone" else "Mute microphone",
                     if (microphoneMuted) Icons.Filled.MicOff else Icons.Filled.Mic, ActionSurface) {
                     onExpandedChange(false); onMicrophoneToggle()
@@ -159,6 +161,7 @@ fun FloatingRadialMenu(
             }
             if (internalAudioAvailable) {
                 RadialAction(56.dp, (-56).dp, progress,
+                bubbleAlpha = bubbleAlpha,
                     if (internalAudioMuted) "Unmute app audio" else "Mute app audio",
                     if (internalAudioMuted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp, ActionSurface) {
                     onExpandedChange(false); onInternalAudioToggle()
@@ -184,20 +187,24 @@ fun FloatingRadialMenu(
             }
         } else {
             RadialAction(actionOffsets[0].x.dp, actionOffsets[0].y.dp, progress,
+                bubbleAlpha = bubbleAlpha,
                 "Start screen recording", Icons.Filled.Circle, RecordRed) {
                 onExpandedChange(false); onStartRecordingWithDelay(0)
             }
             RadialAction(actionOffsets[1].x.dp, actionOffsets[1].y.dp, progress,
+                bubbleAlpha = bubbleAlpha,
                 if (microphoneMuted) "Turn microphone on" else "Turn microphone off",
                 if (microphoneMuted) Icons.Filled.MicOff else Icons.Filled.Mic, ActionSurface) {
                 onExpandedChange(false); onMicrophoneToggle()
             }
             RadialAction(actionOffsets[2].x.dp, actionOffsets[2].y.dp, progress,
+                bubbleAlpha = bubbleAlpha,
                 if (facecamEnabled) "Turn facecam off" else "Choose facecam shape",
                 Icons.Filled.Videocam, ActionSurface) {
                 onExpandedChange(false); onFacecamToggle()
             }
             RadialAction(actionOffsets[3].x.dp, actionOffsets[3].y.dp, progress,
+                bubbleAlpha = bubbleAlpha,
                 "Open settings", Icons.Filled.Settings, ActionSurface) {
                 onExpandedChange(false); onOpenSettings()
             }
@@ -230,6 +237,7 @@ private fun BoxScope.RadialAction(
     offsetX: Dp,
     offsetY: Dp,
     progress: Float,
+    bubbleAlpha: Float = 1f,
     description: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     background: Color,
@@ -240,7 +248,7 @@ private fun BoxScope.RadialAction(
     Surface(
         modifier = Modifier.align(Alignment.Center)
             .offset(x = offsetX * visual.offsetFraction, y = offsetY * visual.offsetFraction)
-            .graphicsLayer { alpha = visual.alpha; scaleX = visual.scale; scaleY = visual.scale }
+            .graphicsLayer { alpha = visual.alpha * bubbleAlpha; scaleX = visual.scale; scaleY = visual.scale }
             .size(36.dp)
             .clickable(enabled = enabled && progress > 0.92f, onClick = onClick)
             .semantics { contentDescription = description },
