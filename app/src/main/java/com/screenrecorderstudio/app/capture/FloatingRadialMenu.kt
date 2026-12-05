@@ -132,6 +132,7 @@ fun FloatingRadialMenu(
     val windowHeight = if (!expanded) 48.dp else if (recording) 272.dp else 224.dp
     Box(
         modifier = Modifier.size(width = windowWidth, height = windowHeight)
+            .graphicsLayer { alpha = bubbleAlpha }
             .onSizeChanged { onWindowSizeChanged(it.width, it.height) },
         contentAlignment = Alignment.Center
     ) {
@@ -201,7 +202,6 @@ fun FloatingRadialMenu(
         }
         Surface(
             modifier = Modifier.size(48.dp)
-                .graphicsLayer { alpha = bubbleAlpha }
                 .then(dragModifier)
                 .clickable { onExpandedChange(!expanded) }
                 .semantics { contentDescription = if (expanded) "Close floating controls" else "Open floating controls" },
