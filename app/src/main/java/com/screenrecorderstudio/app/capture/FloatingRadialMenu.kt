@@ -7,7 +7,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -187,7 +186,7 @@ fun FloatingRadialMenu(
                     }
                 }
             }
-        }
+        } else {
             RadialAction(actionOffsets[0].x.dp, actionOffsets[0].y.dp, progress,
                 "Start screen recording", Icons.Filled.Circle, RecordRed, bubbleAlpha = bubbleAlpha) {
                 onExpandedChange(false); onStartRecordingWithDelay(0)
