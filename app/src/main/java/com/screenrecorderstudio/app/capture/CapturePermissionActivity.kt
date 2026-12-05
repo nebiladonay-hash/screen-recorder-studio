@@ -128,7 +128,9 @@ class CapturePermissionActivity : Activity() {
                     .putInt("terms_of_use_accepted_version", 1)
                     .apply()
                 setWindowNonInteractive()
-                prepareCaptureFlow()
+                window?.decorView?.post {
+                    if (!isFinishing && !flowCompleted) prepareCaptureFlow()
+                }
             }
             .setNegativeButton("Not now") { _, _ -> cancelAndFinish() }
             .setNeutralButton("Read Terms", null)

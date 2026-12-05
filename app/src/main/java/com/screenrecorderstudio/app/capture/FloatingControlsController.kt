@@ -323,8 +323,7 @@ class FloatingControlsController(
     }
 
     private fun startDrag() {
-        // Commit an in-flight edge docking animation before the drag takes ownership
-        // of the compact coordinates.
+        // Stop edge docking at its current coordinates before the drag takes ownership.
         cancelPendingSnapAtCurrentPosition()
         val current = window
         current?.removeCallbacks(collapseFinalizer)
@@ -351,8 +350,8 @@ class FloatingControlsController(
 
         if (expand) {
             current.removeCallbacks(collapseFinalizer)
-            // A tap can arrive before the 240 ms edge snap finishes. Complete that
-            // snap first so expansion never starts from an intermediate coordinate.
+            // If the user taps during edge docking, preserve the current position
+            // instead of forcing a jump to the snap endpoint before expanding.
             cancelPendingSnapAtCurrentPosition()
             if (!recording) setBackgroundDimmed(true, updateWindow = false)
             val safe = safeBounds()
