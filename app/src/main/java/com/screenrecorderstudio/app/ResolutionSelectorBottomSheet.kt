@@ -5,6 +5,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -63,7 +65,7 @@ internal fun ResolutionSelectorBottomSheet(
                     fontWeight = FontWeight.SemiBold
                 )
                 if (CaptureQualityPolicy.requiresHighQualityReward(selectedMode, frameRate)) {
-                    PremiumBadge()
+                    AccessBadge(rewarded = true)
                 }
             }
             ResolutionOption("Auto", "Adaptive HD · balanced detail and storage use", "auto", selectedMode, false, onSelect)
@@ -75,9 +77,9 @@ internal fun ResolutionSelectorBottomSheet(
                 modifier = Modifier.padding(vertical = 8.dp),
                 color = MaterialTheme.colorScheme.outlineVariant
             )
-            ResolutionOption("1080p", "Full HD · 2.25× the pixel detail of 720p", "1080", selectedMode, true, onSelect)
-            ResolutionOption("2K", "QHD · 1.8× the pixels of Full HD · may upscale, so source detail is unchanged", "2k", selectedMode, true, onSelect)
-            ResolutionOption("4K", if (canSelect4k) "UHD · 2.25× the pixel count of QHD · unlock with a short video" else "Unavailable: this device needs at least 8 GB RAM and sufficient thermal headroom", "4k", selectedMode, true, onSelect, enabled = canSelect4k)
+            ResolutionOption("1080p", entitlementSubtitle("Full HD · 2.25× the pixel detail of 720p", "1080", frameRate), "1080", selectedMode, CaptureQualityPolicy.requiresHighQualityReward("1080", frameRate), onSelect)
+            ResolutionOption("2K", entitlementSubtitle("QHD · 1.8× the pixels of Full HD · may upscale, so source detail is unchanged", "2k", frameRate), "2k", selectedMode, CaptureQualityPolicy.requiresHighQualityReward("2k", frameRate), onSelect)
+            ResolutionOption("4K", if (canSelect4k) entitlementSubtitle("UHD · 2.25× the pixel count of QHD", "4k", frameRate) else "Unavailable: this device needs at least 8 GB RAM and sufficient thermal headroom", "4k", selectedMode, canSelect4k && CaptureQualityPolicy.requiresHighQualityReward("4k", frameRate), onSelect, enabled = canSelect4k)
             Spacer(Modifier.size(8.dp))
         }
     }
@@ -89,7 +91,7 @@ private fun ResolutionOption(
     subtitle: String,
     mode: String,
     selectedMode: String,
-    premium: Boolean,
+    requiresReward: Boolean,
     onSelect: (String) -> Unit,
     enabled: Boolean = true
 ) {
@@ -107,7 +109,7 @@ private fun ResolutionOption(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                if (premium) PremiumBadge()
+                if (enabled) AccessBadge(rewarded = requiresReward)
             }
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -127,4 +129,27 @@ private fun ResolutionOption(
             }
         }
     }
+}
+
+
+private fun entitlementSubtitle(base: String, mode: String, frameRate: Int): String {
+    val normalizedFrameRate = CaptureQualityPolicy.normalizeFrameRate(frameRate)
+    return if (CaptureQualityPolicy.requiresHighQualityReward(mode, normalizedFrameRate)) {
+        "$base · Watch an optional ad to unlock for this recording session"
+    } else {
+        "$base · Free at ${normalizedFrameRate} fps"
+    }
+}
+
+@Composable
+private fun AccessBadge(rewarded: Boolean) {
+    val backgroundColor = if (rewarded) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+    val contentColor = if (rewarded) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    Text(
+        text = if (rewarded) "AD UNLOCK" else "FREE",
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(backgroundColor).padding(horizontal = 8.dp, vertical = 4.dp),
+        color = contentColor,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold
+    )
 }
