@@ -606,11 +606,11 @@ class FloatingControlsController(
         val oldWidth = overlayWidthPx
         val oldHeight = overlayHeightPx
         if (oldWidth > 0 && oldHeight > 0 && (oldWidth != width || oldHeight != height)) {
-            val bounds = safeBounds()
-            layout.x = (layout.x - (width - oldWidth) / 2)
-                .coerceIn(bounds.left, (bounds.right - width).coerceAtLeast(bounds.left))
-            layout.y = (layout.y - (height - oldHeight) / 2)
-                .coerceIn(bounds.top, (bounds.bottom - height).coerceAtLeast(bounds.top))
+            // Resize symmetrically around the existing launcher center. Do not
+            // clamp the expanded host: clamping changes the center and makes the
+            // launcher jump toward the middle when the action fan opens or closes.
+            layout.x -= (width - oldWidth) / 2
+            layout.y -= (height - oldHeight) / 2
             runCatching { windowManager.updateViewLayout(current, layout) }
                 .onFailure { Log.w(TAG, "Unable to resize radial controls around launcher", it) }
         }
