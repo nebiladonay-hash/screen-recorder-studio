@@ -508,7 +508,7 @@ class FloatingControlsController(
         Choreographer.getInstance().removeFrameCallback(dragFrameCallback)
         dragFrameScheduled = false
         applyPendingDrag()
-        val layout = params ?: return
+        if (params == null) return
         val current = window ?: return
         val bounds = safeBounds()
         val width = overlayWidthPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP)
