@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.Choreographer
 import android.view.WindowManager
 import android.widget.TextView
@@ -109,6 +110,8 @@ class FloatingControlsController(
     private var compactX = 0
     private var compactY = 0
     private var menuExpandedState by mutableStateOf(false)
+    private var bubbleDimmedState by mutableStateOf(false)
+    private var bubbleDimRunnable: Runnable? = null
     private var launcherOffsetYState by mutableStateOf(0)
     private var dockLeftState by mutableStateOf(false)
     private val dragFrameCallback = Choreographer.FrameCallback { applyPendingDrag() }
@@ -130,6 +133,8 @@ class FloatingControlsController(
         dockLeftState = appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE)
             .getBoolean(KEY_SNAP_LEFT, false)
         menuExpandedState = false
+        bubbleDimmedState = false
+        bubbleDimRunnable = null
         launcherOffsetYState = 0
         val initialWidth = dp(COMPACT_WINDOW_SIZE_DP)
         val initialHeight = dp(COMPACT_WINDOW_SIZE_DP)
@@ -160,6 +165,7 @@ class FloatingControlsController(
                     internalAudioMuted = internalAudioMutedState,
                     expanded = menuExpandedState,
                     launcherOffsetY = launcherOffsetYState,
+                    bubbleDimmed = bubbleDimmedState,
                     onExpandedChange = ::setMenuExpanded,
                     onPause = onPause,
                     onResume = onResume,
@@ -188,6 +194,12 @@ class FloatingControlsController(
                     onDragEnd = ::finishDrag,
                     onCollapseAnimationFinished = ::finishCollapseAnimation
                 )
+            }
+            setOnTouchListener { _, event ->
+                if (recording && event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    revealRecordingBubble()
+                }
+                false
             }
         }
         val layout = WindowManager.LayoutParams(
@@ -281,6 +293,9 @@ class FloatingControlsController(
         val current = window
         collapseResize?.let { current?.removeCallbacks(it) }
         collapseResize = null
+        bubbleDimRunnable?.let { current?.removeCallbacks(it) }
+        bubbleDimRunnable = null
+        bubbleDimmedState = false
         hideAfterCollapse?.let { current?.removeCallbacks(it) }
         hideAfterCollapse = null
         Choreographer.getInstance().removeFrameCallback(dragFrameCallback)
@@ -318,8 +333,30 @@ class FloatingControlsController(
         }
     }
 
+    private fun revealRecordingBubble() {
+        bubbleDimRunnable?.let { window?.removeCallbacks(it) }
+        bubbleDimRunnable = null
+        bubbleDimmedState = false
+    }
+
+    private fun scheduleRecordingBubbleDim() {
+        bubbleDimRunnable?.let { window?.removeCallbacks(it) }
+        bubbleDimRunnable = null
+        if (!recording || menuExpandedState) return
+        val current = window ?: return
+        val dim = Runnable {
+            bubbleDimRunnable = null
+            if (window === current && current.isAttachedToWindow && !menuExpandedState) {
+                bubbleDimmedState = true
+            }
+        }
+        bubbleDimRunnable = dim
+        current.postDelayed(dim, FloatingMenuMotionPolicy.BUBBLE_IDLE_DIM_DELAY_MS)
+    }
+
     private fun startDrag() {
         // The finger owns the position; releasing must never trigger edge snapping.
+        revealRecordingBubble()
         val current = window
         val wasCollapsing = collapseResize != null
         collapseResize?.let { current?.removeCallbacks(it) }
@@ -345,6 +382,7 @@ class FloatingControlsController(
         if (expand && hideAfterCollapse != null) return
 
         if (expand) {
+            revealRecordingBubble()
             collapseResize?.let { current.removeCallbacks(it) }
             collapseResize = null
             setBackgroundDimmed(false, updateWindow = false)
@@ -365,6 +403,9 @@ class FloatingControlsController(
             launcherOffsetYState = frame.launcherOffsetY
             menuExpandedState = true
         } else if (menuExpandedState) {
+            bubbleDimRunnable?.let { current.removeCallbacks(it) }
+            bubbleDimRunnable = null
+            bubbleDimmedState = false
             menuExpandedState = false
             // Keep the expanded WindowManager host stationary while Compose fades
             // and contracts the toolbar. Resize the host only after that animation.
@@ -377,6 +418,7 @@ class FloatingControlsController(
                 }                applyFrame(compactX, compactY, compactSize, compactSize)
                 launcherOffsetYState = 0
                 collapseResize = null
+                scheduleRecordingBubbleDim()
             }
             // Compose reports the actual end of its collapse animation.
             // Resize the WindowManager host only after the visual content is finished.
