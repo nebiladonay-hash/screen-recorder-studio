@@ -14,6 +14,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.Choreographer
 import android.view.WindowManager
+import android.animation.ValueAnimator
+import android.view.animation.DecelerateInterpolator
 import android.widget.TextView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -112,6 +114,7 @@ class FloatingControlsController(
     private var menuExpandedState by mutableStateOf(false)
     private var bubbleDimmedState by mutableStateOf(false)
     private var bubbleDimRunnable: Runnable? = null
+    private var snapAnimator: ValueAnimator? = null
     private var dockLeftState by mutableStateOf(false)
     private val dragFrameCallback = Choreographer.FrameCallback { applyPendingDrag() }
     private val configurationCallbacks = object : ComponentCallbacks {
@@ -355,6 +358,8 @@ class FloatingControlsController(
         val current = window
         collapseResize?.let { current?.removeCallbacks(it) }
         collapseResize = null
+        snapAnimator?.cancel()
+        snapAnimator = null
         current?.animate()?.cancel()
         current?.alpha = 1f
         menuExpandedState = false
@@ -381,7 +386,7 @@ class FloatingControlsController(
     }
 
     private fun finishCollapseAnimation() {
-        // Compose's measured-size callback updates the overlay frame directly.
+        if (!menuExpandedState) snapToNearestEdge()
     }
 
     private fun setBackgroundDimmed(@Suppress("UNUSED_PARAMETER") dimmed: Boolean, updateWindow: Boolean = true) {
@@ -521,25 +526,7 @@ class FloatingControlsController(
             return
         }
 
-        // Keep the exact release coordinates. Dock side only controls which
-        // direction the menu opens; it must never move the user's bubble.
-        dockLeftState = centerX < bounds.left + bounds.width() / 2
-        val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
-        val horizontalRange = (bounds.width() - compactSize).coerceAtLeast(1)
-        val verticalRange = (bounds.height() - compactSize).coerceAtLeast(1)
-        val horizontalFraction = ((compactX - bounds.left).toFloat() / horizontalRange).coerceIn(0f, 1f)
-        val verticalFraction = ((compactY - bounds.top).toFloat() / verticalRange).coerceIn(0f, 1f)
-        appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_SNAP_LEFT, dockLeftState)
-            .putFloat(KEY_HORIZONTAL_FRACTION, horizontalFraction)
-            .putFloat(KEY_VERTICAL_FRACTION, verticalFraction)
-            .apply()
-
-        if (recording && hideAfterCollapse == null) {
-            current.post {
-                if (window === current && current.isAttachedToWindow) setMenuExpanded(true)
-            }
-        }
+        snapToNearestEdge()
     }
 
     private fun hideDismissTarget() {
@@ -549,6 +536,66 @@ class FloatingControlsController(
         dismissTargetBackground = null
     }
 
+    private fun snapToNearestEdge() {
+        val current = window ?: return
+        val layout = params ?: return
+        if (!current.isAttachedToWindow) return
+        snapAnimator?.cancel()
+        val bounds = safeBounds()
+        val width = overlayWidthPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP)
+        val height = overlayHeightPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP)
+        val target = FloatingDockPolicy.target(layout.x, layout.y, width, height, bounds.left, bounds.top, bounds.right, bounds.bottom)
+        val startX = layout.x
+        val startY = layout.y
+        val dx = target.x - startX
+        val dy = target.y - startY
+        dockLeftState = target.dockLeft
+        if (dx == 0 && dy == 0) {
+            persistDockPosition(target.x, target.y, width, height, bounds)
+            return
+        }
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 220L
+            interpolator = DecelerateInterpolator(1.7f)
+            addUpdateListener { animation ->
+                if (window !== current || !current.isAttachedToWindow) { cancel(); return@addUpdateListener }
+                val fraction = animation.animatedValue as Float
+                layout.x = startX + (dx * fraction).roundToInt()
+                layout.y = startY + (dy * fraction).roundToInt()
+                compactX = layout.x + (width - dp(COMPACT_WINDOW_SIZE_DP)) / 2
+                compactY = layout.y + (height - dp(COMPACT_WINDOW_SIZE_DP)) / 2
+                runCatching { windowManager.updateViewLayout(current, layout) }
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (snapAnimator === this@apply && window === current) {
+                        layout.x = target.x
+                        layout.y = target.y
+                        compactX = target.x + (width - dp(COMPACT_WINDOW_SIZE_DP)) / 2
+                        compactY = target.y + (height - dp(COMPACT_WINDOW_SIZE_DP)) / 2
+                        runCatching { windowManager.updateViewLayout(current, layout) }
+                        persistDockPosition(target.x, target.y, width, height, bounds)
+                        snapAnimator = null
+                    }
+                }
+            })
+        }
+        snapAnimator = animator
+        animator.start()
+    }
+
+    private fun persistDockPosition(x: Int, y: Int, width: Int, height: Int, bounds: Rect) {
+        val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
+        val horizontalRange = (bounds.width() - compactSize).coerceAtLeast(1)
+        val verticalRange = (bounds.height() - compactSize).coerceAtLeast(1)
+        val compactX = x + (width - compactSize) / 2
+        val compactY = y + (height - compactSize) / 2
+        appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_SNAP_LEFT, dockLeftState)
+            .putFloat(KEY_HORIZONTAL_FRACTION, ((compactX - bounds.left).toFloat() / horizontalRange).coerceIn(0f, 1f))
+            .putFloat(KEY_VERTICAL_FRACTION, ((compactY - bounds.top).toFloat() / verticalRange).coerceIn(0f, 1f))
+            .apply()
+    }
     private fun moveWindow(deltaX: Int, deltaY: Int) {
         if (window == null || (deltaX == 0 && deltaY == 0)) return
         pendingDragX += deltaX
