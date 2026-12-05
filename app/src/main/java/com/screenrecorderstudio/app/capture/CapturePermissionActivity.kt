@@ -275,6 +275,10 @@ class CapturePermissionActivity : Activity() {
         if (requestCode != REQUEST_AUDIO_PERMISSION) return
         setWindowNonInteractive()
         if (grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
+            getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
+                .putBoolean(KEY_MICROPHONE_ENABLED, false)
+                .putBoolean(KEY_INTERNAL_AUDIO_ENABLED, false)
+                .apply()
             Toast.makeText(
                 this,
                 "Audio permission was denied. Recording will continue without microphone or app audio.",
