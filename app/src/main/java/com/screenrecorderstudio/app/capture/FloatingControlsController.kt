@@ -286,7 +286,7 @@ class FloatingControlsController(
         current?.removeCallbacks(collapseFinalizer)
         hideAfterCollapse?.let { current?.removeCallbacks(it) }
         hideAfterCollapse = null
-        settlePendingSnap()
+        cancelPendingSnapAtCurrentPosition()
         Choreographer.getInstance().removeFrameCallback(dragFrameCallback)
         dragFrameScheduled = false
         pendingDragX = 0
@@ -325,7 +325,7 @@ class FloatingControlsController(
     private fun startDrag() {
         // Commit an in-flight edge docking animation before the drag takes ownership
         // of the compact coordinates.
-        settlePendingSnap()
+        cancelPendingSnapAtCurrentPosition()
         val current = window
         current?.removeCallbacks(collapseFinalizer)
         current?.animate()?.cancel()
@@ -353,7 +353,7 @@ class FloatingControlsController(
             current.removeCallbacks(collapseFinalizer)
             // A tap can arrive before the 240 ms edge snap finishes. Complete that
             // snap first so expansion never starts from an intermediate coordinate.
-            settlePendingSnap()
+            cancelPendingSnapAtCurrentPosition()
             if (!recording) setBackgroundDimmed(true, updateWindow = false)
             val safe = safeBounds()
             val expandedWidth = dp(if (recording) RECORDING_TOOLBAR_WIDTH_DP else EXPANDED_WINDOW_WIDTH_DP)
@@ -391,10 +391,38 @@ class FloatingControlsController(
         launcherOffsetYState = 0
     }
 
-    private fun settlePendingSnap() {
+    /**
+     * A tap or a new drag can interrupt edge docking. Keep the bubble exactly
+     * where the user touched it; forcing ValueAnimator.end() moves it to the
+     * edge before the menu can open or the next drag can take control.
+     */
+    private fun cancelPendingSnapAtCurrentPosition() {
         val animator = snapAnimator ?: return
-        animator.end()
-        if (snapAnimator === animator) snapAnimator = null
+        snapAnimator = null
+        animator.cancel()
+
+        val bounds = safeBounds()
+        val width = overlayWidthPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP)
+        val height = overlayHeightPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP)
+        val nearestDock = FloatingDockPolicy.target(
+            currentX = compactX,
+            currentY = compactY,
+            width = width,
+            height = height,
+            boundsLeft = bounds.left,
+            boundsTop = bounds.top,
+            boundsRight = bounds.right,
+            boundsBottom = bounds.bottom
+        )
+        dockLeftState = nearestDock.dockLeft
+        val verticalRange = (bounds.height() - height).coerceAtLeast(1)
+        val verticalFraction = (
+            (compactY - bounds.top).toFloat() / verticalRange
+            ).coerceIn(0f, 1f)
+        appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_SNAP_LEFT, dockLeftState)
+            .putFloat(KEY_VERTICAL_FRACTION, verticalFraction)
+            .apply()
     }
 
     private fun setBackgroundDimmed(dimmed: Boolean, updateWindow: Boolean = true) {
@@ -514,7 +542,6 @@ class FloatingControlsController(
     }
 
     private fun finishDrag() {
-        settlePendingSnap()
         Choreographer.getInstance().removeFrameCallback(dragFrameCallback)
         dragFrameScheduled = false
         applyPendingDrag()
