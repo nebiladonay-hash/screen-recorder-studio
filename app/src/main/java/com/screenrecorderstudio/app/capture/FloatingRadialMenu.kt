@@ -203,7 +203,6 @@ fun FloatingRadialMenu(
             }
             Row(
                 modifier = Modifier.align(edgeAlignment)
-                    .offset(y = 6.dp)
                     .offset { IntOffset(0, launcherOffsetY) }
                     .width(160.dp + 64.dp * actionProgress)
                     .height(48.dp)
