@@ -271,7 +271,7 @@ class IdleFloatingControlsService : Service() {
             .addAction(
                 android.R.drawable.ic_media_play,
                 "Record",
-                activityPendingIntent(REQUEST_RECORD, route = null, startCapture = true)
+                servicePendingIntent(REQUEST_RECORD, ACTION_NOTIFICATION_RECORD)
             )
             .addAction(
                 android.R.drawable.ic_menu_camera,
