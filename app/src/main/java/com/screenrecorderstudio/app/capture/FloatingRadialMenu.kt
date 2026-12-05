@@ -6,9 +6,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Circle
@@ -104,7 +108,7 @@ fun FloatingRadialMenu(
         finishedListener = { if (it == 0f) onCollapseAnimationFinished() }
     )
     val bubbleAlpha by animateFloatAsState(
-        targetValue = if (bubbleDimmed) FloatingMenuMotionPolicy.BUBBLE_IDLE_ALPHA else 1f,
+        targetValue = if (!recording && bubbleDimmed) FloatingMenuMotionPolicy.BUBBLE_IDLE_ALPHA else 1f,
         animationSpec = tween(FloatingMenuMotionPolicy.BUBBLE_FADE_DURATION_MS.toInt()),
         label = "floatingBubbleIdleAlpha"
     )
@@ -131,58 +135,59 @@ fun FloatingRadialMenu(
     // Keep the expanded host alive until the fan has fully converged. Shrinking it
     // at the start of collapse moves the launcher while its actions are still animating.
     val fanVisible = expanded || progress > 0f
-    val windowWidth = if (fanVisible) 204.dp else 48.dp
-    val windowHeight = if (fanVisible) if (recording) 226.dp else 204.dp else 48.dp
+    val windowWidth = if (fanVisible) if (recording) 286.dp else 204.dp else 48.dp
+    val windowHeight = if (fanVisible) if (recording) 64.dp else 204.dp else 48.dp
     Box(
         modifier = Modifier.size(width = windowWidth, height = windowHeight)
             .onSizeChanged { onWindowSizeChanged(it.width, it.height) },
         contentAlignment = Alignment.Center
     ) {
         if (recording) {
-            RadialAction(0.dp, (-56).dp, progress,
-                if (paused) "Resume recording" else "Pause recording",
-                if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, ActionSurface, bubbleAlpha = bubbleAlpha) {
-                onExpandedChange(false); if (paused) onResume() else onPause()
-            }
-            RadialAction(56.dp, 0.dp, progress, "Stop and save recording", Icons.Filled.Stop, RecordRed, bubbleAlpha = bubbleAlpha) {
-                onExpandedChange(false); onStop()
-            }
-            RadialAction((-56).dp, 0.dp, progress, "Add recording marker", Icons.Filled.Flag, ActionSurface, bubbleAlpha = bubbleAlpha) {
-                onExpandedChange(false); onMarker()
-            }
-            if (microphoneAvailable) {
-                RadialAction((-56).dp, (-56).dp, progress,
-                    if (microphoneMuted) "Unmute microphone" else "Mute microphone",
-                    if (microphoneMuted) Icons.Filled.MicOff else Icons.Filled.Mic, ActionSurface, bubbleAlpha = bubbleAlpha) {
-                    onExpandedChange(false); onMicrophoneToggle()
+            if (expanded || progress > 0f) {
+                Surface(
+                    modifier = Modifier
+                        .size(width = 278.dp, height = 58.dp)
+                        .then(dragModifier),
+                    shape = RoundedCornerShape(30.dp),
+                    color = MenuSurface,
+                    shadowElevation = 0.dp,
+                    tonalElevation = 0.dp
+                ) {
+                    Row(
+                        modifier = Modifier,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            timerLabel,
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.width(42.dp)
+                        )
+                        PillAction(Icons.Filled.Pause.takeIf { !paused } ?: Icons.Filled.PlayArrow,
+                            if (paused) "Resume recording" else "Pause recording") {
+                            onExpandedChange(false)
+                            if (paused) onResume() else onPause()
+                        }
+                        PillAction(Icons.Filled.Stop, "Stop and save recording", RecordRed) {
+                            onExpandedChange(false); onStop()
+                        }
+                        PillAction(Icons.Filled.Edit, "Draw on screen", DrawSurface) {
+                            onExpandedChange(false); onDrawScreen()
+                        }
+                        PillAction(Icons.Filled.CameraAlt, "Take screenshot") {
+                            onExpandedChange(false); onScreenshot()
+                        }
+                        PillAction(
+                            if (microphoneMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
+                            if (microphoneMuted) "Unmute microphone" else "Mute microphone"
+                        ) {
+                            onExpandedChange(false); onMicrophoneToggle()
+                        }
+                    }
                 }
             }
-            if (internalAudioAvailable) {
-                RadialAction(56.dp, (-56).dp, progress,
-                    if (internalAudioMuted) "Unmute app audio" else "Mute app audio",
-                    if (internalAudioMuted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp, ActionSurface, bubbleAlpha = bubbleAlpha) {
-                    onExpandedChange(false); onInternalAudioToggle()
-                }
-            }
-            RadialAction((-80).dp, (-80).dp, progress, "Draw on screen", Icons.Filled.Edit, DrawSurface, bubbleAlpha = bubbleAlpha) {
-                onExpandedChange(false); onDrawScreen()
-            }
-            RadialAction(80.dp, (-80).dp, progress, "Toggle facecam overlay", Icons.Filled.Videocam, ActionSurface, bubbleAlpha = bubbleAlpha) {
-                onExpandedChange(false); onFacecamToggle()
-            }
-            RadialAction(56.dp, 56.dp, progress, "Discard recording", Icons.Filled.Delete, RecordRed, bubbleAlpha = bubbleAlpha) {
-                onExpandedChange(false); onDiscard()
-            }
-            RadialAction(0.dp, 82.dp, progress, "Hide floating controls", Icons.Filled.VisibilityOff, ActionSurface, bubbleAlpha = bubbleAlpha) {
-                onExpandedChange(false); onDismiss()
-            }
-            RadialAction((-56).dp, 56.dp, progress, "Open recording library", Icons.Filled.VideoLibrary, ActionSurface, bubbleAlpha = bubbleAlpha) {
-                onExpandedChange(false); onOpenLibrary()
-            }
-            RadialAction(0.dp, 112.dp, progress, "Take screenshot", Icons.Filled.CameraAlt, ActionSurface, bubbleAlpha = bubbleAlpha) {
-                onExpandedChange(false); onScreenshot()
-            }
-        } else {
+        }
             RadialAction(actionOffsets[0].x.dp, actionOffsets[0].y.dp, progress,
                 "Start screen recording", Icons.Filled.Circle, RecordRed, bubbleAlpha = bubbleAlpha) {
                 onExpandedChange(false); onStartRecordingWithDelay(0)
@@ -202,7 +207,7 @@ fun FloatingRadialMenu(
                 onExpandedChange(false); onOpenSettings()
             }
         }
-        Surface(
+        if (!recording || (!expanded && progress <= 0f)) Surface(
             modifier = Modifier.size(42.dp)
                 .then(dragModifier)
                 .clickable { onExpandedChange(!expanded) }
@@ -220,6 +225,30 @@ fun FloatingRadialMenu(
                         contentDescription = null, tint = Color.White.copy(alpha = bubbleAlpha), modifier = Modifier.size(20.dp))
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun PillAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    background: Color = ActionSurface,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .size(42.dp)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = description },
+        shape = CircleShape,
+        color = background,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
         }
     }
 }
