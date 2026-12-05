@@ -419,7 +419,8 @@ class FloatingControlsController(
                 if (window !== current || !current.isAttachedToWindow || menuExpandedState) {
                     collapseResize = null
                     return@Runnable
-                }                applyFrame(compactX, compactY, compactSize, compactSize)
+                }
+                applyFrame(compactX, compactY, compactSize, compactSize)
                 launcherOffsetYState = 0
                 collapseResize = null
                 scheduleRecordingBubbleDim()
