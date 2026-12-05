@@ -706,10 +706,7 @@ class FloatingControlsController(
     }
 
     private fun launcherCenter(layout: WindowManager.LayoutParams, width: Int, height: Int): Pair<Int, Int> {
-        val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
-        val centerX = if (width <= compactSize) {
-            layout.x + width / 2
-        } else if (dockLeftState) {
+        val centerX = if (dockLeftState) {
             layout.x + dp(LAUNCHER_SIZE_DP) / 2
         } else {
             layout.x + width - dp(LAUNCHER_SIZE_DP) / 2

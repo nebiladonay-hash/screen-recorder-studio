@@ -49,15 +49,13 @@ internal object FloatingMenuGeometry {
         require(expandedWidth >= compactSize && expandedHeight >= compactSize)
         require(bounds.right > bounds.left && bounds.bottom > bounds.top)
 
-        // In the compact frame the launcher is centered inside the 48dp host.
-        // Keep that exact center when the larger frame aligns the launcher to
-        // its left or right edge; anchoring the launcher directly to the frame
-        // edge introduces a half-inset jump on every collapse.
-        val launcherInset = (compactSize - launcherSize) / 2
+        // The Compose launcher is aligned to the same screen edge when compact
+        // and expanded. Anchor that actual 40dp surface, not the center of the
+        // transparent 48dp host, or it shifts by 4dp when the host collapses.
         val preferredX = if (dockLeft) {
-            compactX + launcherInset
+            compactX
         } else {
-            compactX + compactSize - launcherInset - expandedWidth
+            compactX + compactSize - expandedWidth
         }
         val maxX = (bounds.right - expandedWidth).coerceAtLeast(bounds.left)
         val x = preferredX.coerceIn(bounds.left, maxX)
