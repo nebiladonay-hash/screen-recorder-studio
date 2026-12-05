@@ -111,15 +111,15 @@ class FloatingControlsController(
     private var frameHeight = 0
     private var launcherOffsetY by mutableIntStateOf(0)
     private var dockLeft by mutableStateOf(false)
-    private var expanded by mutableStateOf(false)
+    private var expandedState by mutableStateOf(false)
     private var collapsing = false
     private var snapAfterCollapse = false
     private var dragging = false
 
     private var paused by mutableStateOf(false)
-    private var elapsedMs by mutableStateOf(initialElapsedMs.coerceAtLeast(0L))
-    private var microphoneMuted by mutableStateOf(false)
-    private var internalAudioMuted by mutableStateOf(false)
+    private var elapsedMsState by mutableStateOf(initialElapsedMs.coerceAtLeast(0L))
+    private var microphoneMutedState by mutableStateOf(false)
+    private var internalAudioMutedState by mutableStateOf(false)
     private var facecamActive by mutableStateOf(facecamEnabled)
     private var facecamShapeState by mutableStateOf(FacecamOptionsPolicy.normalizeShape(facecamShape))
     private var bubbleDimmed by mutableStateOf(false)
@@ -163,7 +163,7 @@ class FloatingControlsController(
         frameWidth = compactSize
         frameHeight = compactSize
         launcherOffsetY = 0
-        expanded = false
+        expandedState = false
         collapsing = false
         snapAfterCollapse = false
         bubbleDimmed = false
@@ -182,12 +182,12 @@ class FloatingControlsController(
                     recording = recording,
                     dockLeft = dockLeft,
                     paused = paused,
-                    elapsedMs = elapsedMs,
+                    elapsedMsState = elapsedMsState,
                     microphoneAvailable = microphoneAvailable,
-                    microphoneMuted = microphoneMuted,
+                    microphoneMutedState = microphoneMutedState,
                     internalAudioAvailable = internalAudioAvailable,
-                    internalAudioMuted = internalAudioMuted,
-                    expanded = expanded,
+                    internalAudioMutedState = internalAudioMutedState,
+                    expandedState = expandedState,
                     bubbleDimmed = bubbleDimmed,
                     launcherOffsetY = launcherOffsetY,
                     onExpandedChange = ::setExpanded,
@@ -268,15 +268,15 @@ class FloatingControlsController(
 
     fun isVisible(): Boolean = overlay?.isAttachedToWindow == true
     fun setPaused(value: Boolean) { paused = value }
-    fun setElapsedMs(value: Long) { elapsedMs = value.coerceAtLeast(0L) }
-    fun setMicrophoneMuted(value: Boolean) { microphoneMuted = value }
-    fun setInternalAudioMuted(value: Boolean) { internalAudioMuted = value }
+    fun setElapsedMs(value: Long) { elapsedMsState = value.coerceAtLeast(0L) }
+    fun setMicrophoneMuted(value: Boolean) { microphoneMutedState = value }
+    fun setInternalAudioMuted(value: Boolean) { internalAudioMutedState = value }
     fun setFacecamEnabled(value: Boolean) { facecamActive = value }
     fun setFacecamShape(value: String) { facecamShapeState = FacecamOptionsPolicy.normalizeShape(value) }
 
     fun collapseThenHide(onHidden: (() -> Unit)? = null) {
         val view = overlay
-        if (view == null || !view.isAttachedToWindow || !expanded) {
+        if (view == null || !view.isAttachedToWindow || !expandedState) {
             hide(onHidden)
             return
         }
@@ -304,7 +304,7 @@ class FloatingControlsController(
         lifecycleOwner = null
         frameWidth = 0
         frameHeight = 0
-        expanded = false
+        expandedState = false
         collapsing = false
 
         if (view != null && view.isAttachedToWindow) {
@@ -323,7 +323,7 @@ class FloatingControlsController(
     private fun setExpanded(value: Boolean) {
         val view = overlay ?: return
         if (!view.isAttachedToWindow || (value && hideRunnable != null)) return
-        if (value == expanded) return
+        if (value == expandedState) return
 
         if (value) {
             revealBubble()
@@ -333,13 +333,13 @@ class FloatingControlsController(
             launcherOffsetY = frame.launcherOffsetY
             applyFrame(frame.x, frame.y, frame.width, frame.height)
             collapsing = false
-            expanded = true
+            expandedState = true
         } else {
             dimRunnable?.let { view.removeCallbacks(it) }
             dimRunnable = null
             bubbleDimmed = false
             collapsing = true
-            expanded = false
+            expandedState = false
         }
     }
 
@@ -362,7 +362,7 @@ class FloatingControlsController(
     }
 
     private fun finishCollapse() {
-        if (!collapsing || expanded) return
+        if (!collapsing || expandedState) return
         collapsing = false
         launcherOffsetY = 0
         val compact = dp(COMPACT_SIZE_DP)
@@ -404,7 +404,7 @@ class FloatingControlsController(
         snapAnimator = null
         overlay?.animate()?.cancel()
         overlay?.alpha = 1f
-        if (expanded) setExpanded(false)
+        if (expandedState) setExpanded(false)
         showDismissTarget()
     }
 
@@ -454,7 +454,7 @@ class FloatingControlsController(
         runCatching { windowManager.updateViewLayout(view, params) }
             .onFailure { Log.w(TAG, "Unable to move floating controls", it) }
 
-        if (expanded || collapsing) updateCompactAnchorFromFrame()
+        if (expandedState || collapsing) updateCompactAnchorFromFrame()
         else {
             compactX = params.x
             compactY = params.y
@@ -465,7 +465,7 @@ class FloatingControlsController(
     private fun snapToNearestEdge() {
         val view = overlay ?: return
         val params = layoutParams ?: return
-        if (!view.isAttachedToWindow || expanded || collapsing) {
+        if (!view.isAttachedToWindow || expandedState || collapsing) {
             snapAfterCollapse = true
             return
         }
@@ -558,7 +558,7 @@ class FloatingControlsController(
         val maxY = (bounds.bottom - compact).coerceAtLeast(bounds.top)
         compactX = compactX.coerceIn(bounds.left, maxX)
         compactY = compactY.coerceIn(bounds.top, maxY)
-        if (expanded || collapsing) {
+        if (expandedState || collapsing) {
             val frame = calculateExpandedFrame()
             launcherOffsetY = frame.launcherOffsetY
             applyFrame(frame.x, frame.y, frame.width, frame.height)
@@ -570,14 +570,14 @@ class FloatingControlsController(
     private fun scheduleIdleDim() {
         dimRunnable?.let { overlay?.removeCallbacks(it) }
         dimRunnable = null
-        if (recording || expanded || collapsing || dragging) {
+        if (recording || expandedState || collapsing || dragging) {
             bubbleDimmed = false
             return
         }
         val view = overlay ?: return
         val task = Runnable {
             dimRunnable = null
-            if (overlay === view && view.isAttachedToWindow && !expanded && !dragging) {
+            if (overlay === view && view.isAttachedToWindow && !expandedState && !dragging) {
                 bubbleDimmed = true
             }
         }
