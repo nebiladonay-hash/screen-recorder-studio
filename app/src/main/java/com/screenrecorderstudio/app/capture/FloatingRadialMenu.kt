@@ -135,8 +135,8 @@ fun FloatingRadialMenu(
     // Keep the expanded host alive until the fan has fully converged. Shrinking it
     // at the start of collapse moves the launcher while its actions are still animating.
     val fanVisible = expanded || progress > 0f
-    val windowWidth = if (fanVisible) if (recording) 236.dp else 204.dp else 48.dp
-    val windowHeight = if (fanVisible) if (recording) 54.dp else 204.dp else 48.dp
+    val windowWidth = if (fanVisible) if (recording) 210.dp else 204.dp else 48.dp
+    val windowHeight = if (fanVisible) if (recording) 48.dp else 204.dp else 48.dp
     Box(
         modifier = Modifier.size(width = windowWidth, height = windowHeight)
             .onSizeChanged { onWindowSizeChanged(it.width, it.height) },
@@ -146,8 +146,9 @@ fun FloatingRadialMenu(
             if (expanded || progress > 0f) {
                 Surface(
                     modifier = Modifier
-                        .size(width = 228.dp, height = 48.dp)
-                        .then(dragModifier),
+                        .size(width = 202.dp, height = 42.dp)
+                        .then(dragModifier)
+                        .clickable { onExpandedChange(false) },
                     shape = RoundedCornerShape(30.dp),
                     color = MenuSurface,
                     shadowElevation = 0.dp,
@@ -161,9 +162,9 @@ fun FloatingRadialMenu(
                         Text(
                             timerLabel,
                             color = Color.White,
-                            fontSize = 9.sp,
+                            fontSize = 8.5.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.width(30.dp)
+                            modifier = Modifier.width(28.dp)
                         )
                         PillAction(Icons.Filled.Pause.takeIf { !paused } ?: Icons.Filled.PlayArrow,
                             if (paused) "Resume recording" else "Pause recording") {
@@ -240,7 +241,7 @@ private fun PillAction(
 ) {
     Surface(
         modifier = Modifier
-            .size(34.dp)
+            .size(30.dp)
             .clickable(onClick = onClick)
             .semantics { contentDescription = description },
         shape = CircleShape,
@@ -249,7 +250,7 @@ private fun PillAction(
         tonalElevation = 0.dp
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
         }
     }
 }
