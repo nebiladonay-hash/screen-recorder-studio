@@ -14,7 +14,7 @@ internal object FloatingMenuMotionPolicy {
 
     const val COLLAPSE_DURATION_MS = 340L
     const val BUBBLE_IDLE_DIM_DELAY_MS = 3_000L
-    const val BUBBLE_IDLE_ALPHA = 0.28f
+    const val BUBBLE_IDLE_ALPHA = 0.42f
     const val BUBBLE_FADE_DURATION_MS = 280L
 
     fun actionVisuals(progress: Float): ActionVisuals {
