@@ -223,7 +223,7 @@ fun FloatingRadialMenu(
                 if (recording && !expanded) {
                     Text(timerLabel, color = Color.White.copy(alpha = bubbleAlpha), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 } else {
-                    Icon(if (expanded) Icons.Filled.Close else Icons.Filled.Videocam,
+                    Icon(Icons.Filled.Videocam,
                         contentDescription = null, tint = Color.White.copy(alpha = bubbleAlpha), modifier = Modifier.size(20.dp))
                 }
             }
