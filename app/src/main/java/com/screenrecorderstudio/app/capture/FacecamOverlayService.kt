@@ -139,10 +139,6 @@ class FacecamOverlayService : Service() {
         // owns the bubble background, outline and clipping (as in the original working
         // facecam implementation).
         val texture = TextureView(this).apply {
-            // TextureView is opaque by default and can paint its full rectangular
-            // surface even when its parent has a circular outline. Make the camera
-            // surface transparent so the parent oval clips the preview cleanly.
-            setOpaque(false)
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 applyPreviewTransform()
             }
