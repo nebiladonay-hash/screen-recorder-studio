@@ -1,8 +1,5 @@
 package com.screenrecorderstudio.app.capture
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
 import android.content.Context
 import android.content.ComponentCallbacks
 import android.content.res.Configuration
@@ -16,7 +13,6 @@ import android.util.Log
 import android.view.Gravity
 import android.view.Choreographer
 import android.view.WindowManager
-import android.view.animation.DecelerateInterpolator
 import android.widget.TextView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -108,7 +104,6 @@ class FloatingControlsController(
     private var pendingDragX = 0
     private var pendingDragY = 0
     private var dragFrameScheduled = false
-    private var snapAnimator: ValueAnimator? = null
     private var collapseResize: Runnable? = null
     private var hideAfterCollapse: Runnable? = null
     private var compactX = 0
@@ -287,7 +282,6 @@ class FloatingControlsController(
         collapseResize = null
         hideAfterCollapse?.let { current?.removeCallbacks(it) }
         hideAfterCollapse = null
-        cancelPendingSnapAtCurrentPosition()
         Choreographer.getInstance().removeFrameCallback(dragFrameCallback)
         dragFrameScheduled = false
         pendingDragX = 0
@@ -324,9 +318,7 @@ class FloatingControlsController(
     }
 
     private fun startDrag() {
-        // Stop both edge docking and a partially completed collapse before the
-        // finger takes ownership of the window.
-        cancelPendingSnapAtCurrentPosition()
+        // The finger owns the position; releasing must never trigger edge snapping.
         val current = window
         val wasCollapsing = collapseResize != null
         collapseResize?.let { current?.removeCallbacks(it) }
@@ -354,9 +346,6 @@ class FloatingControlsController(
         if (expand) {
             collapseResize?.let { current.removeCallbacks(it) }
             collapseResize = null
-            // If the user taps during edge docking, preserve the current position
-            // instead of forcing a jump to the snap endpoint before expanding.
-            cancelPendingSnapAtCurrentPosition()
             setBackgroundDimmed(false, updateWindow = false)
             val safe = safeBounds()
             val expandedWidth = dp(if (recording) RECORDING_TOOLBAR_WIDTH_DP else EXPANDED_WINDOW_WIDTH_DP)
@@ -394,40 +383,6 @@ class FloatingControlsController(
         }
     }
 
-    /**
-     * A tap or a new drag can interrupt edge docking. Keep the bubble exactly
-     * where the user touched it; forcing ValueAnimator.end() moves it to the
-     * edge before the menu can open or the next drag can take control.
-     */
-    private fun cancelPendingSnapAtCurrentPosition() {
-        val animator = snapAnimator ?: return
-        snapAnimator = null
-        animator.cancel()
-
-        val bounds = safeBounds()
-        val width = overlayWidthPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP)
-        val height = overlayHeightPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP)
-        val nearestDock = FloatingDockPolicy.target(
-            currentX = compactX,
-            currentY = compactY,
-            width = width,
-            height = height,
-            boundsLeft = bounds.left,
-            boundsTop = bounds.top,
-            boundsRight = bounds.right,
-            boundsBottom = bounds.bottom
-        )
-        dockLeftState = nearestDock.dockLeft
-        val verticalRange = (bounds.height() - height).coerceAtLeast(1)
-        val verticalFraction = (
-            (compactY - bounds.top).toFloat() / verticalRange
-            ).coerceIn(0f, 1f)
-        appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_SNAP_LEFT, dockLeftState)
-            .putFloat(KEY_VERTICAL_FRACTION, verticalFraction)
-            .apply()
-    }
-
     private fun setBackgroundDimmed(@Suppress("UNUSED_PARAMETER") dimmed: Boolean, updateWindow: Boolean = true) {
         // Do not dim the apps or Android System UI behind this application overlay.
         val layout = params ?: return
@@ -461,12 +416,16 @@ class FloatingControlsController(
         val bounds = safeBounds()
         val preferences = appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE)
         val dockLeft = preferences.getBoolean(KEY_SNAP_LEFT, false)
+        val horizontalFraction = preferences.getFloat(
+            KEY_HORIZONTAL_FRACTION,
+            if (dockLeft) 0f else 1f
+        ).coerceIn(0f, 1f)
         val verticalFraction = preferences.getFloat(KEY_VERTICAL_FRACTION, 0.38f).coerceIn(0f, 1f)
         val maxX = (bounds.right - width).coerceAtLeast(bounds.left)
         val maxY = (bounds.bottom - height).coerceAtLeast(bounds.top)
-        val x = if (dockLeft) bounds.left else maxX
+        val x = bounds.left + ((maxX - bounds.left).coerceAtLeast(0) * horizontalFraction).roundToInt()
         val y = bounds.top + ((maxY - bounds.top).coerceAtLeast(0) * verticalFraction).roundToInt()
-        return x to y.coerceIn(bounds.top, maxY)
+        return x.coerceIn(bounds.left, maxX) to y.coerceIn(bounds.top, maxY)
     }
 
     private fun restorePositionAndClamp() {
@@ -554,7 +513,8 @@ class FloatingControlsController(
         val bounds = safeBounds()
         val width = overlayWidthPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP)
         val height = overlayHeightPx.takeIf { it > 0 } ?: dp(COMPACT_WINDOW_SIZE_DP)
-        val (centerX, centerY) = launcherCenter(layout, width, height)
+        val centerX = compactX + width / 2
+        val centerY = compactY + height / 2
         val screen = appContext.resources.displayMetrics
         val targetCenterX = screen.widthPixels / 2.0
         val targetCenterY = (screen.heightPixels - dp(52) - dp(22)).toDouble()
@@ -567,65 +527,24 @@ class FloatingControlsController(
             return
         }
 
-        val dockTarget = FloatingDockPolicy.target(
-            currentX = compactX,
-            currentY = compactY,
-            width = width,
-            height = height,
-            boundsLeft = bounds.left,
-            boundsTop = bounds.top,
-            boundsRight = bounds.right,
-            boundsBottom = bounds.bottom
-        )
-        val snapLeft = dockTarget.dockLeft
-        val targetX = dockTarget.x
-        val targetY = dockTarget.y
-        val startX = compactX
-        val startY = compactY
-        current.animate().cancel()
-        snapAnimator?.cancel()
-        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 240L
-            interpolator = DecelerateInterpolator()
-            addUpdateListener { value ->
-                if (window !== current || !current.isAttachedToWindow) return@addUpdateListener
-                val fraction = value.animatedValue as Float
-                compactX = (startX + ((targetX - startX) * fraction).roundToInt())
-                    .coerceIn(bounds.left, (bounds.right - width).coerceAtLeast(bounds.left))
-                compactY = (startY + ((targetY - startY) * fraction).roundToInt())
-                    .coerceIn(bounds.top, (bounds.bottom - height).coerceAtLeast(bounds.top))
-                layout.x = compactX
-                layout.y = compactY
-                runCatching { windowManager.updateViewLayout(current, layout) }
-                    .onFailure { Log.w(TAG, "Floating control snap update failed", it) }
+        // Keep the exact release coordinates. Dock side only controls which
+        // direction the menu opens; it must never move the user's bubble.
+        dockLeftState = centerX < bounds.left + bounds.width() / 2
+        val horizontalRange = (bounds.width() - width).coerceAtLeast(1)
+        val verticalRange = (bounds.height() - height).coerceAtLeast(1)
+        val horizontalFraction = ((compactX - bounds.left).toFloat() / horizontalRange).coerceIn(0f, 1f)
+        val verticalFraction = ((compactY - bounds.top).toFloat() / verticalRange).coerceIn(0f, 1f)
+        appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_SNAP_LEFT, dockLeftState)
+            .putFloat(KEY_HORIZONTAL_FRACTION, horizontalFraction)
+            .putFloat(KEY_VERTICAL_FRACTION, verticalFraction)
+            .apply()
+
+        if (recording && hideAfterCollapse == null) {
+            current.post {
+                if (window === current && current.isAttachedToWindow) setMenuExpanded(true)
             }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    if (snapAnimator !== animation || window !== current || !current.isAttachedToWindow) return
-                    compactX = targetX
-                    compactY = targetY
-                    layout.x = compactX
-                    layout.y = compactY
-                    runCatching { windowManager.updateViewLayout(current, layout) }
-                        .onFailure { Log.w(TAG, "Floating control final dock update failed", it) }
-                    val verticalRange = (bounds.height() - height).coerceAtLeast(1)
-                    val verticalFraction = ((targetY - bounds.top).toFloat() / verticalRange).coerceIn(0f, 1f)
-                    appContext.getSharedPreferences(POSITION_PREFS, Context.MODE_PRIVATE).edit()
-                        .putBoolean(KEY_SNAP_LEFT, snapLeft)
-                        .putFloat(KEY_VERTICAL_FRACTION, verticalFraction)
-                        .apply()
-                    dockLeftState = snapLeft
-                    snapAnimator = null
-                    if (recording && hideAfterCollapse == null) {
-                        current.post {
-                            if (window === current && current.isAttachedToWindow) setMenuExpanded(true)
-                        }
-                    }
-                }
-            })
         }
-        snapAnimator = animator
-        animator.start()
     }
 
     private fun hideDismissTarget() {
@@ -739,6 +658,7 @@ class FloatingControlsController(
         private const val POSITION_PREFS = "floating_control_position"
         private const val KEY_SNAP_LEFT = "snap_left"
         private const val KEY_VERTICAL_FRACTION = "vertical_fraction"
+        private const val KEY_HORIZONTAL_FRACTION = "horizontal_fraction"
         private const val COMPACT_WINDOW_SIZE_DP = 48
         private const val LAUNCHER_SIZE_DP = 40
         private const val EXPANDED_WINDOW_WIDTH_DP = 180
