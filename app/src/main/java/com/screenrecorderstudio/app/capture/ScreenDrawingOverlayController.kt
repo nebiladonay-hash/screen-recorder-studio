@@ -125,8 +125,13 @@ class ScreenDrawingOverlayController(
         val params = layoutParams ?: return
         if (enabled) {
             params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            params.alpha = 1f
         } else {
+            // Android 12 blocks touch pass-through through opaque, non-touchable
+            // application overlays. Keep annotations visible but below its 0.8
+            // obscuring-opacity threshold while the drawing surface is inactive.
             params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            params.alpha = 0.75f
         }
         runCatching { windowManager.updateViewLayout(root, params) }
             .onFailure { onError("Unable to change drawing mode: ${it.message ?: it.javaClass.simpleName}") }

@@ -16,6 +16,8 @@ import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Environment
+import android.os.StatFs
 import android.os.IBinder
 import android.provider.Settings
 import org.json.JSONArray
@@ -165,6 +167,16 @@ class ScreenCaptureService : Service() {
 
     private fun startCapture(intent: Intent) {
         if (engine != null || shuttingDown) return
+        val availableBytes = runCatching {
+            StatFs(Environment.getExternalStorageDirectory().absolutePath).availableBytes
+        }.getOrDefault(-1L)
+        if (!StoragePolicy.hasEnoughSpace(availableBytes)) {
+            sendCaptureError("Free at least 1 GB of storage before recording.")
+            sendCaptureState(false, false)
+            restoreIdleControlsAfterCapture()
+            stopSelf()
+            return
+        }
         getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
             .putBoolean(IdleFloatingControlsService.KEY_CAPTURE_PERMISSION_PENDING, false)
             .putBoolean(IdleFloatingControlsService.KEY_CAPTURE_ACTIVE, true)

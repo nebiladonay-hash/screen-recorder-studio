@@ -301,10 +301,15 @@ class IdleFloatingControlsService : Service() {
         route: String?,
         startCapture: Boolean
     ): PendingIntent {
-        val launch = Intent(this, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            if (startCapture) putExtra(EXTRA_START_CAPTURE_FROM_OVERLAY, true)
-            route?.let { putExtra(EXTRA_OPEN_OVERLAY_ROUTE, it) }
+        val launch = if (startCapture) {
+            Intent(this, CapturePermissionActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            }
+        } else {
+            Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                route?.let { putExtra(EXTRA_OPEN_OVERLAY_ROUTE, it) }
+            }
         }
         return PendingIntent.getActivity(
             this,

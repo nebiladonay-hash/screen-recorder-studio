@@ -109,8 +109,8 @@ class FloatingControlsController(
     private var pendingDragY = 0
     private var dragFrameScheduled = false
     private var snapAnimator: ValueAnimator? = null
+    private var frameAnimator: ValueAnimator? = null
     private var hideAfterCollapse: Runnable? = null
-    private val collapseFinalizer = Runnable { finalizeCollapse() }
     private var compactX = 0
     private var compactY = 0
     private var menuExpandedState by mutableStateOf(false)
@@ -283,7 +283,10 @@ class FloatingControlsController(
 
     fun hide(onRemoved: (() -> Unit)? = null) {
         val current = window
-        current?.removeCallbacks(collapseFinalizer)
+        frameAnimator?.let {
+            frameAnimator = null
+            it.cancel()
+        }
         hideAfterCollapse?.let { current?.removeCallbacks(it) }
         hideAfterCollapse = null
         cancelPendingSnapAtCurrentPosition()
@@ -323,16 +326,20 @@ class FloatingControlsController(
     }
 
     private fun startDrag() {
-        // Stop edge docking at its current coordinates before the drag takes ownership.
+        // Stop both edge docking and a partially completed collapse before the
+        // finger takes ownership of the window.
         cancelPendingSnapAtCurrentPosition()
+        val wasCollapsing = frameAnimator != null
+        frameAnimator?.let {
+            frameAnimator = null
+            it.cancel()
+        }
         val current = window
-        current?.removeCallbacks(collapseFinalizer)
         current?.animate()?.cancel()
         current?.alpha = 1f
 
         val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
-        if (menuExpandedState || overlayWidthPx > compactSize || overlayHeightPx > compactSize) {
-            // Remove the menu dim and collapse before following the finger.
+        if (wasCollapsing || menuExpandedState || overlayWidthPx > compactSize || overlayHeightPx > compactSize) {
             setBackgroundDimmed(false, updateWindow = false)
             applyFrame(compactX, compactY, compactSize, compactSize)
             launcherOffsetYState = 0
@@ -349,11 +356,14 @@ class FloatingControlsController(
         if (expand && hideAfterCollapse != null) return
 
         if (expand) {
-            current.removeCallbacks(collapseFinalizer)
+            frameAnimator?.let {
+                frameAnimator = null
+                it.cancel()
+            }
             // If the user taps during edge docking, preserve the current position
             // instead of forcing a jump to the snap endpoint before expanding.
             cancelPendingSnapAtCurrentPosition()
-            if (!recording) setBackgroundDimmed(true, updateWindow = false)
+            setBackgroundDimmed(false, updateWindow = false)
             val safe = safeBounds()
             val expandedWidth = dp(if (recording) RECORDING_TOOLBAR_WIDTH_DP else EXPANDED_WINDOW_WIDTH_DP)
             val expandedHeight = dp(if (recording) RECORDING_TOOLBAR_HEIGHT_DP else EXPANDED_WINDOW_HEIGHT_DP)
@@ -372,22 +382,44 @@ class FloatingControlsController(
             menuExpandedState = true
         } else if (menuExpandedState) {
             menuExpandedState = false
-            current.removeCallbacks(collapseFinalizer)
-            current.postDelayed(
-                collapseFinalizer,
-                MENU_COLLAPSE_DURATION_MS + COLLAPSE_FRAME_ALLOWANCE_MS
-            )
+            frameAnimator?.let {
+                frameAnimator = null
+                it.cancel()
+            }
+            val layout = params ?: return
+            val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
+            val startX = layout.x
+            val startY = layout.y
+            val startWidth = layout.width
+            val startHeight = layout.height
+            val targetLauncherCenterY = compactY + compactSize / 2
+            val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = MENU_COLLAPSE_DURATION_MS
+                interpolator = DecelerateInterpolator()
+                addUpdateListener { value ->
+                    if (window !== current || !current.isAttachedToWindow) return@addUpdateListener
+                    val fraction = value.animatedValue as Float
+                    val x = (startX + (compactX - startX) * fraction).roundToInt()
+                    val y = (startY + (compactY - startY) * fraction).roundToInt()
+                    val width = (startWidth + (compactSize - startWidth) * fraction).roundToInt()
+                    val height = (startHeight + (compactSize - startHeight) * fraction).roundToInt()
+                    // Pin the launcher to its resting screen coordinate while the
+                    // transparent WindowManager host contracts around it.
+                    launcherOffsetYState = targetLauncherCenterY - (y + height / 2)
+                    applyFrame(x, y, width, height)
+                }
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        if (frameAnimator !== animation || window !== current || !current.isAttachedToWindow) return
+                        applyFrame(compactX, compactY, compactSize, compactSize)
+                        launcherOffsetYState = 0
+                        frameAnimator = null
+                    }
+                })
+            }
+            frameAnimator = animator
+            animator.start()
         }
-    }
-
-    private fun finalizeCollapse() {
-        if (menuExpandedState || window?.isAttachedToWindow != true) return
-        val compactSize = dp(COMPACT_WINDOW_SIZE_DP)
-        // Keep the scrim while the menu animates closed, then clear it with the
-        // single compact-frame update to avoid flicker or per-frame window resizing.
-        setBackgroundDimmed(false, updateWindow = false)
-        applyFrame(compactX, compactY, compactSize, compactSize)
-        launcherOffsetYState = 0
     }
 
     /**
@@ -424,19 +456,18 @@ class FloatingControlsController(
             .apply()
     }
 
-    private fun setBackgroundDimmed(dimmed: Boolean, updateWindow: Boolean = true) {
+    private fun setBackgroundDimmed(@Suppress("UNUSED_PARAMETER") dimmed: Boolean, updateWindow: Boolean = true) {
+        // Do not dim the apps or Android System UI behind this application overlay.
         val layout = params ?: return
         val current = window
-        val dimFlag = WindowManager.LayoutParams.FLAG_DIM_BEHIND
-        val nextFlags = if (dimmed) layout.flags or dimFlag else layout.flags and dimFlag.inv()
-        val nextAmount = if (dimmed) MENU_DIM_AMOUNT else 0f
-        if (layout.flags == nextFlags && layout.dimAmount == nextAmount) return
+        val nextFlags = layout.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND.inv()
+        if (layout.flags == nextFlags && layout.dimAmount == 0f) return
 
         layout.flags = nextFlags
-        layout.dimAmount = nextAmount
+        layout.dimAmount = 0f
         if (updateWindow && current?.isAttachedToWindow == true) {
             runCatching { windowManager.updateViewLayout(current, layout) }
-                .onFailure { Log.w(TAG, "Unable to update floating-menu background dim", it) }
+                .onFailure { Log.w(TAG, "Unable to clear floating-menu background dim", it) }
         }
     }
 
@@ -467,6 +498,10 @@ class FloatingControlsController(
     }
 
     private fun restorePositionAndClamp() {
+        frameAnimator?.let {
+            frameAnimator = null
+            it.cancel()
+        }
         val width = dp(COMPACT_WINDOW_SIZE_DP)
         val height = dp(COMPACT_WINDOW_SIZE_DP)
         val origin = restingOrigin(width, height)
@@ -744,7 +779,6 @@ class FloatingControlsController(
         private const val RECORDING_TOOLBAR_HEIGHT_DP = 64
         private const val MENU_COLLAPSE_DURATION_MS = FloatingMenuMotionPolicy.COLLAPSE_DURATION_MS
         private const val COLLAPSE_FRAME_ALLOWANCE_MS = 40L
-        private const val MENU_DIM_AMOUNT = 0.42f
         private const val COLOR_REMOVE_IDLE = 0xFF343438.toInt()
         private const val COLOR_REMOVE_ACTIVE = 0xFFE53935.toInt()
     }

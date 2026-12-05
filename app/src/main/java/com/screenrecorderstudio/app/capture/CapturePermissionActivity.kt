@@ -13,6 +13,8 @@ import android.graphics.drawable.GradientDrawable
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Environment
+import android.os.StatFs
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -154,6 +156,17 @@ class CapturePermissionActivity : Activity() {
 
     private fun prepareCaptureFlow() {
         val preferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+        val availableBytes = runCatching {
+            StatFs(Environment.getExternalStorageDirectory().absolutePath).availableBytes
+        }.getOrNull()
+        if (availableBytes == null) {
+            showCaptureUnavailable("Device storage could not be checked. Check available storage and try again.")
+            return
+        }
+        if (!StoragePolicy.hasEnoughSpace(availableBytes)) {
+            showCaptureUnavailable("Free at least 1 GB of storage before recording.")
+            return
+        }
         if (preferences.getBoolean(LiveStreamService.KEY_ACTIVE_PREFERENCE, false)) {
             showCaptureUnavailable("Stop the live stream before starting a local recording.")
             return

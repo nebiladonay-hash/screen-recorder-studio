@@ -1984,11 +1984,6 @@ private fun RecorderHome(
                                     style = MaterialTheme.typography.titleLarge
                                 )
                             }
-                            Text(
-                                "Records your full device display, not just this app. MP4 recordings are saved to your Gallery automatically.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant
-                            )
                             HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.75f))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
