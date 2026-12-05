@@ -374,22 +374,7 @@ class FloatingControlsController(
                 if (window !== current || !current.isAttachedToWindow || menuExpandedState) {
                     collapseResize = null
                     return@Runnable
-                }
-                val expanded = params
-                if (expanded != null) {
-                    val collapsedOrigin = FloatingMenuGeometry.collapsedOrigin(
-                        expandedX = expanded.x,
-                        expandedY = expanded.y,
-                        expandedWidth = expanded.width,
-                        expandedHeight = expanded.height,
-                        compactSize = compactSize,
-                        dockLeft = dockLeftState,
-                        launcherOffsetY = launcherOffsetYState
-                    )
-                    compactX = collapsedOrigin.first
-                    compactY = collapsedOrigin.second
-                }
-                applyFrame(compactX, compactY, compactSize, compactSize)
+                }                applyFrame(compactX, compactY, compactSize, compactSize)
                 launcherOffsetYState = 0
                 collapseResize = null
             }

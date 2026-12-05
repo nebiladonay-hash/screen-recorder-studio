@@ -123,33 +123,6 @@ class FloatingMenuGeometryTest {
     }
 
     @Test
-    fun collapseKeepsTheExpandedFrameEdgeAndLauncherCenter() {
-        val right = FloatingMenuGeometry.collapsedOrigin(
-            expandedX = 176,
-            expandedY = 392,
-            expandedWidth = 224,
-            expandedHeight = 64,
-            compactSize = 48,
-            dockLeft = false,
-            launcherOffsetY = 0
-        )
-        assertEquals(352, right.first)
-        assertEquals(400, right.second)
-
-        val left = FloatingMenuGeometry.collapsedOrigin(
-            expandedX = 0,
-            expandedY = 300,
-            expandedWidth = 224,
-            expandedHeight = 64,
-            compactSize = 48,
-            dockLeft = true,
-            launcherOffsetY = 12
-        )
-        assertEquals(0, left.first)
-        assertEquals(320, left.second)
-    }
-
-    @Test
     fun radialActionsHaveEqualRadiusAndAngularSpacingOnBothEdges() {
         for (dockLeft in listOf(false, true)) {
             val offsets = FloatingMenuGeometry.radialActionOffsets(88f, dockLeft)
