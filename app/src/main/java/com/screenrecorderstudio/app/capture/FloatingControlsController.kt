@@ -185,7 +185,8 @@ class FloatingControlsController(
                     onDismiss = onDismiss,
                     onDragWindow = ::moveWindow,
                     onDragStart = ::startDrag,
-                    onDragEnd = ::finishDrag
+                    onDragEnd = ::finishDrag,
+                    onCollapseAnimationFinished = ::finishCollapseAnimation
                 )
             }
         }
@@ -378,9 +379,16 @@ class FloatingControlsController(
                 launcherOffsetYState = 0
                 collapseResize = null
             }
+            // Compose reports the actual end of its collapse animation.
+            // Resize the WindowManager host only after the visual content is finished.
             collapseResize = finishCollapse
-            current.postDelayed(finishCollapse, MENU_COLLAPSE_DURATION_MS + COLLAPSE_FRAME_ALLOWANCE_MS)
         }
+    }
+
+    private fun finishCollapseAnimation() {
+        // The callback is animation-driven, not timer-driven. The Runnable also
+        // acts as a cancellation token for drag, hide, and configuration changes.
+        collapseResize?.run()
     }
 
     private fun setBackgroundDimmed(@Suppress("UNUSED_PARAMETER") dimmed: Boolean, updateWindow: Boolean = true) {
