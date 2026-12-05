@@ -5,8 +5,6 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,12 +25,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.screenrecorderstudio.app.capture.CaptureQualityPolicy
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -112,14 +107,18 @@ private fun ResolutionOption(
                 Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                 if (isVip) {
                     PremiumBadge()
-                } else if (enabled) {
-                    AccessBadge(rewarded = requiresReward)
+                }
+                if (enabled && requiresReward) {
+                    Text(
+                        text = "WATCH AD TO UNLOCK",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
                 }
             }
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (enabled && requiresReward) {
-                RewardUnlockCallout()
-            }
         }
         AnimatedContent(
             targetState = selected,
@@ -139,30 +138,3 @@ private fun ResolutionOption(
 }
 
 
-@Composable
-private fun AccessBadge(rewarded: Boolean) {
-    val backgroundColor = if (rewarded) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
-    val contentColor = if (rewarded) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-    Text(
-        text = if (rewarded) "AD UNLOCK" else "FREE",
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(backgroundColor).padding(horizontal = 8.dp, vertical = 4.dp),
-        color = contentColor,
-        style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.Bold
-    )
-}
-@Composable
-private fun RewardUnlockCallout() {
-    Text(
-        text = "WATCH AD TO UNLOCK",
-        modifier = Modifier
-            .clip(RoundedCornerShape(7.dp))
-            .background(Color(0x1AFFC247))
-            .border(1.dp, Color(0x66FFC247), RoundedCornerShape(7.dp))
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        color = Color(0xFFFFC247),
-        style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.ExtraBold,
-        letterSpacing = 0.55.sp
-    )
-}
