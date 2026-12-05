@@ -93,7 +93,7 @@ fun FloatingRadialMenu(
     onDragEnd: () -> Unit,
     onWindowSizeChanged: (width: Int, height: Int) -> Unit = { _, _ -> }
 ) {
-    val actionOffsets = FloatingMenuGeometry.radialActionOffsets(88f, dockLeft)
+    val actionOffsets = FloatingMenuGeometry.radialActionOffsets(72f, dockLeft)
     val elapsedSeconds = elapsedMs.coerceAtLeast(0L) / 1_000L
     val timerLabel = "%02d:%02d".format(elapsedSeconds / 60L, elapsedSeconds % 60L)
     val progress by animateFloatAsState(
@@ -128,8 +128,11 @@ fun FloatingRadialMenu(
             }
         }
     }
-    val windowWidth = if (!expanded) 48.dp else if (recording) 244.dp else 224.dp
-    val windowHeight = if (!expanded) 48.dp else if (recording) 272.dp else 224.dp
+    // Keep the expanded host alive until the fan has fully converged. Shrinking it
+    // at the start of collapse moves the launcher while its actions are still animating.
+    val fanVisible = expanded || progress > 0f
+    val windowWidth = if (fanVisible) 204.dp else 48.dp
+    val windowHeight = if (fanVisible) if (recording) 226.dp else 204.dp else 48.dp
     Box(
         modifier = Modifier.size(width = windowWidth, height = windowHeight)
             .graphicsLayer { alpha = bubbleAlpha }
@@ -201,7 +204,7 @@ fun FloatingRadialMenu(
             }
         }
         Surface(
-            modifier = Modifier.size(48.dp)
+            modifier = Modifier.size(42.dp)
                 .then(dragModifier)
                 .clickable { onExpandedChange(!expanded) }
                 .semantics { contentDescription = if (expanded) "Close floating controls" else "Open floating controls" },
@@ -215,7 +218,7 @@ fun FloatingRadialMenu(
                     Text(timerLabel, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 } else {
                     Icon(if (expanded) Icons.Filled.Close else Icons.Filled.Videocam,
-                        contentDescription = null, tint = Color.White, modifier = Modifier.size(23.dp))
+                        contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -238,7 +241,7 @@ private fun BoxScope.RadialAction(
         modifier = Modifier.align(Alignment.Center)
             .offset(x = offsetX * visual.offsetFraction, y = offsetY * visual.offsetFraction)
             .graphicsLayer { alpha = visual.alpha; scaleX = visual.scale; scaleY = visual.scale }
-            .size(40.dp)
+            .size(36.dp)
             .clickable(enabled = enabled && progress > 0.92f, onClick = onClick)
             .semantics { contentDescription = description },
         shape = CircleShape,
@@ -246,7 +249,7 @@ private fun BoxScope.RadialAction(
         shadowElevation = 4.dp
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
         }
     }
 }
