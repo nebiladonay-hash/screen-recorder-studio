@@ -390,7 +390,7 @@ class FloatingControlsController(
                 collapseResize = null
             }
             collapseResize = finishCollapse
-            current.postDelayed(finishCollapse, MENU_COLLAPSE_DURATION_MS)
+            current.postDelayed(finishCollapse, MENU_COLLAPSE_DURATION_MS + COLLAPSE_FRAME_ALLOWANCE_MS)
         }
     }
 
