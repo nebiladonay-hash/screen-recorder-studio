@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.screenrecorderstudio.app.capture.CaptureQualityPolicy
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,22 +66,19 @@ internal fun ResolutionSelectorBottomSheet(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold
                 )
-                if (CaptureQualityPolicy.requiresHighQualityReward(selectedMode, frameRate)) {
-                    AccessBadge(rewarded = true)
-                }
             }
-            ResolutionOption("Auto", entitlementSubtitle("Adaptive HD · balanced detail and storage use", "auto", frameRate), "auto", selectedMode, CaptureQualityPolicy.requiresHighQualityReward("auto", frameRate), onSelect)
+            ResolutionOption("Auto", "Adaptive HD · balanced detail and storage use", "auto", selectedMode, CaptureQualityPolicy.requiresHighQualityReward("auto", frameRate), onSelect)
             if (include480p) {
-                ResolutionOption("480p", entitlementSubtitle("Smaller files and lower storage use", "480", frameRate), "480", selectedMode, CaptureQualityPolicy.requiresHighQualityReward("480", frameRate), onSelect)
+                ResolutionOption("480p", "Smaller files · lower storage use", "480", selectedMode, CaptureQualityPolicy.requiresHighQualityReward("480", frameRate), onSelect)
             }
-            ResolutionOption("720p", entitlementSubtitle("HD · smaller files and lower storage use", "720", frameRate), "720", selectedMode, CaptureQualityPolicy.requiresHighQualityReward("720", frameRate), onSelect)
+            ResolutionOption("720p", "HD · smaller files and lower storage use", "720", selectedMode, CaptureQualityPolicy.requiresHighQualityReward("720", frameRate), onSelect)
             androidx.compose.material3.HorizontalDivider(
                 modifier = Modifier.padding(vertical = 8.dp),
                 color = MaterialTheme.colorScheme.outlineVariant
             )
-            ResolutionOption("1080p", entitlementSubtitle("Full HD · 2.25× the pixel detail of 720p", "1080", frameRate), "1080", selectedMode, CaptureQualityPolicy.requiresHighQualityReward("1080", frameRate), onSelect)
-            ResolutionOption("2K", entitlementSubtitle("QHD · 1.8× the pixels of Full HD · may upscale, so source detail is unchanged", "2k", frameRate), "2k", selectedMode, CaptureQualityPolicy.requiresHighQualityReward("2k", frameRate), onSelect)
-            ResolutionOption("4K", if (canSelect4k) entitlementSubtitle("UHD · 2.25× the pixel count of QHD", "4k", frameRate) else "Unavailable: this device needs at least 8 GB RAM and sufficient thermal headroom", "4k", selectedMode, canSelect4k && CaptureQualityPolicy.requiresHighQualityReward("4k", frameRate), onSelect, enabled = canSelect4k)
+            ResolutionOption("1080p", "Full HD · 2.25× the pixel detail of 720p", "1080", selectedMode, CaptureQualityPolicy.requiresHighQualityReward("1080", frameRate), onSelect)
+            ResolutionOption("2K", "QHD · 1.8× Full HD", "2k", selectedMode, CaptureQualityPolicy.requiresHighQualityReward("2k", frameRate), onSelect, isVip = true)
+            ResolutionOption("4K", if (canSelect4k) "UHD · 2.25× QHD" else "Unavailable on this device · requires 8 GB RAM", "4k", selectedMode, canSelect4k && CaptureQualityPolicy.requiresHighQualityReward("4k", frameRate), onSelect, enabled = canSelect4k, isVip = true)
             Spacer(Modifier.size(8.dp))
         }
     }
@@ -93,7 +92,8 @@ private fun ResolutionOption(
     selectedMode: String,
     requiresReward: Boolean,
     onSelect: (String) -> Unit,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    isVip: Boolean = false
 ) {
     val selected = selectedMode == mode
     Row(
@@ -103,15 +103,22 @@ private fun ResolutionOption(
             .padding(vertical = 12.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                if (enabled) AccessBadge(rewarded = requiresReward)
+                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                if (isVip) {
+                    PremiumBadge()
+                } else if (enabled) {
+                    AccessBadge(rewarded = requiresReward)
+                }
             }
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (enabled && requiresReward) {
+                RewardUnlockCallout()
+            }
         }
         AnimatedContent(
             targetState = selected,
@@ -131,15 +138,6 @@ private fun ResolutionOption(
 }
 
 
-private fun entitlementSubtitle(base: String, mode: String, frameRate: Int): String {
-    val normalizedFrameRate = CaptureQualityPolicy.normalizeFrameRate(frameRate)
-    return if (CaptureQualityPolicy.requiresHighQualityReward(mode, normalizedFrameRate)) {
-        "$base · Watch an optional ad to unlock for this recording session"
-    } else {
-        "$base · Free at ${normalizedFrameRate} fps"
-    }
-}
-
 @Composable
 private fun AccessBadge(rewarded: Boolean) {
     val backgroundColor = if (rewarded) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
@@ -150,5 +148,20 @@ private fun AccessBadge(rewarded: Boolean) {
         color = contentColor,
         style = MaterialTheme.typography.labelSmall,
         fontWeight = FontWeight.Bold
+    )
+}
+@Composable
+private fun RewardUnlockCallout() {
+    Text(
+        text = "WATCH AD TO UNLOCK",
+        modifier = Modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(Color(0x1AFFC247))
+            .border(1.dp, Color(0x66FFC247), RoundedCornerShape(7.dp))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        color = Color(0xFFFFC247),
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = 0.55.sp
     )
 }
